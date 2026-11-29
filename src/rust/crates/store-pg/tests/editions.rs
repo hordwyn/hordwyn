@@ -121,3 +121,56 @@ async fn an_entry_keeps_its_edition_and_loses_it_with_the_edition() {
         .unwrap();
     assert_eq!(back.edition, None);
 }
+
+/// The statistics on Postgres follow `app::month_amounts` (#20, Q7): a page in another
+/// edition than the page before carries over and reads nothing, in the cache, the full
+/// statement and a window alike.
+#[tokio::test]
+async fn pages_count_within_one_edition_in_every_statistics_statement() {
+    use app::ports::ProgressRepo;
+    use chrono::{Duration, TimeZone, Utc};
+    use domain::progress::Progress;
+    let Some(env) = common::env().await else {
+        return;
+    };
+    let app = &env.app;
+    let (_, me) = common::user(app, "robin").await;
+    let item = common::item(app, "book", "Thorns").await;
+    let ed = EditionId(uuid::Uuid::from_u128(9));
+    let start = Utc.with_ymd_and_hms(2026, 11, 20, 12, 0, 0).unwrap();
+    for (i, (page, edition)) in [(200, None), (300, Some(ed)), (340, Some(ed))]
+        .into_iter()
+        .enumerate()
+    {
+        let at = start + Duration::hours(i64::try_from(i).unwrap());
+        let progress = Progress::Paged {
+            page: Some(page),
+            chapter: None,
+            volume: None,
+            edition,
+        };
+        app.log_progress(me, item.id, progress, Some(at), None)
+            .await
+            .unwrap();
+    }
+    let pages = |rows: Vec<app::MonthAmounts>| rows.iter().map(|m| m.amounts.pages).sum::<u64>();
+    let cached = ProgressRepo::month_amounts(&env.store, me.user_id, "UTC")
+        .await
+        .unwrap();
+    assert_eq!(pages(cached), 240, "200 + 0 + 40");
+    let full = env
+        .store
+        .month_amounts_full(me.user_id, "UTC")
+        .await
+        .unwrap();
+    assert_eq!(pages(full), 240);
+    let window = ProgressRepo::window_amounts(
+        &env.store,
+        me.user_id,
+        start - Duration::days(1),
+        start + Duration::days(1),
+    )
+    .await
+    .unwrap();
+    assert_eq!(window.iter().map(|k| k.amounts.pages).sum::<u64>(), 240);
+}

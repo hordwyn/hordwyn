@@ -6,7 +6,8 @@ use std::collections::{BTreeMap, HashMap};
 use domain::DomainError;
 use domain::Timestamp;
 use domain::catalog::CatalogItem;
-use domain::ids::{EntryId, ItemId};
+use domain::edition::Edition;
+use domain::ids::{EditionId, EntryId, ItemId};
 use domain::kind::{KindDescriptor, KindGroup, KindId, Status};
 use domain::library::LibraryEntry;
 use domain::progress::{ProgressEvent, ProgressSummary};
@@ -52,6 +53,9 @@ pub struct LibraryRow {
     pub next_step: NextStep,
     /// The rewatch run to show: running, or stopped with something watched (DEC-587).
     pub rewatch: Option<Rewatch>,
+    /// The edition the entry names (issue #20); `item` is then as its reader sees it
+    /// ([`crate::for_reader`]: the edition's page total and cover).
+    pub edition: Option<Edition>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -273,6 +277,7 @@ impl App {
         events: &[ProgressEvent],
     ) -> AppResult<LibraryRow> {
         let kind = self.kind(&item.kind)?;
+        let (item, edition) = self.item_for_reader(item, Some(&entry)).await?;
         let last_activity = domain::progress::effective(events)
             .iter()
             .map(|e| e.occurred_at)
@@ -292,6 +297,7 @@ impl App {
         let rewatch = rewatch(status, &kind, &item, events);
         Ok(LibraryRow {
             rewatch,
+            edition,
             tags,
             group: kind.group,
             entry,
@@ -331,9 +337,25 @@ impl App {
         {
             events.entry(e.item_id).or_default().push(e);
         }
+        let edition_ids: Vec<EditionId> = hits.iter().filter_map(|h| h.entry.edition).collect();
+        let editions: HashMap<EditionId, Edition> = if edition_ids.is_empty() {
+            HashMap::new()
+        } else {
+            self.repos
+                .editions
+                .get_many(&edition_ids)
+                .await?
+                .into_iter()
+                .map(|e| (e.id, e))
+                .collect()
+        };
         let mut out = Vec::with_capacity(hits.len());
         for h in hits {
-            let item = items.get(&h.entry.item_id).cloned().found("catalog item")?;
+            let edition = h.entry.edition.and_then(|id| editions.get(&id)).cloned();
+            let item = crate::for_reader(
+                items.get(&h.entry.item_id).cloned().found("catalog item")?,
+                edition.as_ref(),
+            );
             let kind = self.kind(&item.kind)?;
             let events = events.get(&item.id).map_or(&[][..], Vec::as_slice);
             let summary = ProgressSummary::of(events);
@@ -341,6 +363,7 @@ impl App {
             let next_step = step_in(status, &kind, &item, events, &summary);
             out.push(LibraryRow {
                 rewatch: rewatch(status, &kind, &item, events),
+                edition,
                 tags: tags.remove(&h.entry.id).unwrap_or_default(),
                 group: kind.group,
                 entry: h.entry,

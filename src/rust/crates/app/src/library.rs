@@ -201,7 +201,7 @@ impl App {
         Ok(entry)
     }
 
-    async fn save_entry(&self, entry: &LibraryEntry) -> AppResult<()> {
+    pub(crate) async fn save_entry(&self, entry: &LibraryEntry) -> AppResult<()> {
         self.repos.library.upsert(entry).await?;
         self.publish(AppEvent::entity_updated(
             "library_entry",
@@ -314,7 +314,7 @@ impl App {
         &self,
         actor: Actor,
         item_id: ItemId,
-        (progress, sent, client_op_id): (Progress, Option<Timestamp>, Option<uuid::Uuid>),
+        (mut progress, sent, client_op_id): (Progress, Option<Timestamp>, Option<uuid::Uuid>),
         status_hlc: Option<Hlc>,
         source: Source,
     ) -> AppResult<ProgressEvent> {
@@ -341,6 +341,11 @@ impl App {
             }
         }
         let mut entry = self.add_to_library(actor, item_id, None).await?;
+        // a page is read in the entry's edition unless the log names one (issue #20); an
+        // import replays the editions its file names, and none where it names none
+        if source == Source::Live {
+            Self::stamp_edition(&entry, &mut progress);
+        }
         let in_progress = entry.status.value.as_str() == Status::IN_PROGRESS;
         if in_progress && matches!(progress, Progress::Episode { .. }) {
             history = self.repos.progress.for_item(user, item_id).await?;

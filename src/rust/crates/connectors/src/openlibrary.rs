@@ -462,67 +462,8 @@ fn work_id(key: &str) -> Option<&str> {
     Some(id).filter(|id| is_olid(id, 'W'))
 }
 
-/// The ISBN-13 of a query that is an ISBN-10 or ISBN-13 with a valid check digit (hyphens
-/// and spaces dropped); `None` for anything else, which is then searched as text.
-#[must_use]
-pub fn isbn13(query: &str) -> Option<String> {
-    let compact = compact_isbn(query)?;
-    let digit = |c: char| c.to_digit(10);
-    match compact.len() {
-        13 => {
-            if !(compact.starts_with("978") || compact.starts_with("979")) {
-                return None;
-            }
-            let digits: Vec<u32> = compact.chars().map(digit).collect::<Option<_>>()?;
-            (ean_check(&digits[..12]) == digits[12]).then_some(compact)
-        }
-        10 => {
-            let mut sum = 0;
-            for (i, c) in compact.chars().enumerate() {
-                let v = match c {
-                    'X' if i == 9 => 10,
-                    c => digit(c)?,
-                };
-                sum += v * (10 - u32::try_from(i).ok()?);
-            }
-            if sum % 11 != 0 {
-                return None;
-            }
-            let mut digits = vec![9, 7, 8];
-            digits.extend(compact.chars().take(9).filter_map(digit));
-            let check = ean_check(&digits);
-            let mut out: String = digits
-                .iter()
-                .filter_map(|d| char::from_digit(*d, 10))
-                .collect();
-            out.push(char::from_digit(check, 10)?);
-            Some(out)
-        }
-        _ => None,
-    }
-}
-
-/// The query without hyphens and spaces, when what is left could be an ISBN.
-fn compact_isbn(query: &str) -> Option<String> {
-    let compact: String = query
-        .trim()
-        .chars()
-        .filter(|c| *c != '-' && *c != ' ')
-        .map(|c| c.to_ascii_uppercase())
-        .collect();
-    (matches!(compact.len(), 10 | 13) && compact.chars().all(|c| c.is_ascii_digit() || c == 'X'))
-        .then_some(compact)
-}
-
-/// The EAN-13 check digit of the first twelve digits.
-fn ean_check(first: &[u32]) -> u32 {
-    let sum: u32 = first
-        .iter()
-        .enumerate()
-        .map(|(i, d)| if i % 2 == 0 { *d } else { d * 3 })
-        .sum();
-    (10 - sum % 10) % 10
-}
+use domain::edition::compact_isbn;
+pub use domain::edition::isbn13;
 
 /// One row of `search.json`. Every field but the key may be absent: the documentation says
 /// the schema "is not guaranteed to be stable".

@@ -93,6 +93,9 @@ pub struct FanoutResult {
     pub connector: String,
     pub items: Vec<CatalogItem>,
     pub error: Option<String>,
+    /// The edition an item of `items` was found by (an ISBN search, issue #20), by item:
+    /// stored like the item, so adding the row can set it.
+    pub editions: Vec<(domain::ids::ItemId, domain::edition::Edition)>,
 }
 
 #[derive(Clone)]
@@ -130,6 +133,18 @@ impl SearchFanout {
             registry,
             http,
         }
+    }
+
+    /// The sources this fan-out asks.
+    #[must_use]
+    pub fn registry(&self) -> &Registry {
+        &self.registry
+    }
+
+    /// The HTTP port the sources are asked through.
+    #[must_use]
+    pub fn http(&self) -> Arc<dyn HttpFetch> {
+        self.http.clone()
     }
 
     /// `(connector, kind)` pairs a search for `kinds` would query.
@@ -198,9 +213,21 @@ impl SearchFanout {
             let result = match res {
                 Ok(snaps) => {
                     let mut items = Vec::new();
-                    for s in snaps.iter().filter_map(new_item) {
+                    let mut editions = Vec::new();
+                    for (snap, s) in snaps.iter().filter_map(|x| Some((x, new_item(x)?))) {
                         match self.app.ensure_catalog_item(s).await {
-                            Ok(item) => items.push(item),
+                            Ok(item) => {
+                                if let Some(e) = &snap.edition {
+                                    let new = crate::editions::new_edition(e);
+                                    match self.app.store_edition(item.id, new).await {
+                                        Ok(e) => editions.push((item.id, e)),
+                                        Err(e) => {
+                                            tracing::warn!(connector = %connector, error = %e, "edition of a result rejected");
+                                        }
+                                    }
+                                }
+                                items.push(item);
+                            }
                             Err(e) => {
                                 tracing::warn!(connector = %connector, error = %e, "search result rejected");
                             }
@@ -210,12 +237,14 @@ impl SearchFanout {
                         connector,
                         items,
                         error: None,
+                        editions,
                     }
                 }
                 Err(e) => FanoutResult {
                     connector,
                     items: vec![],
                     error: Some(e.to_string()),
+                    editions: vec![],
                 },
             };
             on_result(result).await;

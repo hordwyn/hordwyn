@@ -10,6 +10,7 @@ mod bulk;
 mod catalog;
 mod companions;
 mod cursor;
+mod editions;
 mod episodes;
 mod error;
 mod game_groups;
@@ -43,6 +44,9 @@ pub use bulk::{
 pub use catalog::{
     CatalogRefresh, ITEM_WATCH_SECS, MAX_PAGE_COUNT, MAX_TITLE_CHARS, NewCatalogItem, REFRESH_JOB,
     USER_PROVENANCE,
+};
+pub use editions::{
+    EDITION_KINDS, EditionChoice, MAX_EDITION_TEXT, ManualEdition, NewEdition, for_reader,
 };
 pub use episodes::{EPISODES_JOB, SeasonFetch, SeasonKey, season_keys, season_needs_fetch};
 pub use error::{AppError, AppResult};

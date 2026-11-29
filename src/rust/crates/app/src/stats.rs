@@ -127,6 +127,8 @@ fn contributions<T: BuildHasher>(
     durations: &HashMap<SessionId, u64, T>,
 ) -> Vec<(Timestamp, Amounts, u64)> {
     let mut page = 0u64;
+    // the edition of the last page logged (`None` inside: the work); `None`: no page yet
+    let mut page_edition = None;
     let mut position = 0u64;
     let mut out = Vec::with_capacity(events.len());
     for e in events {
@@ -151,9 +153,18 @@ fn contributions<T: BuildHasher>(
                 a.episodes = 1;
                 seconds = attr(item, "episode_runtime_minutes") * 60;
             }
-            Progress::Paged { page: Some(p), .. } => {
-                a.pages = u64::from(p).saturating_sub(page);
+            Progress::Paged {
+                page: Some(p),
+                edition,
+                ..
+            } => {
+                // a page in another edition carries the position over: it reads nothing
+                // (issue #20, Q7)
+                if page_edition.is_none_or(|last| last == edition) {
+                    a.pages = u64::from(p).saturating_sub(page);
+                }
                 page = u64::from(p);
+                page_edition = Some(edition);
             }
             Progress::Position { seconds: s } => {
                 seconds = s.saturating_sub(position);

@@ -213,6 +213,8 @@ impl PgStore {
                         x.progress ->> 'type' AS t,
                         CASE WHEN x.progress ->> 'type' = 'paged'
                              THEN jsonb_u64(x.progress -> 'page') END AS page,
+                             CASE WHEN x.progress ->> 'type' = 'paged' THEN x.progress ->> 'edition' END
+                                 AS page_ed,
                         CASE WHEN x.progress ->> 'type' = 'position'
                              THEN jsonb_u64(x.progress -> 'seconds') END AS pos,
                         s.duration_minutes AS duration
@@ -229,7 +231,7 @@ impl PgStore {
                  -- LB-14: the completion no event made is one completion on its day (one
                  -- without a day is in no window, LB-15)
                  SELECT e.id, e.item_id, e.completed_at, jsonb_build_object('to', 'completed'),
-                        c.kind, c.attributes, 'status', NULL, NULL, NULL
+                        c.kind, c.attributes, 'status', NULL, NULL, NULL, NULL
                  FROM library_entries e
                  JOIN touched USING (item_id)
                  JOIN catalog_items c ON c.id = e.item_id
@@ -238,6 +240,12 @@ impl PgStore {
                  SELECT l.*,
                         COALESCE(lag(page) OVER (PARTITION BY item_id, page IS NULL
                                                  ORDER BY occurred_at, id), 0) AS prev_page,
+                        -- a page in another edition than the one before carries the position over and
+                        -- reads nothing (#20, app::month_amounts)
+                        (lag(page) OVER (PARTITION BY item_id, page IS NULL ORDER BY occurred_at, id)
+                             IS NOT NULL
+                         AND lag(page_ed) OVER (PARTITION BY item_id, page IS NULL ORDER BY occurred_at, id)
+                             IS DISTINCT FROM page_ed) AS carried,
                         COALESCE(lag(pos) OVER (PARTITION BY item_id, pos IS NULL
                                                 ORDER BY occurred_at, id), 0) AS prev_pos
                  FROM live l
@@ -248,7 +256,7 @@ impl PgStore {
                                         AND t <> 'rewatch_stop') AS "completions?",
                       COUNT(*) FILTER (WHERE t = 'finished') AS "finished?",
                       COUNT(*) FILTER (WHERE t = 'episode') AS "episodes?",
-                      COALESCE(SUM(GREATEST(page - prev_page, 0)), 0)::bigint AS "pages?",
+                      COALESCE(SUM(CASE WHEN carried THEN 0 ELSE GREATEST(page - prev_page, 0) END), 0)::bigint AS "pages?",
                       COUNT(*) FILTER (WHERE t = 'session') AS "plays?",
                       COALESCE(SUM(CASE t
                             WHEN 'finished'

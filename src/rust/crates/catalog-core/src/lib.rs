@@ -13,6 +13,7 @@ pub mod cache;
 mod connector;
 mod contact;
 mod credentials;
+pub mod editions;
 mod gate;
 mod http;
 pub mod merge;

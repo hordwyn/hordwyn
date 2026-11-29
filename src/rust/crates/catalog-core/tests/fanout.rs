@@ -156,3 +156,96 @@ async fn the_search_carries_the_members_language_else_the_instances() {
         [None, Some("de".to_string()), Some("fr".to_string())]
     );
 }
+
+/// A book source that answers every query with one work and the edition it was found by
+/// (an ISBN search, issue #20).
+struct IsbnSource(Spy);
+
+#[async_trait]
+impl Search for IsbnSource {
+    async fn search(&self, _: &Ctx, _: &SearchRequest) -> Result<Vec<Snapshot>, ConnectorError> {
+        use domain::catalog::ExternalId;
+        Ok(vec![Snapshot {
+            connector: "isbnsrc".into(),
+            kind: "book".into(),
+            external_ids: vec![
+                ExternalId::new("isbnsrc", "W1"),
+                ExternalId::new("isbn", "9781547604173"),
+            ],
+            title: "A Court of Thorns and Roses".into(),
+            original_title: None,
+            year: Some(2015),
+            description: None,
+            attributes: serde_json::json!({"page_count": 454}),
+            images: vec![],
+            complete: false,
+            popularity: None,
+            edition: Some(catalog_core::EditionSnapshot {
+                connector: "isbnsrc".into(),
+                work: Some("W1".into()),
+                external_ids: vec![
+                    ExternalId::new("isbnsrc", "E1"),
+                    ExternalId::new("isbn", "9781547604173"),
+                ],
+                title: None,
+                subtitle: None,
+                edition_name: Some("Collector's Edition".into()),
+                format: domain::edition::EditionFormat::Hardcover,
+                format_text: Some("hardcover".into()),
+                publishers: vec!["Bloomsbury YA".into()],
+                published: Some("2019".into()),
+                year: Some(2019),
+                pages: Some(433),
+                pages_from: Some("pagination".into()),
+                language: Some("eng".into()),
+                cover_url: None,
+            }),
+        }])
+    }
+}
+
+impl Connector for IsbnSource {
+    fn info(&self) -> &ConnectorInfo {
+        &self.0.info
+    }
+
+    fn as_search(&self) -> Option<&dyn Search> {
+        Some(self)
+    }
+}
+
+/// Issue #20 (Q11): the edition of an ISBN result is stored with its work, once, and comes
+/// with the result so adding the row can set it.
+#[tokio::test]
+async fn the_edition_of_an_isbn_result_is_stored_with_its_work() {
+    let env = testkit::TestEnv::new();
+    let mut spy = Spy::new("isbnsrc", Arc::default());
+    spy.info.kinds = vec!["book".into()];
+    spy.info.auth = Auth::None;
+    let mut r = Registry::default();
+    r.register(Arc::new(IsbnSource(spy)));
+    let http = Arc::new(testkit::ReplayHttp::default());
+    let fanout = SearchFanout::new(env.app.clone(), r, http);
+    let kinds = vec!["book".to_string()];
+    let got = Arc::new(Mutex::new(Vec::new()));
+    for _ in 0..2 {
+        let got = Arc::clone(&got);
+        fanout
+            .run("9781547604173", &kinds, 5, move |res| {
+                let got = Arc::clone(&got);
+                async move { got.lock().unwrap().push(res) }
+            })
+            .await;
+    }
+    let got = got.lock().unwrap();
+    assert_eq!(got.len(), 2);
+    let (item, ed) = &got[0].editions[0];
+    assert_eq!(*item, got[0].items[0].id);
+    assert_eq!(ed.item_id, *item);
+    assert_eq!(ed.pages, Some(433));
+    assert_eq!(
+        got[1].editions[0].1.id, ed.id,
+        "the second search finds the same edition"
+    );
+    assert_eq!(env.store.state().editions.len(), 1);
+}
