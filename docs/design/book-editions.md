@@ -1,10 +1,10 @@
 # Design: book editions (1.1.0, package A, issue #20)
 
-Status: **draft for the owner's review** (2026-11-20). Nothing is built. Derived from
+Status: **agreed by the owner on 2026-11-29 (DEC-871)**: every recommended option below, as
+asked on the review page (A0..A14); nothing is built yet. Derived from
 `docs/research/book-editions.md` (cited as R-n for its findings in section 6, [n] for its
-references). Each question has one recommended option (marked **Recommended**) and the
-alternatives. The owner's rulings become DEC lines; then the package is cut into test-first
-steps.
+references). Each question keeps its recommended option (marked **Recommended**, now the
+ruling) and the alternatives that were not taken.
 
 ## 0. Where we start (code as of v1.0.1)
 
@@ -220,11 +220,13 @@ ALTER TABLE library_entries
 
 ## 7. Worked example
 
-The owner's book started on 2026-11-20 is still to be named (question 1 of the review). Until
-then the OT-26 copy (ISBN 978-1-5476-0417-3) stands in: the ISBN search finds the edition
-record, `pagination` gives 433 numbered pages (the work's median says 448, R-7); the entry
-started without an edition carries the hand-set total (`user`) and switches to the edition
-with "Continue on page N" (Q7).
+The owner's book, started on 2026-11-20 (owner, 2026-11-29): *A Court of Thorns and Roses*,
+Collector's Edition, Bloomsbury YA, hardcover 2019, ISBN 978-1-5476-0417-3 (the OT-26 copy).
+The ISBN search finds Open Library edition OL28352792M; `pagination` ("433 pages : map, ...")
+gives 433 numbered pages, where `number_of_pages` says 448 and the work's median 454 (R-7).
+The owner's entry was started without an edition and carries a hand-set total (`user`);
+`cli editions match` (Q14) or "Choose" sets the Collector's Edition, and "Continue on page N"
+(Q7) carries the position over.
 
 ## 8. Steps once agreed (test-first, one commit each)
 
