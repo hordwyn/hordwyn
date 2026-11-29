@@ -34,6 +34,7 @@ async fn outbox_rows_become_documents_per_user() {
         link_requests: store.clone(),
         invites: store.clone(),
         catalog: store.clone(),
+        editions: store.clone(),
         library: store.clone(),
         progress: store.clone(),
         reviews: store.clone(),

@@ -8,6 +8,8 @@ pg_trgm
 admin_audit r
 assets r
 auth_sessions r
+book_edition_ids r
+book_editions r
 catalog_episode_seasons r
 catalog_episodes r
 catalog_items r
@@ -106,6 +108,27 @@ auth_sessions.reauth_method text
 auth_sessions.reauth_slide_at timestamp with time zone
 auth_sessions.provider_id uuid
 auth_sessions.oidc_sid text
+book_edition_ids.edition_id uuid not null
+book_edition_ids.source text not null
+book_edition_ids.value text not null
+book_editions.id uuid not null
+book_editions.item_id uuid not null
+book_editions.title text
+book_editions.subtitle text
+book_editions.edition_name text
+book_editions.format text not null default 'unknown'::text
+book_editions.format_text text
+book_editions.publishers text[] not null default '{}'::text[]
+book_editions.published text
+book_editions.year integer
+book_editions.pages integer
+book_editions.pages_from text
+book_editions.language text
+book_editions.cover_asset text
+book_editions.cover_url text
+book_editions.provenance jsonb not null default '{}'::jsonb
+book_editions.created_at timestamp with time zone not null default now()
+book_editions.updated_at timestamp with time zone not null default now()
 catalog_episode_seasons.item_id uuid not null
 catalog_episode_seasons.season integer not null
 catalog_episode_seasons.connector text not null
@@ -288,6 +311,7 @@ library_entries.last_event_at timestamp with time zone
 library_entries.plays integer not null default 0
 library_entries.completed_at timestamp with time zone
 library_entries.completed_undated boolean not null default false
+library_entries.edition_id uuid
 link_requests.id uuid not null
 link_requests.companion_id uuid not null
 link_requests.from_user uuid not null
@@ -592,6 +616,22 @@ auth_sessions auth_sessions_provider_id_fkey FOREIGN KEY (provider_id) REFERENCE
 auth_sessions auth_sessions_token_hash_not_null NOT NULL token_hash
 auth_sessions auth_sessions_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 auth_sessions auth_sessions_user_id_not_null NOT NULL user_id
+book_edition_ids book_edition_ids_edition_id_fkey FOREIGN KEY (edition_id) REFERENCES book_editions(id) ON DELETE CASCADE
+book_edition_ids book_edition_ids_edition_id_not_null NOT NULL edition_id
+book_edition_ids book_edition_ids_pkey PRIMARY KEY (source, value)
+book_edition_ids book_edition_ids_source_not_null NOT NULL source
+book_edition_ids book_edition_ids_value_not_null NOT NULL value
+book_editions book_editions_created_at_not_null NOT NULL created_at
+book_editions book_editions_format_check CHECK ((format = ANY (ARRAY['hardcover'::text, 'paperback'::text, 'ebook'::text, 'audio'::text, 'other'::text, 'unknown'::text])))
+book_editions book_editions_format_not_null NOT NULL format
+book_editions book_editions_id_not_null NOT NULL id
+book_editions book_editions_item_id_fkey FOREIGN KEY (item_id) REFERENCES catalog_items(id) ON DELETE CASCADE
+book_editions book_editions_item_id_not_null NOT NULL item_id
+book_editions book_editions_pages_check CHECK ((pages > 0))
+book_editions book_editions_pkey PRIMARY KEY (id)
+book_editions book_editions_provenance_not_null NOT NULL provenance
+book_editions book_editions_publishers_not_null NOT NULL publishers
+book_editions book_editions_updated_at_not_null NOT NULL updated_at
 catalog_episode_seasons catalog_episode_seasons_connector_not_null NOT NULL connector
 catalog_episode_seasons catalog_episode_seasons_episode_count_check CHECK ((episode_count >= 0))
 catalog_episode_seasons catalog_episode_seasons_episode_count_not_null NOT NULL episode_count
@@ -774,6 +814,7 @@ jobs jobs_updated_at_not_null NOT NULL updated_at
 library_entries library_entries_added_at_not_null NOT NULL added_at
 library_entries library_entries_completed_undated_not_null NOT NULL completed_undated
 library_entries library_entries_completion CHECK ((NOT (completed_undated AND (completed_at IS NOT NULL))))
+library_entries library_entries_edition_id_fkey FOREIGN KEY (edition_id) REFERENCES book_editions(id) ON DELETE SET NULL
 library_entries library_entries_id_not_null NOT NULL id
 library_entries library_entries_item_id_fkey FOREIGN KEY (item_id) REFERENCES catalog_items(id)
 library_entries library_entries_item_id_not_null NOT NULL item_id
@@ -1105,6 +1146,7 @@ CREATE INDEX admin_audit_at ON public.admin_audit USING btree (at DESC, id DESC)
 CREATE INDEX auth_sessions_expiry ON public.auth_sessions USING btree (expires_at)
 CREATE INDEX auth_sessions_oidc_sid ON public.auth_sessions USING btree (provider_id, oidc_sid) WHERE (oidc_sid IS NOT NULL)
 CREATE INDEX auth_sessions_user ON public.auth_sessions USING btree (user_id)
+CREATE INDEX book_editions_item ON public.book_editions USING btree (item_id)
 CREATE INDEX catalog_items_kind ON public.catalog_items USING btree (kind)
 CREATE INDEX catalog_items_kind_title ON public.catalog_items USING btree (kind, lower(btrim(title)))
 CREATE INDEX catalog_items_provider_data_at ON public.catalog_items USING btree (provider_data_at) WHERE (provider_data_at IS NOT NULL)
@@ -1160,6 +1202,8 @@ CREATE UNIQUE INDEX assets_hash_key ON public.assets USING btree (hash)
 CREATE UNIQUE INDEX assets_pkey ON public.assets USING btree (id)
 CREATE UNIQUE INDEX assets_source_url_key ON public.assets USING btree (source_url)
 CREATE UNIQUE INDEX auth_sessions_pkey ON public.auth_sessions USING btree (token_hash)
+CREATE UNIQUE INDEX book_edition_ids_pkey ON public.book_edition_ids USING btree (source, value)
+CREATE UNIQUE INDEX book_editions_pkey ON public.book_editions USING btree (id)
 CREATE UNIQUE INDEX catalog_episode_seasons_pkey ON public.catalog_episode_seasons USING btree (item_id, season)
 CREATE UNIQUE INDEX catalog_episodes_pkey ON public.catalog_episodes USING btree (item_id, season, number)
 CREATE UNIQUE INDEX catalog_items_pkey ON public.catalog_items USING btree (id)
@@ -1432,6 +1476,8 @@ stats_dirty_gen bigint start 1 min 1 max 9223372036854775807 by 1 cycle false ca
 admin_audit 0 d41d8cd98f00b204e9800998ecf8427e
 assets 0 d41d8cd98f00b204e9800998ecf8427e
 auth_sessions 0 d41d8cd98f00b204e9800998ecf8427e
+book_edition_ids 0 d41d8cd98f00b204e9800998ecf8427e
+book_editions 0 d41d8cd98f00b204e9800998ecf8427e
 catalog_episode_seasons 0 d41d8cd98f00b204e9800998ecf8427e
 catalog_episodes 0 d41d8cd98f00b204e9800998ecf8427e
 catalog_items 0 d41d8cd98f00b204e9800998ecf8427e

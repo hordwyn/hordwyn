@@ -62,6 +62,7 @@ impl App {
             notes: Lww::new(None, unset),
             added_at: self.now(),
             completed,
+            edition: None,
         };
         self.save_entry(&entry).await?;
         Ok(entry)

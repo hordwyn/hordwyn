@@ -22,6 +22,7 @@ async fn importing_twice_on_postgres_creates_no_duplicates() {
         link_requests: store.clone(),
         invites: store.clone(),
         catalog: store.clone(),
+        editions: store.clone(),
         library: store.clone(),
         progress: store.clone(),
         reviews: store.clone(),

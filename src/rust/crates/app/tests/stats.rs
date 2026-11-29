@@ -49,6 +49,7 @@ async fn totals_per_group_and_series_per_month_and_year() {
             page: Some(p),
             chapter: None,
             volume: None,
+            edition: None,
         };
         env.app
             .log_progress(me, book.id, page, Some(t), None)
@@ -183,6 +184,7 @@ async fn totals_per_kind_add_up_to_the_hero_figure() {
         page: Some(120),
         chapter: None,
         volume: None,
+        edition: None,
     };
     env.app
         .log_progress(me, book.id, page, Some(at), None)
@@ -262,6 +264,7 @@ async fn a_status_set_to_completed_by_hand_is_a_completion() {
         page: Some(100),
         chapter: None,
         volume: None,
+        edition: None,
     };
     env.app
         .log_progress(me, book.id, page, None, None)

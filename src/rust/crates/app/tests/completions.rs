@@ -25,6 +25,7 @@ async fn page(env: &TestEnv, me: Actor, item: ItemId, page: u32, at: domain::Tim
         page: Some(page),
         chapter: None,
         volume: None,
+        edition: None,
     };
     env.app
         .log_progress(me, item, p, Some(at), None)

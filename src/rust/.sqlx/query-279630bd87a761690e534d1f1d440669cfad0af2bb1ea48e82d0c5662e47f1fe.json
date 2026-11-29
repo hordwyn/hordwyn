@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO book_edition_ids (edition_id, source, value) VALUES ($1, $2, $3)\n                 ON CONFLICT (source, value) DO NOTHING RETURNING edition_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "edition_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "book_edition_ids",
+            "name": "edition_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "279630bd87a761690e534d1f1d440669cfad0af2bb1ea48e82d0c5662e47f1fe"
+}

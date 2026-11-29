@@ -155,6 +155,7 @@ async fn person_pages_equal_the_full_read_filtered_by_person() {
                     page: Some(i * 10),
                     chapter: None,
                     volume: None,
+                    edition: None,
                 };
                 env.app
                     .log_progress(alice, book.id, paged, None, None)

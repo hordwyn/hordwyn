@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE book_editions SET title = $2, subtitle = $3, edition_name = $4, format = $5,\n                    format_text = $6, publishers = $7, published = $8, year = $9, pages = $10,\n                    pages_from = $11, language = $12, cover_asset = $13, cover_url = $14,\n                    provenance = $15, updated_at = now()\n             WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "TextArray",
+        "Text",
+        "Int4",
+        "Int4",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "090b4e9541c5a3ef93da808e9fbd201a1db6612ad96f18df8ed35e7ac1a6b329"
+}

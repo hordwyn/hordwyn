@@ -54,6 +54,7 @@ impl TestEnv {
                 link_requests: store.clone(),
                 invites: store.clone(),
                 catalog: store.clone(),
+                editions: store.clone(),
                 library: store.clone(),
                 progress: store.clone(),
                 reviews: store.clone(),

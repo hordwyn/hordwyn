@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use crate::DomainError;
 use crate::Timestamp;
 use crate::hlc::Hlc;
-use crate::ids::{EventId, ItemId, SessionId, UserId};
+use crate::ids::{EditionId, EventId, ItemId, SessionId, UserId};
 use crate::kind::{ProgressModel, Status};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -20,11 +20,15 @@ pub enum Progress {
     Finished,
     /// `Episodic`: an episode was watched / heard.
     Episode { season: u32, episode: u32 },
-    /// `Paged`: position reached (at least one field set).
+    /// `Paged`: position reached (at least one field set). `edition`: the edition of the
+    /// book the page was read in (issue #20); absent on events logged without one (the work,
+    /// as before editions). Pages count forward only between events of the same edition.
     Paged {
         page: Option<u32>,
         chapter: Option<u32>,
         volume: Option<u32>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        edition: Option<EditionId>,
     },
     /// `Timed`: position in seconds.
     Position { seconds: u64 },
@@ -79,6 +83,7 @@ impl Progress {
             page: None,
             chapter: None,
             volume: None,
+            ..
         } = self
         {
             return Err(DomainError::invalid(
@@ -187,7 +192,11 @@ pub struct ProgressSummary {
     pub page: Option<u32>,
     pub chapter: Option<u32>,
     pub volume: Option<u32>,
-    /// Pages read: the sum of forward page moves.
+    /// The edition the latest page was read in (`None`: the work, or no page yet).
+    #[serde(default)]
+    pub page_edition: Option<EditionId>,
+    /// Pages read: the sum of forward page moves between pages of the same edition (a move
+    /// to another edition carries the position over and reads nothing, issue #20).
     pub pages_read: u64,
     /// Latest timed position in seconds.
     pub position: Option<u64>,
@@ -229,11 +238,15 @@ impl ProgressSummary {
                 page,
                 chapter,
                 volume,
+                edition,
             } => {
                 if let Some(p) = page {
-                    let before = self.page.unwrap_or(0);
-                    self.pages_read += u64::from(p.saturating_sub(before));
+                    if self.page.is_none() || self.page_edition == edition {
+                        let before = self.page.unwrap_or(0);
+                        self.pages_read += u64::from(p.saturating_sub(before));
+                    }
                     self.page = Some(p);
+                    self.page_edition = edition;
                 }
                 self.chapter = chapter.or(self.chapter);
                 self.volume = volume.or(self.volume);
@@ -292,6 +305,7 @@ mod tests {
             page: None,
             chapter: None,
             volume: None,
+            edition: None,
         };
         assert!(p.validate_for(ProgressModel::Paged).is_err());
     }
@@ -314,6 +328,16 @@ mod tests {
             page: Some(p),
             chapter: None,
             volume: None,
+            edition: None,
+        }
+    }
+
+    fn page_in(p: u32, edition: u128) -> Progress {
+        Progress::Paged {
+            page: Some(p),
+            chapter: None,
+            volume: None,
+            edition: Some(EditionId(uuid::Uuid::from_u128(edition))),
         }
     }
 
@@ -415,6 +439,45 @@ mod tests {
         assert_eq!(ids, vec![1]);
         let s = ProgressSummary::of(&events);
         assert_eq!((s.events, s.page, s.pages_read), (1, Some(10), 10));
+    }
+
+    /// Issue #20 (Q7): a change of edition carries the position over by percent; that step
+    /// reads nothing, the pages read after it count within the new edition.
+    #[test]
+    fn pages_count_forward_within_one_edition_only() {
+        let s = ProgressSummary::of(&[
+            ev(1, 1, page(200)),
+            ev(2, 2, page_in(300, 7)),
+            ev(3, 3, page_in(350, 7)),
+        ]);
+        assert_eq!((s.page, s.pages_read), (Some(350), 250));
+        assert_eq!(s.page_edition, Some(EditionId(uuid::Uuid::from_u128(7))));
+        // back to a smaller edition: no backward count, no forward jump either
+        let s = ProgressSummary::of(&[
+            ev(1, 1, page_in(300, 7)),
+            ev(2, 2, page_in(100, 8)),
+            ev(3, 3, page_in(120, 8)),
+        ]);
+        assert_eq!(s.pages_read, 320);
+        // the first page ever counts from the start, in any edition
+        let s = ProgressSummary::of(&[ev(1, 1, page_in(40, 7))]);
+        assert_eq!(s.pages_read, 40);
+    }
+
+    #[test]
+    fn an_old_paged_event_reads_without_an_edition_and_writes_none() {
+        let old: Progress =
+            serde_json::from_value(serde_json::json!({"type": "paged", "page": 12})).unwrap();
+        assert_eq!(old, page(12));
+        assert_eq!(
+            serde_json::to_value(page(12)).unwrap(),
+            serde_json::json!({"type": "paged", "page": 12, "chapter": null, "volume": null})
+        );
+        let id = uuid::Uuid::from_u128(7);
+        assert_eq!(
+            serde_json::to_value(page_in(12, 7)).unwrap()["edition"],
+            serde_json::json!(id.to_string())
+        );
     }
 
     #[test]

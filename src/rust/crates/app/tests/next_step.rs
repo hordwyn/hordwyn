@@ -57,6 +57,7 @@ fn entry(kind: &str, status: &str) -> LibraryEntry {
         notes: Lww::new(None, Hlc::default()),
         added_at: Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap(),
         completed: None,
+        edition: None,
     }
 }
 
@@ -176,6 +177,7 @@ fn paged_timed_and_sessions_report_where_you_are() {
                 page: Some(p),
                 chapter: None,
                 volume: None,
+                edition: None,
             },
         )
     };

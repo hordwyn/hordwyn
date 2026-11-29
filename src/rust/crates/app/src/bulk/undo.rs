@@ -226,6 +226,7 @@ impl App {
             added_at: s.added_at.min(self.now()),
             // finished by a status when and as it was (a new status stamp must not date it)
             completed: s.completed,
+            edition: s.edition,
         };
         Ok((entry, Some(tags)))
     }

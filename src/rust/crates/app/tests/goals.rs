@@ -63,6 +63,7 @@ async fn a_goal_counts_the_years_sum_of_its_measure_and_is_private() {
                 page: Some(120),
                 chapter: None,
                 volume: None,
+                edition: None,
             },
             Some(utc(2026, 4, 1, 10, 0)),
             None,

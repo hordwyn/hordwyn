@@ -446,6 +446,7 @@ async fn stats_scenario(app: &app::App) -> domain::user::Actor {
         page,
         chapter,
         volume: None,
+        edition: None,
     };
     for (p, t) in [
         (paged(Some(100), None), at(2025, 1, 10)),
@@ -648,6 +649,7 @@ async fn cached_stats_equal_the_full_statement_after_every_step() {
         page: Some(page),
         chapter: None,
         volume: None,
+        edition: None,
     };
     app.log_progress(
         me,
@@ -1212,6 +1214,7 @@ async fn completions_set_by_hand_count_on_postgres_like_the_rust_rules() {
         page: Some(100),
         chapter: None,
         volume: None,
+        edition: None,
     };
     env.app
         .log_progress(me, book.id, page, None, None)
@@ -1301,6 +1304,7 @@ async fn a_completion_by_hand_keeps_its_day_on_postgres() {
         page: Some(page),
         chapter: None,
         volume: None,
+        edition: None,
     };
     let complete = |id| app.set_status(me, id, Status::completed(), None);
 

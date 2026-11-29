@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::DomainError;
 use crate::Timestamp;
 use crate::hlc::{Hlc, Lww};
-use crate::ids::{EntryId, ItemId, UserId};
+use crate::ids::{EditionId, EntryId, ItemId, UserId};
 use crate::kind::{KindId, Status};
 use crate::progress::{Progress, ProgressEvent};
 
@@ -63,6 +63,11 @@ pub struct LibraryEntry {
     /// where the entry stands; this says that, and when, it was finished by a status.
     #[serde(default)]
     pub completed: Option<HandCompletion>,
+    /// The edition of the book its reader holds (issue #20); `None`: the work, whose page
+    /// total counts. One per entry, changeable; each paged event keeps the edition it was
+    /// read in.
+    #[serde(default)]
+    pub edition: Option<EditionId>,
 }
 
 /// The completion of an entry that no event made: a status written by a person (the status
@@ -182,6 +187,7 @@ mod tests {
             notes: Lww::new(None, Hlc::new(0, 0, 0)),
             added_at: at(1),
             completed: None,
+            edition: None,
         }
     }
 

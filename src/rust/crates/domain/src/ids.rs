@@ -57,4 +57,7 @@ id_type!(
     GoalId,
     /// A game group: people who play together (design.md 6.7).
     GameGroupId,
+    /// An edition of a book (a manifestation: format, publisher, pages), shared by its
+    /// readers (issue #20).
+    EditionId,
 );

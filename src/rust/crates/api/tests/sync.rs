@@ -41,6 +41,7 @@ async fn offline_clients_converge_and_replays_are_no_ops() {
         link_requests: store.clone(),
         invites: store.clone(),
         catalog: store.clone(),
+        editions: store.clone(),
         library: store.clone(),
         progress: store.clone(),
         reviews: store.clone(),

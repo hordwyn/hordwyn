@@ -352,6 +352,12 @@ const SEED_EMPTY_ON_PURPOSE: &[(&str, &str)] = &[
         "stats_dirty",
         "written by the statistics triggers while the seed loads",
     ),
+    // EDITIONS-SEED: taken off again when the seed is written with an edition (#20, step 5)
+    ("book_editions", "new in 1.1.0; the seed gets one in step 5"),
+    (
+        "book_edition_ids",
+        "new in 1.1.0; the seed gets one in step 5",
+    ),
 ];
 
 /// REL-3: the seed covers every table of this build's schema except the short list above.

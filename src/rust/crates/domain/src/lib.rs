@@ -3,6 +3,7 @@
 
 pub mod catalog;
 pub mod companion;
+pub mod edition;
 pub mod error;
 pub mod game_group;
 pub mod goal;

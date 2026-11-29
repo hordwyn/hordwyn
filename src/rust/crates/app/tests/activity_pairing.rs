@@ -39,6 +39,7 @@ async fn a_session_taken_by_an_event_above_the_page_stays_taken() {
         page: Some(10),
         chapter: None,
         volume: None,
+        edition: None,
     };
     log(book.id, paged, t0 + Duration::seconds(5))
         .await

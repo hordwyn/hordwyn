@@ -96,6 +96,7 @@ async fn undo_restores_the_status_the_event_changed_but_not_a_later_manual_one()
         page: Some(30),
         chapter: None,
         volume: None,
+        edition: None,
     };
     let e = env
         .app
@@ -206,6 +207,7 @@ async fn an_undo_chain_needs_two_moving_events_and_only_runs_have_them() {
         page: Some(p),
         chapter: None,
         volume: None,
+        edition: None,
     };
     let status = async |item| {
         let e = env.app.entry(me, item).await.unwrap().unwrap();

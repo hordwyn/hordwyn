@@ -29,6 +29,7 @@ pub fn env_on(pool: sqlx::PgPool) -> PgEnv {
             link_requests: s.clone(),
             invites: s.clone(),
             catalog: s.clone(),
+            editions: s.clone(),
             library: s.clone(),
             progress: s.clone(),
             reviews: s.clone(),

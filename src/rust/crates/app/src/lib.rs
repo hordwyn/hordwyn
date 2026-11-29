@@ -64,9 +64,9 @@ pub use stats::{
 use domain::Timestamp;
 use domain::hlc::Hlc;
 use ports::{
-    AppEvent, CatalogRepo, Clock, CompanionRepo, EventBus, IdGen, InviteRepo, JobQueue,
-    KindCatalog, LibraryRepo, LinkRequestRepo, ListRepo, Notification, Notifications, ProgressRepo,
-    ReviewRepo, SessionRepo, UserRepo,
+    AppEvent, CatalogRepo, Clock, CompanionRepo, EditionRepo, EventBus, IdGen, InviteRepo,
+    JobQueue, KindCatalog, LibraryRepo, LinkRequestRepo, ListRepo, Notification, Notifications,
+    ProgressRepo, ReviewRepo, SessionRepo, UserRepo,
 };
 
 /// How far ahead of the server clock a client's HLC stamp may be (5 minutes).
@@ -80,6 +80,7 @@ pub struct Repos {
     pub link_requests: Arc<dyn LinkRequestRepo>,
     pub invites: Arc<dyn InviteRepo>,
     pub catalog: Arc<dyn CatalogRepo>,
+    pub editions: Arc<dyn EditionRepo>,
     pub library: Arc<dyn LibraryRepo>,
     pub progress: Arc<dyn ProgressRepo>,
     pub reviews: Arc<dyn ReviewRepo>,

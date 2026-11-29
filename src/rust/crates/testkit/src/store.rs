@@ -4,18 +4,19 @@ use std::collections::HashMap;
 use std::sync::{Mutex, MutexGuard};
 
 use app::ports::{
-    CatalogRepo, CompanionRepo, EntryPage, HistoryWindow, HitPage, InviteRepo, LibraryCursor,
-    LibraryFilter, LibraryHit, LibraryRepo, LibrarySort, LinkRequestRepo, ListRepo, ProgressRepo,
-    RepoError, RepoResult, ReviewRepo, SessionRepo, SortValue, UserRepo,
+    CatalogRepo, CompanionRepo, EditionRepo, EntryPage, HistoryWindow, HitPage, InviteRepo,
+    LibraryCursor, LibraryFilter, LibraryHit, LibraryRepo, LibrarySort, LinkRequestRepo, ListRepo,
+    ProgressRepo, RepoError, RepoResult, ReviewRepo, SessionRepo, SortValue, UserRepo,
 };
 use async_trait::async_trait;
 use domain::catalog::{CatalogItem, EpisodeSeason, ExternalId};
 use domain::companion::{Companion, Invite, LinkRequest, RequestState};
+use domain::edition::Edition;
 use domain::game_group::GameGroup;
 use domain::goal::Goal;
 use domain::ids::{
-    CompanionId, EntryId, EventId, GameGroupId, GoalId, InviteId, ItemId, LinkRequestId, ListId,
-    ReviewId, SessionId, UserId,
+    CompanionId, EditionId, EntryId, EventId, GameGroupId, GoalId, InviteId, ItemId, LinkRequestId,
+    ListId, ReviewId, SessionId, UserId,
 };
 use domain::kind::{KindId, Status};
 use domain::library::LibraryEntry;
@@ -32,6 +33,7 @@ pub struct State {
     pub link_requests: HashMap<LinkRequestId, LinkRequest>,
     pub invites: HashMap<InviteId, Invite>,
     pub catalog: HashMap<ItemId, CatalogItem>,
+    pub editions: HashMap<EditionId, Edition>,
     pub library: HashMap<EntryId, LibraryEntry>,
     pub progress: Vec<ProgressEvent>,
     pub reviews: HashMap<ReviewId, Review>,
@@ -1173,6 +1175,79 @@ impl SessionRepo for MemStore {
     ) -> RepoResult<Vec<Session>> {
         let all = self.with_participants(companions).await?;
         Ok(self.session_window(all, w))
+    }
+}
+
+#[async_trait]
+impl EditionRepo for MemStore {
+    async fn get(&self, id: EditionId) -> RepoResult<Option<Edition>> {
+        Ok(self.state().editions.get(&id).cloned())
+    }
+
+    async fn get_many(&self, ids: &[EditionId]) -> RepoResult<Vec<Edition>> {
+        let s = self.state();
+        Ok(ids
+            .iter()
+            .filter_map(|i| s.editions.get(i).cloned())
+            .collect())
+    }
+
+    async fn by_external_id(&self, id: &ExternalId) -> RepoResult<Option<Edition>> {
+        Ok(self
+            .state()
+            .editions
+            .values()
+            .find(|e| e.external_ids.contains(id))
+            .cloned())
+    }
+
+    async fn for_item(&self, item: ItemId) -> RepoResult<Vec<Edition>> {
+        let mut out: Vec<Edition> = self
+            .state()
+            .editions
+            .values()
+            .filter(|e| e.item_id == item)
+            .cloned()
+            .collect();
+        out.sort_by_key(|e| e.id);
+        Ok(out)
+    }
+
+    async fn insert_new(&self, edition: &Edition) -> RepoResult<Option<EditionId>> {
+        let mut s = self.state();
+        if let Some(owner) = s.editions.values().find(|e| {
+            e.external_ids
+                .iter()
+                .any(|x| edition.external_ids.contains(x))
+        }) {
+            return Ok(Some(owner.id));
+        }
+        s.editions.insert(edition.id, edition.clone());
+        Ok(None)
+    }
+
+    async fn update(&self, edition: &Edition) -> RepoResult<()> {
+        let mut s = self.state();
+        let taken: Vec<ExternalId> = s
+            .editions
+            .values()
+            .filter(|e| e.id != edition.id)
+            .flat_map(|e| e.external_ids.iter().cloned())
+            .collect();
+        let Some(stored) = s.editions.get_mut(&edition.id) else {
+            return Ok(());
+        };
+        let mut ids = stored.external_ids.clone();
+        for x in &edition.external_ids {
+            if !ids.contains(x) && !taken.contains(x) {
+                ids.push(x.clone());
+            }
+        }
+        *stored = Edition {
+            external_ids: ids,
+            ..edition.clone()
+        };
+        Ok(())
     }
 }
 

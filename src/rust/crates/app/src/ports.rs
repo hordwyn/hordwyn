@@ -8,12 +8,13 @@ use async_trait::async_trait;
 use domain::Timestamp;
 use domain::catalog::{CatalogItem, ExternalId};
 use domain::companion::{Companion, Invite, LinkRequest};
+use domain::edition::Edition;
 use domain::game_group::GameGroup;
 use domain::goal::Goal;
 use domain::hlc::Hlc;
 use domain::ids::{
-    CompanionId, EntryId, EventId, GameGroupId, GoalId, InviteId, ItemId, LinkRequestId, ListId,
-    ReviewId, SessionId, UserId,
+    CompanionId, EditionId, EntryId, EventId, GameGroupId, GoalId, InviteId, ItemId, LinkRequestId,
+    ListId, ReviewId, SessionId, UserId,
 };
 use domain::kind::{KindDescriptor, KindId, Status};
 use domain::library::LibraryEntry;
@@ -193,6 +194,24 @@ pub trait CatalogRepo: Send + Sync {
         until: Timestamp,
         now: Timestamp,
     ) -> RepoResult<()>;
+}
+
+/// Editions of books (issue #20): shared records linked to their work item.
+#[async_trait]
+pub trait EditionRepo: Send + Sync {
+    async fn get(&self, id: EditionId) -> RepoResult<Option<Edition>>;
+    /// The editions with these ids that exist, in any order.
+    async fn get_many(&self, ids: &[EditionId]) -> RepoResult<Vec<Edition>>;
+    /// The edition that holds this id at a source (`openlibrary` OL...M, `isbn`).
+    async fn by_external_id(&self, id: &ExternalId) -> RepoResult<Option<Edition>>;
+    /// The stored editions of a work item, by id.
+    async fn for_item(&self, item: ItemId) -> RepoResult<Vec<Edition>>;
+    /// Insert a new edition and claim its external ids atomically. When another edition
+    /// already holds one of them, nothing is written and that edition's id is returned.
+    async fn insert_new(&self, edition: &Edition) -> RepoResult<Option<EditionId>>;
+    /// Write the fields of a stored edition; ids it holds now and no other edition holds are
+    /// added (an id is never taken away).
+    async fn update(&self, edition: &Edition) -> RepoResult<()>;
 }
 
 #[async_trait]

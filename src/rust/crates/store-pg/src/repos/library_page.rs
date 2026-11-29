@@ -26,13 +26,14 @@ pub(super) async fn write_entry(
     sqlx::query_scalar!(
         "INSERT INTO library_entries (id, user_id, item_id, kind, status, status_hlc, rating,
                                       rating_hlc, notes, notes_hlc, added_at, completed_at,
-                                      completed_undated)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+                                      completed_undated, edition_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
          ON CONFLICT (user_id, item_id) DO UPDATE SET status = EXCLUDED.status,
              status_hlc = EXCLUDED.status_hlc, rating = EXCLUDED.rating,
              rating_hlc = EXCLUDED.rating_hlc, notes = EXCLUDED.notes,
              notes_hlc = EXCLUDED.notes_hlc, completed_at = EXCLUDED.completed_at,
-             completed_undated = EXCLUDED.completed_undated
+             completed_undated = EXCLUDED.completed_undated,
+             edition_id = EXCLUDED.edition_id
          RETURNING id",
         e.id.0,
         e.user_id.0,
@@ -46,7 +47,8 @@ pub(super) async fn write_entry(
         e.notes.stamp.to_string(),
         e.added_at,
         e.completed.and_then(HandCompletion::at),
-        e.completed == Some(HandCompletion::Undated)
+        e.completed == Some(HandCompletion::Undated),
+        e.edition.map(|x| x.0)
     )
     .fetch_one(&mut **tx)
     .await
@@ -94,6 +96,7 @@ struct HitRow {
     notes: Option<String>,
     notes_hlc: String,
     added_at: chrono::DateTime<chrono::Utc>,
+    edition_id: Option<uuid::Uuid>,
     last_activity: chrono::DateTime<chrono::Utc>,
     key_text: Option<String>,
     key_time: Option<chrono::DateTime<chrono::Utc>>,
@@ -145,7 +148,7 @@ impl PgStore {
             EntryRow,
             "SELECT id, user_id, item_id, kind, status, status_hlc, completed_at,
                     completed_undated, rating, rating_hlc, notes,
-                    notes_hlc, added_at FROM library_entries
+                    notes_hlc, added_at, edition_id FROM library_entries
              WHERE user_id = $1
                AND ($2::timestamptz IS NULL
                     OR (added_at <= $2 AND (added_at < $2 OR id < $3::uuid)))
@@ -241,7 +244,7 @@ impl PgStore {
             r#"WITH hits AS (
                  SELECT e.id, e.user_id, e.item_id, e.kind, e.status, e.status_hlc,
                         e.completed_at, e.completed_undated, e.rating,
-                        e.rating_hlc, e.notes, e.notes_hlc, e.added_at,
+                        e.rating_hlc, e.notes, e.notes_hlc, e.added_at, e.edition_id,
                         GREATEST(e.added_at, COALESCE(e.last_event_at, e.added_at))
                             AS last_activity,
                         -- title and year are read from the catalog only when they are the key
@@ -278,7 +281,7 @@ impl PgStore {
                       status AS "status!", status_hlc AS "status_hlc!", completed_at,
                       completed_undated AS "completed_undated!", rating,
                       rating_hlc AS "rating_hlc!", notes, notes_hlc AS "notes_hlc!",
-                      added_at AS "added_at!", last_activity AS "last_activity!",
+                      added_at AS "added_at!", edition_id, last_activity AS "last_activity!",
                       key_text, key_time, key_int,
                       (SELECT COUNT(*) FROM hits) AS "total!"
                FROM hits
@@ -365,6 +368,7 @@ fn hit_from(r: HitRow) -> Res<LibraryHit> {
         notes: r.notes,
         notes_hlc: r.notes_hlc,
         added_at: r.added_at,
+        edition_id: r.edition_id,
     })?;
     Ok(LibraryHit {
         entry,

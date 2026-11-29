@@ -1,4 +1,5 @@
 mod catalog;
+mod editions;
 mod goals_groups;
 mod library;
 mod library_page;

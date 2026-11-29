@@ -78,6 +78,9 @@ pub struct EntrySnapshot {
     /// The completion no event made, so a restored entry is finished when it was.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub completed: Option<HandCompletion>,
+    /// The edition the entry named (issue #20), given back with it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub edition: Option<domain::ids::EditionId>,
 }
 
 /// A status a bulk change set, and the one it replaced.
@@ -380,5 +383,6 @@ fn snapshot(e: &LibraryEntry, tags: &[String]) -> EntrySnapshot {
         added_at: e.added_at,
         tags: tags.to_vec(),
         completed: e.completed,
+        edition: e.edition,
     }
 }

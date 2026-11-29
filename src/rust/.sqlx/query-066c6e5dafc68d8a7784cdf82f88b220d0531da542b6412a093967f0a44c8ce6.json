@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, user_id, item_id, kind, status, status_hlc, completed_at,\n                    completed_undated, rating, rating_hlc, notes,\n                    notes_hlc, added_at FROM library_entries WHERE id = $1",
+  "query": "SELECT id, user_id, item_id, kind, status, status_hlc, completed_at,\n                    completed_undated, rating, rating_hlc, notes,\n                    notes_hlc, added_at, edition_id FROM library_entries WHERE id = $1",
   "describe": {
     "columns": [
       {
@@ -145,6 +145,17 @@
             "name": "added_at"
           }
         }
+      },
+      {
+        "ordinal": 13,
+        "name": "edition_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "library_entries",
+            "name": "edition_id"
+          }
+        }
       }
     ],
     "parameters": {
@@ -165,8 +176,9 @@
       false,
       true,
       false,
-      false
+      false,
+      true
     ]
   },
-  "hash": "7c9efdb03246ab40874aa669ea50a8475130b998390f5c8ada5572422373263d"
+  "hash": "066c6e5dafc68d8a7784cdf82f88b220d0531da542b6412a093967f0a44c8ce6"
 }

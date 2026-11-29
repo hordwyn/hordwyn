@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO book_edition_ids (edition_id, source, value) VALUES ($1, $2, $3)\n                 ON CONFLICT (source, value) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "24580d80cf14f2f43f09ca8224369da9f382aa6a15d24c79c77786bbf8bb67f0"
+}
