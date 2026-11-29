@@ -1,0 +1,28 @@
+{
+  "fixture": {
+    "synthetic": true,
+    "source": "written for the worked example of docs/design/book-editions.md (edition count and median from the research, 2026-11-20)",
+    "checked": "2026-11-29",
+    "note": "the search row of the work"
+  },
+  "request": {
+    "method": "GET",
+    "url": "https://openlibrary.org/search.json?q=key%3A%2Fworks%2FOL17352669W&fields=key%2Ctitle%2Cauthor_name%2Cfirst_publish_year%2Ccover_i%2Cedition_count%2Cnumber_of_pages_median&limit=1"
+  },
+  "status": 200,
+  "headers": [["content-type", "application/json"]],
+  "body": {
+    "numFound": 1,
+    "docs": [
+      {
+        "key": "/works/OL17352669W",
+        "title": "A Court of Thorns and Roses",
+        "author_name": ["Sarah J. Maas"],
+        "first_publish_year": 2015,
+        "cover_i": 8738611,
+        "edition_count": 38,
+        "number_of_pages_median": 454
+      }
+    ]
+  }
+}

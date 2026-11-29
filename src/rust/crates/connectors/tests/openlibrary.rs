@@ -445,3 +445,171 @@ async fn details_takes_the_year_from_the_editions_not_one_wrong_edition() {
         "the work and its search row only"
     );
 }
+
+/// Issue #20 (Q11, the worked example A0): an ISBN search answers the work with that
+/// edition, read from the same `/isbn/` answer (no extra request).
+#[tokio::test]
+async fn an_isbn_search_brings_its_edition_along() {
+    use domain::edition::EditionFormat;
+    let (http, ctx) = replay();
+    let hits = OpenLibrary::new()
+        .search(&ctx, &query("978-1-5476-0417-3", 20, None))
+        .await
+        .unwrap();
+    assert_eq!(hits.len(), 1);
+    let work = &hits[0];
+    assert_eq!(work.title, "A Court of Thorns and Roses");
+    assert_eq!(
+        work.year,
+        Some(2015),
+        "the work keeps its first publication"
+    );
+    assert_eq!(
+        work.attributes["page_count"], 454,
+        "the work keeps its median"
+    );
+    let ed = work.edition.as_ref().expect("the edition of the ISBN");
+    assert_eq!(
+        ed.external_ids,
+        [
+            ExternalId::new("openlibrary", "OL28352792M"),
+            ExternalId::new("isbn", "9781547604173"),
+        ]
+    );
+    assert_eq!(ed.work.as_deref(), Some("OL17352669W"));
+    assert_eq!(ed.edition_name.as_deref(), Some("Collector's Edition"));
+    assert_eq!(ed.format, EditionFormat::Hardcover);
+    assert_eq!(ed.publishers, ["Bloomsbury YA"]);
+    assert_eq!(ed.published.as_deref(), Some("Nov 05, 2019"));
+    assert_eq!(ed.year, Some(2019));
+    assert_eq!(
+        (ed.pages, ed.pages_from.as_deref()),
+        (Some(433), Some("pagination")),
+        "the numbered pages, not the 448 of number_of_pages"
+    );
+    assert_eq!(ed.language.as_deref(), Some("eng"));
+    assert_eq!(
+        ed.cover_url.as_deref(),
+        Some("https://covers.openlibrary.org/b/id/10300042-L.jpg?default=false")
+    );
+    assert_eq!(http.requests().len(), 2);
+}
+
+/// The edition list of a work, both pages (links.next), with formats mapped, audio kept
+/// for the caller to leave out, and entries that do not parse dropped.
+#[tokio::test]
+async fn the_edition_list_of_a_work_follows_its_pages() {
+    use catalog_core::Editions;
+    use domain::edition::EditionFormat;
+    let (http, ctx) = replay();
+    let list = OpenLibrary::new()
+        .editions(&ctx, &work("OL17352669W"))
+        .await
+        .unwrap();
+    let ids: Vec<&str> = list
+        .iter()
+        .map(|e| e.external_ids[0].value.as_str())
+        .collect();
+    assert_eq!(
+        ids,
+        [
+            "OL28352792M",
+            "OL25424776M",
+            "OL26000001M",
+            "OL26000002M",
+            "OL26000003M"
+        ]
+    );
+    let formats: Vec<EditionFormat> = list.iter().map(|e| e.format).collect();
+    assert_eq!(
+        formats,
+        [
+            EditionFormat::Hardcover,
+            EditionFormat::Hardcover,
+            EditionFormat::Audio,
+            EditionFormat::Paperback,
+            EditionFormat::Ebook
+        ]
+    );
+    assert_eq!(list[1].pages, Some(419));
+    assert_eq!(
+        list[1].cover_url.as_deref(),
+        Some("https://covers.openlibrary.org/b/id/7289000-L.jpg?default=false"),
+        "the first real cover id"
+    );
+    assert_eq!(list[2].pages, None, "a disc count is no page total");
+    assert_eq!(
+        (list[3].pages, list[3].pages_from.as_deref()),
+        (Some(512), Some("number_of_pages"))
+    );
+    assert_eq!(list[3].language.as_deref(), Some("ger"));
+    assert_eq!(list[3].year, Some(2020));
+    assert_eq!(list[4].pages, None, "a page count that is no number");
+    assert_eq!(
+        list[4].external_ids[1],
+        ExternalId::new("isbn", "9781408857861")
+    );
+    let urls: Vec<String> = http.requests().into_iter().map(|r| r.url).collect();
+    assert_eq!(
+        urls,
+        [
+            "https://openlibrary.org/works/OL17352669W/editions.json?limit=200",
+            "https://openlibrary.org/works/OL17352669W/editions.json?limit=200&offset=200"
+        ]
+    );
+    // not a work id: nothing is asked
+    let (http, ctx) = replay();
+    let not = OpenLibrary::new()
+        .editions(&ctx, &work("OL28352792M"))
+        .await;
+    assert_eq!(not, Err(ConnectorError::NotFound));
+    assert_eq!(http.requests().len(), 0);
+}
+
+/// One edition by its ISBN (`cli editions match`) or its id.
+#[tokio::test]
+async fn one_edition_by_its_isbn() {
+    use catalog_core::Editions;
+    let (_, ctx) = replay();
+    let ol = OpenLibrary::new();
+    let ed = ol
+        .edition(&ctx, &work("9781547604173"))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        ed.external_ids[0],
+        ExternalId::new("openlibrary", "OL28352792M")
+    );
+    assert_eq!(ed.pages, Some(433));
+    let none = ol.edition(&ctx, &work("9780306406157")).await.unwrap();
+    assert_eq!(none, None, "an ISBN nobody holds");
+    assert_eq!(ol.edition(&ctx, &work("dune")).await.unwrap(), None);
+}
+
+#[test]
+fn the_format_words_of_open_library_map_to_formats() {
+    use connectors::openlibrary::format_of;
+    use domain::edition::EditionFormat as F;
+    let cases = [
+        (Some("hardcover"), F::Hardcover),
+        (Some("Hardcover"), F::Hardcover),
+        (Some("gebundene Ausgabe"), F::Hardcover),
+        (Some("library binding"), F::Hardcover),
+        (Some("Paperback"), F::Paperback),
+        (Some("Taschenbuch"), F::Paperback),
+        (Some("Mass Market Paperback"), F::Paperback),
+        (Some("eBook"), F::Ebook),
+        (Some("Kindle Edition"), F::Ebook),
+        (Some("audio cd"), F::Audio),
+        (Some("Audiobook"), F::Audio),
+        (Some("audible audiobook"), F::Audio),
+        (Some("[sound recording] /"), F::Audio),
+        (Some("Flexibound"), F::Other),
+        (Some("  "), F::Unknown),
+        (None, F::Unknown),
+    ];
+    for (text, want) in cases {
+        assert_eq!(format_of(text), want, "{text:?}");
+    }
+}

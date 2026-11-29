@@ -2,6 +2,7 @@
 
 use app::ports::HttpError;
 use domain::catalog::ExternalId;
+use domain::edition::EditionFormat;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
@@ -17,6 +18,8 @@ pub enum Capability {
     Images,
     /// Per-episode release dates of one season (WP4-7).
     Episodes,
+    /// The editions of a book's work, and one edition by an id of it (issue #20).
+    Editions,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -126,6 +129,36 @@ pub struct Snapshot {
     /// `domain::catalog::CatalogItem::popularity`).
     #[serde(default)]
     pub popularity: Option<f64>,
+    /// The edition the answer is about, when the query named one (an ISBN, issue #20): the
+    /// item stays the work, the edition comes along.
+    #[serde(default)]
+    pub edition: Option<EditionSnapshot>,
+}
+
+/// What a connector knows about one edition of a book (issue #20); the app stores it as a
+/// `domain::edition::Edition` of the work item when somebody picks it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EditionSnapshot {
+    pub connector: String,
+    /// The work it belongs to, in the connector's namespace.
+    pub work: Option<String>,
+    /// The edition's ids: the source's own (`openlibrary` `OL...M`) and its ISBN-13s.
+    pub external_ids: Vec<ExternalId>,
+    pub title: Option<String>,
+    pub subtitle: Option<String>,
+    pub edition_name: Option<String>,
+    pub format: EditionFormat,
+    /// The source's words for the format, as given.
+    pub format_text: Option<String>,
+    pub publishers: Vec<String>,
+    pub published: Option<String>,
+    pub year: Option<i32>,
+    pub pages: Option<u32>,
+    /// `pagination` or `number_of_pages` (`domain::edition::pages_from`).
+    pub pages_from: Option<String>,
+    /// ISO 639-2 code (`eng`).
+    pub language: Option<String>,
+    pub cover_url: Option<String>,
 }
 
 #[derive(Debug, Error, Clone, PartialEq, Eq, Serialize, Deserialize)]

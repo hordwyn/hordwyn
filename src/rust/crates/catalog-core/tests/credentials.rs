@@ -156,6 +156,7 @@ impl catalog_core::Details for DetailsSpy {
             images: vec![],
             complete: true,
             popularity: None,
+            edition: None,
         })
     }
 }

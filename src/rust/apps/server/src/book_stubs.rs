@@ -1079,6 +1079,7 @@ mod tests {
             images: Vec::new(),
             complete: false,
             popularity: None,
+            edition: None,
         };
         let austen = [row(&["Jane Austen", "A. Editor"])];
         assert!(pick("Persuasion", None, Some("jane austen"), &austen).is_ok());

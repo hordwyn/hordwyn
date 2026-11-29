@@ -205,6 +205,7 @@ fn snapshot(f: Feed, complete: bool) -> Snapshot {
             .collect(),
         complete,
         popularity: None,
+        edition: None,
     }
 }
 

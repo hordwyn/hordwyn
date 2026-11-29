@@ -407,6 +407,7 @@ impl Search for Tvdb {
                     images: cover(h.image_url),
                     complete: false,
                     popularity: None,
+                    edition: None,
                 })
             })
             .collect())
@@ -481,6 +482,7 @@ impl Details for Tvdb {
             images: cover(s.image),
             complete: true,
             popularity: None,
+            edition: None,
         })
     }
 }

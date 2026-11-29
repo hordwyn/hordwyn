@@ -1,0 +1,66 @@
+{
+  "fixture": {
+    "synthetic": true,
+    "source": "written from the editions of OL17352669W read on 2026-11-20 (docs/research/book-editions.md, R-7, R-8): the Collector's Edition, the 2015 hardcover and an audio CD as read; trimmed",
+    "checked": "2026-11-29",
+    "note": "first page of two; links.next leads to the second"
+  },
+  "request": {
+    "method": "GET",
+    "url": "https://openlibrary.org/works/OL17352669W/editions.json?limit=200"
+  },
+  "status": 200,
+  "headers": [["content-type", "application/json"]],
+  "body": {
+    "links": {
+      "self": "/works/OL17352669W/editions.json?limit=200",
+      "work": "/works/OL17352669W",
+      "next": "/works/OL17352669W/editions.json?limit=200&offset=200"
+    },
+    "size": 5,
+    "entries": [
+      {
+        "key": "/books/OL28352792M",
+        "title": "A Court of Thorns and Roses",
+        "edition_name": "Collector's Edition",
+        "publishers": ["Bloomsbury YA"],
+        "physical_format": "hardcover",
+        "publish_date": "Nov 05, 2019",
+        "number_of_pages": 448,
+        "pagination": "433 pages : map, black and white illustrations",
+        "languages": [{"key": "/languages/eng"}],
+        "isbn_10": ["1547604174"],
+        "isbn_13": ["9781547604173"],
+        "covers": [10300042],
+        "works": [{"key": "/works/OL17352669W"}]
+      },
+      {
+        "key": "/books/OL25424776M",
+        "title": "A Court of Thorns and Roses",
+        "publishers": ["Bloomsbury"],
+        "physical_format": "Hardcover",
+        "publish_date": "May 05, 2015",
+        "number_of_pages": 432,
+        "pagination": "419 pages : map",
+        "languages": [{"key": "/languages/eng"}],
+        "covers": [-1, 7289000],
+        "works": [{"key": "/works/OL17352669W"}]
+      },
+      {
+        "key": "/books/OL26000001M",
+        "title": "A Court of Thorns and Roses",
+        "edition_name": "Unabridged",
+        "publishers": ["Recorded Books"],
+        "physical_format": "audio cd",
+        "publish_date": "2016",
+        "number_of_pages": 1,
+        "pagination": "13 audio discs (16 hr.)",
+        "languages": [{"key": "/languages/eng"}],
+        "works": [{"key": "/works/OL17352669W"}]
+      },
+      {
+        "title": "an entry without a key is left out"
+      }
+    ]
+  }
+}

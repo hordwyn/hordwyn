@@ -12,9 +12,11 @@ use std::collections::BTreeMap;
 use async_trait::async_trait;
 use catalog_core::{
     Attribution, Auth, Capability, Connector, ConnectorError, ConnectorInfo, ContactUse, Ctx,
-    Details, DetailsRequest, ImageKind, ImageRef, RateLimit, Search, SearchRequest, Snapshot,
+    Details, DetailsRequest, EditionSnapshot, Editions, ImageKind, ImageRef, RateLimit, Search,
+    SearchRequest, Snapshot,
 };
 use domain::catalog::ExternalId;
+use domain::edition::{EditionFormat, edition_pages};
 use kinds::builtin::BookAttributes;
 use serde::Deserialize;
 
@@ -86,7 +88,12 @@ impl OpenLibrary {
                 id: ID.into(),
                 name: "Open Library".into(),
                 kinds: vec![KIND.into()],
-                capabilities: vec![Capability::Search, Capability::Details, Capability::Images],
+                capabilities: vec![
+                    Capability::Search,
+                    Capability::Details,
+                    Capability::Images,
+                    Capability::Editions,
+                ],
                 // the source allows 1 request per second without and 3 with a contact; one
                 // household needs no more than the lower rate
                 rate_limit: RateLimit {
@@ -157,6 +164,7 @@ impl OpenLibrary {
             complete: false,
             // a tie-break between rows only (DEC-611)
             popularity: doc.edition_count.map(f64::from),
+            edition: None,
         })
     }
 
@@ -267,7 +275,7 @@ impl OpenLibrary {
         isbn: String,
     ) -> Result<Vec<Snapshot>, ConnectorError> {
         let url = self.url(&format!("/isbn/{typed}.json"), &[])?;
-        let edition: Edition = match get_json(ctx, ID, "isbn", &url, headers()).await {
+        let edition: EditionRecord = match get_json(ctx, ID, "isbn", &url, headers()).await {
             Ok(e) => e,
             Err(ConnectorError::NotFound) => return Ok(Vec::new()),
             Err(e) => return Err(e),
@@ -292,6 +300,7 @@ impl OpenLibrary {
             images: Vec::new(),
             complete: false,
             popularity: None,
+            edition: None,
         });
         snapshot
             .external_ids
@@ -299,7 +308,138 @@ impl OpenLibrary {
         if let Some(a) = snapshot.attributes.as_object_mut() {
             a.insert("isbn13".into(), isbn.into());
         }
+        // the answer is that edition: it comes along with its work (issue #20, Q11)
+        snapshot.edition = self.edition_snapshot(edition);
         Ok(vec![snapshot])
+    }
+
+    /// The edition an Open Library edition record describes; `None` without an edition key.
+    /// The page total follows `domain::edition::edition_pages` (numbered pages of
+    /// `pagination`, else `number_of_pages`, none for audio); the year is the one in
+    /// `publish_date`, left out when it is older than ISBNs and the edition has one (the rule
+    /// of DEC-859); the ISBN-10s become ISBN-13s.
+    fn edition_snapshot(&self, e: EditionRecord) -> Option<EditionSnapshot> {
+        let id = e.id()?.to_string();
+        let work = e.work().map(String::from);
+        let format = format_of(e.physical_format.as_deref());
+        let number = e
+            .number_of_pages
+            .as_ref()
+            .and_then(serde_json::Value::as_u64)
+            .and_then(|n| u32::try_from(n).ok());
+        let pages = edition_pages(format, e.pagination.as_deref(), number);
+        let mut isbns: Vec<String> = Vec::new();
+        for i in e.isbn_13.iter().chain(&e.isbn_10).filter_map(|i| isbn13(i)) {
+            if !isbns.contains(&i) {
+                isbns.push(i);
+            }
+        }
+        let year = e
+            .publish_date
+            .as_deref()
+            .and_then(year_in)
+            .filter(|y| isbns.is_empty() || *y >= FIRST_ISBN_YEAR);
+        let language = e
+            .languages
+            .first()
+            .and_then(|l| l.key.strip_prefix("/languages/"))
+            .filter(|c| c.len() == 3 && c.chars().all(|c| c.is_ascii_lowercase()))
+            .map(String::from);
+        let cover_url = e
+            .covers
+            .iter()
+            .flatten()
+            .copied()
+            .find(|c| *c > 0)
+            .map(|c| self.cover(c).url);
+        let mut external_ids = vec![ExternalId::new(ID, id)];
+        external_ids.extend(
+            isbns
+                .into_iter()
+                .map(|i| ExternalId::new(ISBN_NAMESPACE, i)),
+        );
+        Some(EditionSnapshot {
+            connector: ID.into(),
+            work,
+            external_ids,
+            title: non_empty(e.title).map(|t| t.trim().to_string()),
+            subtitle: non_empty(e.subtitle).map(|t| t.trim().to_string()),
+            edition_name: non_empty(e.edition_name).map(|t| t.trim().to_string()),
+            format,
+            format_text: non_empty(e.physical_format).map(|t| t.trim().to_string()),
+            publishers: e
+                .publishers
+                .iter()
+                .map(|p| p.trim().to_string())
+                .filter(|p| !p.is_empty())
+                .collect(),
+            published: non_empty(e.publish_date).map(|t| t.trim().to_string()),
+            year,
+            pages: pages.map(|p| p.0),
+            pages_from: pages.map(|p| p.1.to_string()),
+            language,
+            cover_url,
+        })
+    }
+}
+
+#[async_trait]
+impl Editions for OpenLibrary {
+    /// `/works/{id}/editions.json`, [`EDITIONS_PAGE`] a page, following `links.next` for at
+    /// most [`EDITIONS_PAGES`] pages (research R-6); an entry that does not parse is left out.
+    async fn editions(
+        &self,
+        ctx: &Ctx,
+        req: &DetailsRequest,
+    ) -> Result<Vec<EditionSnapshot>, ConnectorError> {
+        check_kind(&req.kind)?;
+        if !is_olid(&req.id, 'W') {
+            return Err(ConnectorError::NotFound);
+        }
+        let path = format!("/works/{}/editions.json", req.id);
+        let mut url = self.url(&path, &[("limit", &EDITIONS_PAGE.to_string())])?;
+        let mut out = Vec::new();
+        for _ in 0..EDITIONS_PAGES {
+            let page: EditionPage = get_json(ctx, ID, "edition_list", &url, headers()).await?;
+            out.extend(
+                page.entries
+                    .into_iter()
+                    .filter_map(|v| serde_json::from_value::<EditionRecord>(v).ok())
+                    .filter_map(|e| self.edition_snapshot(e)),
+            );
+            // only a next page of the same list is followed
+            match page
+                .links
+                .next
+                .filter(|n| n.starts_with(&format!("{path}?")))
+            {
+                Some(next) => url = format!("{}{next}", self.api_base),
+                None => break,
+            }
+        }
+        Ok(out)
+    }
+
+    /// `/isbn/{isbn}.json` for an ISBN (either form), `/books/{id}.json` for an edition id.
+    async fn edition(
+        &self,
+        ctx: &Ctx,
+        req: &DetailsRequest,
+    ) -> Result<Option<EditionSnapshot>, ConnectorError> {
+        check_kind(&req.kind)?;
+        let path = if let (Some(_), Some(typed)) = (isbn13(&req.id), compact_isbn(&req.id)) {
+            format!("/isbn/{typed}.json")
+        } else if is_olid(&req.id, 'M') {
+            format!("/books/{}.json", req.id)
+        } else {
+            return Ok(None);
+        };
+        let url = self.url(&path, &[])?;
+        match get_json::<EditionRecord>(ctx, ID, "edition", &url, headers()).await {
+            Ok(e) => Ok(self.edition_snapshot(e)),
+            Err(ConnectorError::NotFound) => Ok(None),
+            Err(e) => Err(e),
+        }
     }
 }
 
@@ -410,18 +550,120 @@ struct KeyRef {
     key: String,
 }
 
-/// `/isbn/{isbn}.json` and `/books/{id}.json`.
-#[derive(Deserialize)]
-struct Edition {
+/// `/isbn/{isbn}.json`, `/books/{id}.json` and the entries of `editions.json`. Every field
+/// may be absent (most are undocumented, research R-5); a page count that is no whole
+/// number is read as none.
+#[derive(Deserialize, Default)]
+struct EditionRecord {
+    key: Option<String>,
     title: Option<String>,
+    subtitle: Option<String>,
+    edition_name: Option<String>,
+    physical_format: Option<String>,
+    #[serde(default)]
+    publishers: Vec<String>,
+    publish_date: Option<String>,
+    number_of_pages: Option<serde_json::Value>,
+    pagination: Option<String>,
+    #[serde(default)]
+    languages: Vec<KeyRef>,
+    #[serde(default)]
+    isbn_13: Vec<String>,
+    #[serde(default)]
+    isbn_10: Vec<String>,
+    /// Cover ids; the list can hold `-1` and `null`.
+    #[serde(default)]
+    covers: Vec<Option<i64>>,
     #[serde(default)]
     works: Vec<KeyRef>,
 }
 
-impl Edition {
+impl EditionRecord {
     fn work(&self) -> Option<&str> {
         self.works.first().and_then(|w| work_id(&w.key))
     }
+
+    /// `OL28352792M` of `/books/OL28352792M`.
+    fn id(&self) -> Option<&str> {
+        let key = self.key.as_deref()?;
+        let id = key.strip_prefix("/books/").unwrap_or(key);
+        Some(id).filter(|id| is_olid(id, 'M'))
+    }
+}
+
+/// The edition format of Open Library's free-text `physical_format` (research R-5: "hardcover",
+/// "Taschenbuch", "audio cd", "eBook", in many languages and spellings). Anything unknown is
+/// `other`, nothing given `unknown`.
+#[must_use]
+pub fn format_of(text: Option<&str>) -> EditionFormat {
+    let Some(t) = text
+        .map(|t| t.trim().to_lowercase())
+        .filter(|t| !t.is_empty())
+    else {
+        return EditionFormat::Unknown;
+    };
+    let has = |words: &[&str]| words.iter().any(|w| t.contains(w));
+    if has(&[
+        "audio", "sound", "cd", "mp3", "cassette", "audible", "horbuch", "hoerbuch",
+    ]) || t.contains("h\u{f6}rbuch")
+    {
+        EditionFormat::Audio
+    } else if has(&[
+        "ebook",
+        "e-book",
+        "kindle",
+        "epub",
+        "electronic",
+        "digital",
+        "pdf",
+        "online",
+    ]) {
+        EditionFormat::Ebook
+    } else if has(&[
+        "paperback",
+        "taschenbuch",
+        "mass market",
+        "softcover",
+        "soft cover",
+        "trade paper",
+        "broschiert",
+        "kartoniert",
+        "paper back",
+        "poche",
+    ]) {
+        EditionFormat::Paperback
+    } else if has(&[
+        "hardcover",
+        "hardback",
+        "hard cover",
+        "gebunden",
+        "library binding",
+        "cloth",
+        "relie",
+    ]) {
+        EditionFormat::Hardcover
+    } else {
+        EditionFormat::Other
+    }
+}
+
+/// Editions asked per page of `editions.json` (research R-6: one request answers 200).
+const EDITIONS_PAGE: u32 = 200;
+/// Pages of `editions.json` read at most (1,000 editions; The Hobbit has 482).
+const EDITIONS_PAGES: usize = 5;
+
+/// `GET /works/{id}/editions.json` as the picker reads it.
+#[derive(Deserialize)]
+struct EditionPage {
+    #[serde(default)]
+    entries: Vec<serde_json::Value>,
+    #[serde(default)]
+    links: EditionLinks,
+}
+
+#[derive(Deserialize, Default)]
+struct EditionLinks {
+    next: Option<String>,
 }
 
 /// Works with at most this many editions get their year from the edition list (one page).
@@ -566,7 +808,7 @@ impl Details for OpenLibrary {
             &req.id
         } else if is_olid(&req.id, 'M') {
             let url = self.url(&format!("/books/{}.json", req.id), &[])?;
-            let edition: Edition = get_json(ctx, ID, "edition", &url, headers()).await?;
+            let edition: EditionRecord = get_json(ctx, ID, "edition", &url, headers()).await?;
             work_of_edition = edition
                 .work()
                 .map(String::from)
@@ -616,6 +858,7 @@ impl Details for OpenLibrary {
                 .collect(),
             complete: true,
             popularity: editions.map(f64::from),
+            edition: None,
         })
     }
 }
@@ -645,6 +888,10 @@ impl Connector for OpenLibrary {
     }
 
     fn as_images(&self) -> Option<&dyn catalog_core::Images> {
+        Some(self)
+    }
+
+    fn as_editions(&self) -> Option<&dyn Editions> {
         Some(self)
     }
 }

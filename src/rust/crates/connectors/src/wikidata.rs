@@ -659,6 +659,7 @@ fn snapshot(
         images: Vec::new(),
         complete: labels.is_some(),
         popularity: Some(sitelinks),
+        edition: None,
     })
 }
 

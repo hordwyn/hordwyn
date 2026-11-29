@@ -60,6 +60,7 @@ impl SlowConnector {
             images: vec![],
             complete: true,
             popularity: None,
+            edition: None,
         }
     }
 }

@@ -1,0 +1,43 @@
+{
+  "fixture": {
+    "synthetic": true,
+    "source": "written for the paging of the edition list (links.next, research R-6)",
+    "checked": "2026-11-29",
+    "note": "second and last page: no links.next"
+  },
+  "request": {
+    "method": "GET",
+    "url": "https://openlibrary.org/works/OL17352669W/editions.json?limit=200&offset=200"
+  },
+  "status": 200,
+  "headers": [["content-type", "application/json"]],
+  "body": {
+    "links": {
+      "self": "/works/OL17352669W/editions.json?limit=200&offset=200",
+      "work": "/works/OL17352669W"
+    },
+    "size": 5,
+    "entries": [
+      {
+        "key": "/books/OL26000002M",
+        "title": "Das Reich der sieben Hoefe - Dornen und Rosen",
+        "publishers": ["dtv"],
+        "physical_format": "Taschenbuch",
+        "publish_date": "22. Mai 2020",
+        "number_of_pages": 512,
+        "languages": [{"key": "/languages/ger"}],
+        "works": [{"key": "/works/OL17352669W"}]
+      },
+      {
+        "key": "/books/OL26000003M",
+        "title": "A Court of Thorns and Roses",
+        "publishers": ["Bloomsbury Publishing"],
+        "physical_format": "eBook",
+        "publish_date": "2015",
+        "number_of_pages": "about 450",
+        "isbn_13": ["9781408857861"],
+        "works": [{"key": "/works/OL17352669W"}]
+      }
+    ]
+  }
+}

@@ -147,6 +147,7 @@ mod tests {
             images: vec![],
             complete: true,
             popularity: None,
+            edition: None,
         }
     }
 

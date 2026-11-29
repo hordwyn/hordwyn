@@ -269,6 +269,7 @@ impl Search for Tmdb {
                     images: self.images(h.poster_path.as_deref(), h.backdrop_path.as_deref()),
                     complete: false,
                     popularity: h.vote_count.map(f64::from),
+                    edition: None,
                 }
             })
             .collect())
@@ -302,6 +303,7 @@ impl Details for Tmdb {
                 images: self.images(m.poster_path.as_deref(), m.backdrop_path.as_deref()),
                 complete: true,
                 popularity: m.vote_count.map(f64::from),
+                edition: None,
             })
         } else {
             let s: ShowDetails = get_json(ctx, ID, "details", &url, self.headers()?).await?;
@@ -333,6 +335,7 @@ impl Details for Tmdb {
                 images: self.images(s.poster_path.as_deref(), s.backdrop_path.as_deref()),
                 complete: true,
                 popularity: s.vote_count.map(f64::from),
+                edition: None,
             })
         }
     }

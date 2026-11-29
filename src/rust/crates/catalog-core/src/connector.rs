@@ -8,8 +8,8 @@ use async_trait::async_trait;
 use zeroize::Zeroizing;
 
 use crate::model::{
-    ConnectorError, ConnectorInfo, DetailsRequest, EpisodesRequest, ImageRef, SearchRequest,
-    Snapshot,
+    ConnectorError, ConnectorInfo, DetailsRequest, EditionSnapshot, EpisodesRequest, ImageRef,
+    SearchRequest, Snapshot,
 };
 
 /// Everything a connector may use. HTTP goes through `http` only (governed in production).
@@ -101,6 +101,26 @@ pub trait Images: Send + Sync {
     ) -> Result<Vec<ImageRef>, ConnectorError>;
 }
 
+/// Editions of a book (issue #20).
+#[async_trait]
+pub trait Editions: Send + Sync {
+    /// The editions of a work (`req.id`: the work in the connector's namespace), as the
+    /// source lists them; audio editions included (the caller decides what it offers).
+    async fn editions(
+        &self,
+        ctx: &Ctx,
+        req: &DetailsRequest,
+    ) -> Result<Vec<EditionSnapshot>, ConnectorError>;
+
+    /// One edition by an id of it (`req.id`: an ISBN or the source's edition id); `None`
+    /// when the source holds none.
+    async fn edition(
+        &self,
+        ctx: &Ctx,
+        req: &DetailsRequest,
+    ) -> Result<Option<EditionSnapshot>, ConnectorError>;
+}
+
 /// A registered connector. The `as_*` accessors expose the capabilities it implements.
 pub trait Connector: Send + Sync {
     fn info(&self) -> &ConnectorInfo;
@@ -135,6 +155,10 @@ pub trait Connector: Send + Sync {
     }
 
     fn as_episodes(&self) -> Option<&dyn Episodes> {
+        None
+    }
+
+    fn as_editions(&self) -> Option<&dyn Editions> {
         None
     }
 }
