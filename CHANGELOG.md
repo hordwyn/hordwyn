@@ -21,9 +21,20 @@ Every change that is merged after v1 adds its line under "Unreleased" in the sam
 - "Edit details" also corrects the title and the year of an item a source answers for; the
   correction stays when the source updates the item, and "Use the source's title and year"
   gives it back to the source (#16, DEC-869).
+- Book editions (#20, DEC-871..881): a book in your library can name the edition you read
+  ("Edition: Collector's Edition, Hardcover, Bloomsbury YA 2019, 433 pages", or "Edition: not
+  set - Choose"). The picker lists the readable editions Open Library knows, with filters for
+  format and language and a box for an ISBN or a publisher, "Enter by hand" and "No specific
+  edition". With an edition your page total is the edition's last numbered page (no
+  estimate) and its cover is yours; "Change" corrects the edition's pages; the edition's
+  year stands beside the first publication. Changing the edition while reading offers
+  "Continue on page N" (the same share of the book), and that step counts no pages read.
+  An ISBN search row is that edition, and adding it sets it.
 
 ### Fixed
 
+- "Finished" on a book could again stop after logging the last page on a slow host, without
+  marking the book Completed (DEC-882).
 - "Finished" on a book could stop after logging the last page, without marking the book
   Completed, when the page was slow to answer (DEC-870).
 - "Copy to my log" on a shared row now turns the row into "In your log" and offers no second

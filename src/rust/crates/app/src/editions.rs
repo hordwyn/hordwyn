@@ -143,6 +143,14 @@ impl App {
         self.repos.editions.get(id).await?.found("edition")
     }
 
+    /// The stored edition that holds `id` at a source, if any.
+    ///
+    /// # Errors
+    /// Storage errors.
+    pub async fn edition_at_source(&self, id: &ExternalId) -> AppResult<Option<Edition>> {
+        Ok(self.repos.editions.by_external_id(id).await?)
+    }
+
     /// The stored editions of a work (picked by somebody, entered by hand), by id.
     ///
     /// # Errors

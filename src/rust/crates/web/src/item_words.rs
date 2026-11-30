@@ -1051,6 +1051,7 @@ mod tests {
             rating: None,
             notes: None,
             added_at: "2026-11-10T09:00:00Z".into(),
+            edition: None,
         };
         assert!(entry_untouched(&entry, 0, 0));
         let empty_note = LibraryEntryDto {
@@ -1091,6 +1092,7 @@ mod tests {
             rating: None,
             notes: None,
             added_at: "2026-11-10T09:00:00Z".into(),
+            edition: None,
         };
         assert_eq!(add_undo(Some(&entry), 0, 0), AddUndo::Remove);
         assert_eq!(add_undo(Some(&entry), 1, 0), AddUndo::Keep);

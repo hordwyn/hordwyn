@@ -153,9 +153,8 @@ impl StepCtx {
 
     /// After an action: the caller's refresh, else [`StepCtx::acted`].
     fn done(&self, on_done: Option<Callback<()>>) {
-        match on_done {
-            Some(cb) => cb.run(()),
-            None => self.acted(),
+        if !run_after(on_done) {
+            self.acted();
         }
     }
 
@@ -397,7 +396,7 @@ pub fn log_run_marker(
             }
         }
         if let Some(cb) = on_done {
-            cb.run(());
+            let _ = cb.try_run(());
         }
     });
 }
@@ -691,6 +690,21 @@ pub fn NextStepButton(
     }
 }
 
+/// Run the caller's refresh after a log (`true`), or say there is none (`false`). It runs
+/// after the log's answer: the bar that made it may be gone by then (a refetch the log's own
+/// event starts renders it again, often before the answer on a slow host), and then there is
+/// nothing to refresh; a disposed callback is skipped instead of panicking the page, so what
+/// follows the log (the completion of "Finished") still runs (DEC-870, DEC-882).
+fn run_after(on_done: Option<Callback<()>>) -> bool {
+    match on_done {
+        Some(cb) => {
+            let _ = cb.try_run(());
+            true
+        }
+        None => false,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
@@ -698,6 +712,19 @@ mod tests {
     use contracts::{NextStepDto, ProgressSummaryDto};
 
     use super::*;
+
+    /// The e2e run of #20 (books.spec "Finished counts the pages left", once): the page's
+    /// refresh after the last page was made by the bar, which the refetch of the log's own
+    /// event had rendered again; running it panicked before the entry was completed.
+    #[test]
+    fn the_refresh_after_a_log_is_skipped_when_its_bar_is_gone() {
+        let bar = Owner::new();
+        let refresh = bar.with(|| Callback::new(|()| {}));
+        bar.cleanup();
+        drop(bar);
+        assert!(run_after(Some(refresh)), "a gone refresh is no panic");
+        assert!(!run_after(None));
+    }
 
     /// "Finished" on a book (pipeline of #16, books.spec): the bar that made the follow-up is
     /// rendered again by the refetch its own page log starts, and on a slow host that happens

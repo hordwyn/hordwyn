@@ -10,6 +10,7 @@ mod admin_routes;
 pub mod browse;
 pub mod bulk;
 mod dto;
+pub mod editions;
 mod error;
 mod extract;
 pub mod goals;

@@ -398,6 +398,64 @@ log-pages-total = Seiten dieses Buchs
 log-pages-total-hint = Gilt für alle auf dieser Instanz. Bleibt erhalten, wenn die Datenquelle das Buch aktualisiert.
 log-pages-total-saved = Seitenzahl auf { $pages } gesetzt.
 log-error-pages-total = Gib eine Zahl von 1 bis 100000 ein.
+edition-line = Ausgabe: { $edition }
+edition-not-set = Ausgabe: nicht gewählt
+edition-choose = Wählen
+edition-choose-label = Die Ausgabe wählen, die du liest
+edition-change = Ändern
+edition-change-label = Ausgabe ändern
+edition-years = Zuerst erschienen { $first }; diese Ausgabe { $edition }
+edition-pages = { $pages ->
+    [one] { $pages } Seite
+   *[other] { $pages } Seiten
+}
+edition-format-hardcover = Gebunden
+edition-format-paperback = Taschenbuch
+edition-format-ebook = E-Book
+edition-format-audio = Hörbuch
+edition-format-other = Anderes Format
+edition-format-unknown = Format unbekannt
+edition-lang-eng = Englisch
+edition-lang-ger = Deutsch
+edition-lang-fre = Französisch
+edition-lang-spa = Spanisch
+edition-lang-ita = Italienisch
+edition-lang-dut = Niederländisch
+edition-lang-por = Portugiesisch
+edition-lang-pol = Polnisch
+edition-lang-swe = Schwedisch
+edition-dialog-title = Welche Ausgabe liest du?
+edition-filter-format = Format
+edition-filter-language = Sprache
+edition-filter-all = Alle
+edition-filter-text = ISBN oder Verlag
+edition-loading = Ausgaben werden gesucht ...
+edition-none-found = Keine Ausgabe passt. Gib deine von Hand ein.
+edition-source-error = Die Datenquelle war nicht erreichbar: { $error }
+edition-by-hand = Von Hand eingeben
+edition-no-specific = Keine bestimmte Ausgabe
+edition-audiobook = Du hörst es? Ein Hörbuch wird als Hörbuch hinzugefügt: suche es unter Hören.
+edition-manual-heading = Deine Ausgabe
+edition-manual-format = Format
+edition-manual-publisher = Verlag
+edition-manual-year = Jahr
+edition-manual-pages = Seiten
+edition-manual-isbn = ISBN
+edition-save = Speichern
+edition-back = Zurück
+edition-carry = Du bist auf Seite { $page } von { $total } ({ $percent } %).
+edition-carry-page = Du bist auf Seite { $page }.
+edition-carry-field = Weiter auf Seite
+edition-carry-of = { $pages ->
+    [one] von { $pages } Seite in der neuen Ausgabe
+   *[other] von { $pages } Seiten in der neuen Ausgabe
+}
+edition-carry-skip = Ohne Seite ändern
+edition-saved = Ausgabe gespeichert.
+edition-cleared = Keine bestimmte Ausgabe: die Seitenzahl des Buchs gilt wieder.
+edition-error-pages = Gib eine Seite von 1 bis { $pages } ein.
+edition-error-year = Gib ein Jahr wie 2019 ein.
+edition-from-search = Fügt die Ausgabe hinzu, die über ihre ISBN gefunden wurde.
 log-update = Aktualisieren
 log-plus-pages = +{ $count }
 log-finished = Fertig

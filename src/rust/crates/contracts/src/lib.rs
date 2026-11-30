@@ -6,6 +6,7 @@
 pub mod admin;
 pub mod auth;
 pub mod browse;
+pub mod editions;
 pub mod goals;
 pub mod imports;
 pub mod locale;
@@ -13,6 +14,7 @@ pub mod sharing;
 pub mod usage;
 
 pub use browse::*;
+pub use editions::*;
 pub use goals::*;
 pub use sharing::*;
 
@@ -92,6 +94,11 @@ pub struct CatalogItemDto {
     pub state: String,
     /// Connector that supplied each field.
     pub provenance: std::collections::BTreeMap<String, String>,
+    /// The edition this item is about for the viewer (issue #20): the one their entry names
+    /// (the page total and cover above are then that edition's), or the edition an ISBN
+    /// search found (adding the row sets it). Absent otherwise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub edition: Option<EditionDto>,
 }
 
 /// An item a person enters by hand (`POST /items`, v1-manual): something no source knows.
@@ -141,6 +148,9 @@ pub struct LibraryEntryDto {
     pub rating: Option<u8>,
     pub notes: Option<String>,
     pub added_at: String,
+    /// The edition the reader holds (`EditionDto::id`, issue #20); absent: the work.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub edition: Option<String>,
 }
 
 /// A library row with its catalog item, for grids.
@@ -381,6 +391,10 @@ pub struct ItemPageDto {
     /// and "Change" only then (review BOOK-5).
     #[serde(default)]
     pub page_total_editable: bool,
+    /// The entry takes an edition (a book, issue #20): the page shows the edition line,
+    /// "Edition: not set - Choose" without one.
+    #[serde(default)]
+    pub editions: bool,
 }
 
 /// When one episode was released (`YYYY-MM-DD`, `None` when the source has no date yet).

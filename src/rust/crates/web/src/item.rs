@@ -70,6 +70,10 @@ struct ItemUi {
     /// The open state of the page's two menus: every refetch renders the page afresh, and a
     /// menu that is open stays open in the new render (LR-4).
     menus: ItemMenus,
+    /// The edition picker (issue #20).
+    edition: crate::editions::EditionUi,
+    /// `?edition=<id>`: the edition an ISBN search found; "Want to read" sets it.
+    search_edition: RwSignal<Option<String>>,
     refresh: Callback<()>,
 }
 
@@ -143,6 +147,8 @@ pub fn ItemPage() -> impl IntoView {
         auto_log: RwSignal::new(None),
         inline: InlineDraft::new(),
         menus: ItemMenus::new(),
+        edition: crate::editions::EditionUi::new(),
+        search_edition: RwSignal::new(None),
         refresh: Callback::new(move |()| refetch()),
     };
     reset_on_other_item(id, &ui);
@@ -155,6 +161,7 @@ pub fn ItemPage() -> impl IntoView {
     });
     item_keys(&ui, data);
     follow_log_query(ui.auto_log);
+    follow_edition_query(ui.search_edition);
     let known_tags = Signal::derive(move || {
         known
             .get()
@@ -182,7 +189,19 @@ pub fn ItemPage() -> impl IntoView {
         // open dialog and leaves its focus, its scroll position and its fields alone
         <WatchedSheet state=ui.watched info=ui.info companions=ui.companions/>
         <PlaySheet state=ui.play info=ui.info title=play_title/>
+        <crate::editions::EditionDialog ui=ui.edition refresh=ui.refresh/>
     }
+}
+
+/// Follow `?edition=<id>` (a result of an ISBN search, issue #20) into `asked`.
+fn follow_edition_query(asked: RwSignal<Option<String>>) {
+    let q = leptos_router::hooks::use_query_map();
+    Effect::new(move |_| {
+        let wanted = q.with(|q| q.get("edition")).filter(|e| !e.is_empty());
+        if asked.with_untracked(|a| *a != wanted) {
+            asked.set(wanted);
+        }
+    });
 }
 
 /// Refetch the page when an event is about this item (or events were missed, SEC0-9).
@@ -213,6 +232,7 @@ fn reset_on_other_item(id: impl Fn() -> String + Send + Sync + 'static, ui: &Ite
             ui.menus.close();
             ui.watched.dismiss();
             ui.play.dismiss();
+            ui.edition.open.set(false);
         }
         now
     });
@@ -412,6 +432,27 @@ fn ItemView(
     });
     remember_recent(&page, kind.as_ref());
     open_asked_sheet(&page, &model, &ui);
+    // the edition line of a book in the library (issue #20)
+    let edition = page.entry.as_ref().filter(|_| page.editions).map(|e| {
+        let target = crate::editions::EditionTarget {
+            item_id: item.id.clone(),
+            work_title: crate::i18n::title_text(&item.title),
+            current: item.edition.clone(),
+            page: page.summary.as_ref().and_then(|s| s.page),
+            total: page.next_step.as_ref().and_then(|s| s.pages),
+            reading: e.status == "in_progress",
+        };
+        // the picker reads where the reader stands when a pick is made, also when it was
+        // opened before the page read a new step (like `ui.info`)
+        if ui
+            .edition
+            .target
+            .with_untracked(|t| t.as_ref() != Some(&target))
+        {
+            ui.edition.target.set(Some(target.clone()));
+        }
+        view! { <crate::editions::EditionLine target=target year=item.year ui=ui.edition/> }
+    });
     view! {
         <Title text=crate::i18n::title_text(&item.title)/>
         <article class="grid gap-6 md:grid-cols-[14rem_1fr] md:gap-8">
@@ -428,6 +469,7 @@ fn ItemView(
                     </div>
                     <h1 class="text-2xl font-semibold tracking-tight md:text-3xl">{crate::i18n::title_text(&item.title)}</h1>
                     {fact.map(|f| view! { <p class="text-sm text-muted-foreground" data-testid="item-fact-line">{f}</p> })}
+                    {edition}
                     {item.original_title.clone().filter(|o| o != &item.title).map(|o| view! {
                         <p class="text-sm text-muted-foreground">{use_i18n().t_args("item-original-title", &[("title", o.into())])}</p>
                     })}
@@ -724,16 +766,36 @@ fn AddBar(page: ItemPageDto, info: ItemInfo, ui: ItemUi) -> impl IntoView {
         _ => None,
     };
     let (id, title) = (info.item_id.clone(), info.title.clone());
+    // a book found by its ISBN is added with that edition (issue #20, Q11)
+    // (read when it is used: the query is followed in an effect, after the first render)
+    let takes_editions = page.editions;
+    let search_edition = ui.search_edition;
+    let found_hint = move || {
+        search_edition.with(|e| e.is_some() && takes_editions).then(|| view! {
+            <p class="basis-full text-sm text-muted-foreground" data-testid="edition-from-search">{t("edition-from-search")}</p>
+        })
+    };
     let add = move |_| {
         if either.get_untracked() {
             return;
         }
         let (id, title, ctx) = (id.clone(), title.clone(), ctx.clone());
+        let found = search_edition.get_untracked().filter(|_| takes_editions);
         adding.set(true);
         error.set(None);
         leptos::task::spawn_local(async move {
-            match api::add_to_library(id.clone()).await {
-                Ok(_) => {
+            let added = match found {
+                Some(edition) => {
+                    let body = contracts::SetEditionDto {
+                        edition: Some(edition),
+                        ..contracts::SetEditionDto::default()
+                    };
+                    api::set_edition(id.clone(), body).await.map(|_| ())
+                }
+                None => api::add_to_library(id.clone()).await.map(|_| ()),
+            };
+            match added {
+                Ok(()) => {
                     done.set(true);
                     toast_added(&ctx, id, title, Some(refresh));
                 }
@@ -742,8 +804,9 @@ fn AddBar(page: ItemPageDto, info: ItemInfo, ui: ItemUi) -> impl IntoView {
                         .t_args("library-step-failed", &[("error", error_text(&e).into())]),
                 )),
             }
-            adding.set(false);
-            refresh.run(());
+            let _ = adding.try_set(false);
+            // the bar is gone once the page reads the new entry (DEC-870)
+            let _ = refresh.try_run(());
         });
     };
     // alone it is the primary action, and the one the W key runs
@@ -761,6 +824,7 @@ fn AddBar(page: ItemPageDto, info: ItemInfo, ui: ItemUi) -> impl IntoView {
                     attr:data-next-step=alone.then_some("") on:click=add>
                     {t(want_key(info.verb))}
                 </Button>
+                {found_hint}
                 {move || error.get().map(|e| view! { <p role="alert" class="basis-full text-sm text-destructive-text">{e}</p> })}
             </div>
         </section>

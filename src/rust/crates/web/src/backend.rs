@@ -224,6 +224,16 @@ pub trait Backend: Send + Sync {
         item_id: &str,
         status: &str,
     ) -> BResult<LibraryEntryDto>;
+    /// The editions of a book a reader can pick (issue #20).
+    async fn item_editions(&self, token: &str, item_id: &str)
+    -> BResult<contracts::EditionListDto>;
+    /// Set, change or clear the edition of the reader's entry of a book (issue #20).
+    async fn set_edition(
+        &self,
+        token: &str,
+        item_id: &str,
+        body: contracts::SetEditionDto,
+    ) -> BResult<contracts::EntryEditionDto>;
     /// Correct the page total of a paged item (v1-books).
     async fn set_page_count(
         &self,

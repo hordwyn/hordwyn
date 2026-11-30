@@ -103,6 +103,9 @@ const WEB_FAMILIES: &[&str] = &[
     // the page says it in a sentence
     "admin-mail-reason-",
     "admin-sso-reason-",
+    // #20: an edition's format and the language codes that have a name
+    "edition-format-",
+    "edition-lang-",
 ];
 
 #[test]

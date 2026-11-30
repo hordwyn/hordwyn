@@ -303,7 +303,7 @@ fn summary(r: &LibraryRow) -> ProgressSummaryDto {
 pub async fn row(s: &ApiState, r: &LibraryRow) -> LibraryRowDto {
     LibraryRowDto {
         entry: dto::entry(&r.entry),
-        item: dto::item(s, &r.item).await,
+        item: dto::item_with(s, &r.item, r.edition.as_ref()).await,
         group: r.group.as_str().into(),
         last_activity: r.last_activity.to_rfc3339(),
         tags: r.tags.clone(),

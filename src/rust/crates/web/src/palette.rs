@@ -252,7 +252,7 @@ pub fn idle_items(
 /// palette stays open except for that last case; errors show in the palette.
 fn quick(
     ctx: StepCtx,
-    item: CommandItem,
+    (item, edition): (CommandItem, Option<String>),
     (busy, error): (RwSignal<bool>, RwSignal<Option<String>>),
     open_page: Callback<String>,
 ) {
@@ -281,8 +281,8 @@ fn quick(
                     None => open_page.run(item.id),
                 }
             }
-            Ok(_) => match api::add_to_library(item.id.clone()).await {
-                Ok(_) => {
+            Ok(_) => match add_found(item.id.clone(), edition).await {
+                Ok(()) => {
                     ctx.funnel.logged();
                     // the page behind the palette shows the new entry at once (OT1B-9)
                     ctx.acted();
@@ -293,6 +293,20 @@ fn quick(
             Err(e) => error.set(Some(failed(&e))),
         }
     });
+}
+
+/// Add a result to the library; one an ISBN search found with that edition (issue #20).
+async fn add_found(item_id: String, edition: Option<String>) -> Result<(), ServerFnError> {
+    match edition {
+        Some(edition) => {
+            let body = contracts::SetEditionDto {
+                edition: Some(edition),
+                ..contracts::SetEditionDto::default()
+            };
+            api::set_edition(item_id, body).await.map(|_| ())
+        }
+        None => api::add_to_library(item_id).await.map(|_| ()),
+    }
 }
 
 /// The palette fills the screen below 47.5rem (design.md 6.4, UX2-W13).
@@ -327,11 +341,14 @@ pub(crate) fn thumb(i: &CatalogItemDto) -> Option<String> {
 
 fn to_item(i: &CatalogItemDto, group: &str) -> CommandItem {
     let kind = crate::i18n::kind_label(&i.kind);
+    let title = crate::i18n::title_text(&i.title);
     CommandItem {
         id: i.id.clone(),
-        label: match i.year {
-            Some(y) => format!("{} ({y})", crate::i18n::title_text(&i.title)),
-            None => crate::i18n::title_text(&i.title),
+        label: match (&i.edition, i.year) {
+            // an ISBN result is that edition (issue #20, Q11)
+            (Some(e), _) => format!("{title} - {}", crate::editions::summary_here(e, &i.title)),
+            (None, Some(y)) => format!("{title} ({y})"),
+            (None, None) => title,
         },
         group: format!("{group} - {kind}"),
         keywords: i.original_title.clone().unwrap_or_default(),
@@ -595,6 +612,13 @@ fn join(s: State, batch: Vec<CommandItem>) {
 fn add_results(r: &SearchResultsEventDto, s: State) {
     refresh_recent(s, &r.items);
     s.waiting.update(|w| w.retain(|c| c != &r.connector));
+    s.found.update_value(|found| {
+        for i in &r.items {
+            if let Some(id) = i.edition.as_ref().and_then(|e| e.id.clone()) {
+                found.insert(i.id.clone(), id);
+            }
+        }
+    });
     let batch: Vec<CommandItem> = r.items.iter().map(|i| to_item(i, &r.connector)).collect();
     let mut now = None;
     s.held.update_value(|hold| now = hold.arrived(batch));
@@ -691,6 +715,9 @@ struct State {
     recent: RwSignal<Vec<RecentItem>>,
     /// Whose recent items they are (the key of the list in this browser).
     username: StoredValue<String>,
+    /// The edition each ISBN result was found by, by item id (issue #20): choosing the row
+    /// opens the item with it, the quick path adds the book with it.
+    found: StoredValue<std::collections::HashMap<String, String>>,
 }
 
 impl State {
@@ -706,6 +733,7 @@ impl State {
             active: RwSignal::new(None::<String>),
             recent: RwSignal::new(Vec::new()),
             username: StoredValue::new(expect_context::<crate::app::ClientConfig>().username),
+            found: StoredValue::new(std::collections::HashMap::new()),
         }
     }
 }
@@ -815,7 +843,10 @@ fn select_handler(
     query: RwSignal<String>,
     i18n: std::sync::Arc<I18n>,
     chose: StoredValue<bool>,
-    kinds: RwSignal<String>,
+    (kinds, found): (
+        RwSignal<String>,
+        StoredValue<std::collections::HashMap<String, String>>,
+    ),
 ) -> Callback<CommandItem> {
     let scope = expect_context::<PaletteScope>().0;
     let manual = expect_context::<crate::manual_item::ManualItem>();
@@ -851,7 +882,14 @@ fn select_handler(
             Some(PaletteTarget::LogWithGroup { group_id, .. }) => {
                 go(&format!("/items/{}?log=1&group={group_id}", item.id));
             }
-            None => go(&format!("/items/{}", item.id)),
+            None => {
+                // an ISBN result opens with its edition (issue #20)
+                let edition = found
+                    .with_value(|f| f.get(&item.id).cloned())
+                    .map(|e| format!("?edition={e}"))
+                    .unwrap_or_default();
+                go(&format!("/items/{}{edition}", item.id));
+            }
         }
     })
 }
@@ -862,6 +900,7 @@ fn secondary_handler(
     open: RwSignal<bool>,
     select: Callback<CommandItem>,
     (busy, error): (RwSignal<bool>, RwSignal<Option<String>>),
+    found: StoredValue<std::collections::HashMap<String, String>>,
 ) -> Callback<CommandItem> {
     let scope = expect_context::<PaletteScope>().0;
     let ctx = StepCtx::current();
@@ -877,7 +916,8 @@ fn secondary_handler(
         if scope.with_untracked(Option::is_some) || is_command(&item.id) {
             select.run(item);
         } else {
-            quick(ctx.clone(), item, (busy, error), open_page);
+            let edition = found.with_value(|f| f.get(&item.id).cloned());
+            quick(ctx.clone(), (item, edition), (busy, error), open_page);
         }
     })
 }
@@ -1016,8 +1056,8 @@ pub fn SearchPalette() -> impl IntoView {
         }
     });
     let chose = funnel_flow(open);
-    let on_select = select_handler(open, query, i18n.clone(), chose, s.scope);
-    let on_secondary = secondary_handler(open, on_select, (busy, quick_error));
+    let on_select = select_handler(open, query, i18n.clone(), chose, (s.scope, s.found));
+    let on_secondary = secondary_handler(open, on_select, (busy, quick_error), s.found);
     // matching an import row: search for its title
     Effect::new(move |_| {
         if let Some(PaletteTarget::Match(m)) = scope.get() {
@@ -1407,6 +1447,7 @@ mod tests {
             attributes: serde_json::Value::Null,
             state: "partial".into(),
             provenance: std::collections::BTreeMap::new(),
+            edition: None,
         }
     }
 

@@ -5,8 +5,8 @@ import { ADMIN, E2E_CONTACT, expectNoA11yViolations, hydrated, signIn, signUp } 
 // tests/openlibrary-mock.mjs serves the recorded answers). A title search in the Read scope
 // finds a book, its page shows the cover, the authors and "of N pages (estimate)"; the
 // reader corrects the total, logs a page and finishes; Stats counts every page; the page
-// credits Open Library. An ISBN finds the book it belongs to. The operator contact is one
-// field on Admin > Data sources.
+// credits Open Library. An ISBN finds the book it belongs to, as that edition. The operator
+// contact is one field on Admin > Data sources.
 
 const bar = (page: Page) => page.getByTestId("action-bar");
 
@@ -48,7 +48,7 @@ test("a book from Open Library: cover, authors, page total, Finished counts the 
   await expect(field).toBeVisible();
   // the item is shared by everybody on the instance, and so is its page total: an earlier
   // run of this test may have set one (the estimate is checked on a book no test changes,
-  // in the ISBN test below)
+  // in editions.spec.ts, on a work no other test reads)
   await expect(bar(page).getByTestId("pages-of")).toHaveText(/^of \d+ pages( \(estimate\))?$/);
   await expectNoA11yViolations(page, "book page");
 
@@ -96,21 +96,22 @@ test("a book from Open Library: cover, authors, page total, Finished counts the 
   await expect(page.getByTestId("banked-notes")).toContainText("Books finished without a page count add no pages.");
 });
 
-test("an ISBN finds the book it belongs to", async ({ page }) => {
+test("an ISBN finds the book it belongs to, as that edition", async ({ page }) => {
   await signUp(page, `isbn${Date.now()}`, "Isbn Tester");
-  // the ISBN-13 of one edition, typed with hyphens
+  // the ISBN-13 of one edition, typed with hyphens: the row is that edition (#20, Q11)
   const dialog = await searchRead(page, "978-0-14-032872-1");
-  const option = dialog.getByRole("option", { name: /Fantastic Mr Fox \(1970\)/ });
+  const option = dialog.getByRole("option", { name: /Fantastic Mr Fox - Puffin 1988, 96 pages/ });
   await expect(option).toBeVisible({ timeout: 20_000 });
   await option.click();
-  await expect(page).toHaveURL(/\/items\//);
+  await expect(page).toHaveURL(/\/items\/[^?]+\?edition=/);
   await hydrated(page);
   await expect(page.getByRole("heading", { level: 1, name: "Fantastic Mr Fox" })).toBeVisible();
   await expect(page.getByRole("tabpanel", { name: "About" })).toContainText("Roald Dahl");
-  // the page total is the median over the editions of the work: said to be an estimate
-  // (once the refresh of the page has brought the details and where they come from)
+  await expect(page.getByTestId("edition-from-search")).toHaveText("Adds the edition found by its ISBN.");
+  // added with the edition: its pages count, they are no estimate
   await page.getByRole("button", { name: "Want to read" }).click();
-  await expect(bar(page).getByTestId("pages-of")).toHaveText("of 96 pages (estimate)", { timeout: 20_000 });
+  await expect(page.getByTestId("edition-text")).toHaveText("Edition: Puffin 1988, 96 pages");
+  await expect(bar(page).getByTestId("pages-of")).toHaveText("of 96 pages", { timeout: 20_000 });
   await expect(bar(page).getByRole("button", { name: "Change the page total" })).toHaveText("Change");
 });
 

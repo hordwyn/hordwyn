@@ -105,6 +105,48 @@ pub async fn item(state: &ApiState, i: &CatalogItem) -> CatalogItemDto {
         attributes: i.attributes.clone(),
         state: state_str(i.state).into(),
         provenance: i.provenance.clone(),
+        edition: None,
+    }
+}
+
+/// The item as the reader of `edition` sees it (already through `app::for_reader`), with
+/// that edition on it.
+pub async fn item_with(
+    state: &ApiState,
+    i: &CatalogItem,
+    edition: Option<&domain::edition::Edition>,
+) -> CatalogItemDto {
+    CatalogItemDto {
+        edition: edition.map(self::edition),
+        ..item(state, i).await
+    }
+}
+
+/// A stored edition (issue #20).
+#[must_use]
+pub fn edition(e: &domain::edition::Edition) -> contracts::EditionDto {
+    contracts::EditionDto {
+        id: Some(e.id.0.to_string()),
+        source_id: e
+            .external_ids
+            .iter()
+            .find(|x| x.namespace != app::EDITION_ISBN)
+            .map(|x| ExternalIdDto {
+                namespace: x.namespace.clone(),
+                value: x.value.clone(),
+            }),
+        title: e.title.clone(),
+        subtitle: e.subtitle.clone(),
+        edition_name: e.edition_name.clone(),
+        format: e.format.as_str().into(),
+        publishers: e.publishers.clone(),
+        published: e.published.clone(),
+        year: e.year,
+        pages: e.pages,
+        pages_from: e.pages_from.clone(),
+        language: e.language.clone(),
+        isbn13: e.external_id(app::EDITION_ISBN).map(String::from),
+        cover_url: e.cover_url.clone(),
     }
 }
 
@@ -118,6 +160,7 @@ pub fn entry(e: &LibraryEntry) -> LibraryEntryDto {
         rating: e.rating.value.map(domain::library::Rating::value),
         notes: e.notes.value.clone(),
         added_at: e.added_at.to_rfc3339(),
+        edition: e.edition.map(|x| x.0.to_string()),
     }
 }
 

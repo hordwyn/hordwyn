@@ -399,6 +399,64 @@ log-pages-total = Pages in this book
 log-pages-total-hint = For everyone on this instance. It stays when the data source updates the book.
 log-pages-total-saved = Page total set to { $pages }.
 log-error-pages-total = Enter a number from 1 to 100000.
+edition-line = Edition: { $edition }
+edition-not-set = Edition: not set
+edition-choose = Choose
+edition-choose-label = Choose the edition you read
+edition-change = Change
+edition-change-label = Change the edition
+edition-years = First published { $first }; this edition { $edition }
+edition-pages = { $pages ->
+    [one] { $pages } page
+   *[other] { $pages } pages
+}
+edition-format-hardcover = Hardcover
+edition-format-paperback = Paperback
+edition-format-ebook = E-book
+edition-format-audio = Audiobook
+edition-format-other = Other format
+edition-format-unknown = Unknown format
+edition-lang-eng = English
+edition-lang-ger = German
+edition-lang-fre = French
+edition-lang-spa = Spanish
+edition-lang-ita = Italian
+edition-lang-dut = Dutch
+edition-lang-por = Portuguese
+edition-lang-pol = Polish
+edition-lang-swe = Swedish
+edition-dialog-title = Which edition do you read?
+edition-filter-format = Format
+edition-filter-language = Language
+edition-filter-all = All
+edition-filter-text = ISBN or publisher
+edition-loading = Looking for editions...
+edition-none-found = No edition matches. Enter yours by hand.
+edition-source-error = The data source could not be asked: { $error }
+edition-by-hand = Enter by hand
+edition-no-specific = No specific edition
+edition-audiobook = Listening to it? An audiobook is added as an audiobook: search for it under Listen.
+edition-manual-heading = Your edition
+edition-manual-format = Format
+edition-manual-publisher = Publisher
+edition-manual-year = Year
+edition-manual-pages = Pages
+edition-manual-isbn = ISBN
+edition-save = Save
+edition-back = Back
+edition-carry = You are on page { $page } of { $total } ({ $percent } %).
+edition-carry-page = You are on page { $page }.
+edition-carry-field = Continue on page
+edition-carry-of = { $pages ->
+    [one] of { $pages } page in the new edition
+   *[other] of { $pages } pages in the new edition
+}
+edition-carry-skip = Change without a page
+edition-saved = Edition saved.
+edition-cleared = No specific edition: the book's page total counts again.
+edition-error-pages = Enter a page from 1 to { $pages }.
+edition-error-year = Enter a year such as 2019.
+edition-from-search = Adds the edition found by its ISBN.
 log-update = Update
 log-plus-pages = +{ $count }
 log-finished = Finished

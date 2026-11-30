@@ -46,7 +46,8 @@ pub use catalog::{
     USER_PROVENANCE,
 };
 pub use editions::{
-    EDITION_KINDS, EditionChoice, MAX_EDITION_TEXT, ManualEdition, NewEdition, for_reader,
+    EDITION_KINDS, EditionChoice, ISBN as EDITION_ISBN, MAX_EDITION_TEXT, ManualEdition,
+    NewEdition, for_reader,
 };
 pub use episodes::{EPISODES_JOB, SeasonFetch, SeasonKey, season_keys, season_needs_fetch};
 pub use error::{AppError, AppResult};

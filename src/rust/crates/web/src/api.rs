@@ -517,6 +517,27 @@ pub async fn library_bulk_undo(undo: String) -> Result<(), ServerFnError> {
     b.library_bulk_undo(&t, &undo).await.map_err(server::code)
 }
 
+/// The editions of a book its reader can pick (issue #20).
+#[server(prefix = "/_fn")]
+pub async fn item_editions(item_id: String) -> Result<contracts::EditionListDto, ServerFnError> {
+    let b = server::backend()?;
+    let t = server::require_token(b.as_ref()).await?;
+    b.item_editions(&t, &item_id).await.map_err(server::code)
+}
+
+/// Set, change or clear the edition of the reader's entry (issue #20); nested JSON in.
+#[server(prefix = "/_fn", input = Json)]
+pub async fn set_edition(
+    item_id: String,
+    body: contracts::SetEditionDto,
+) -> Result<contracts::EntryEditionDto, ServerFnError> {
+    let b = server::backend()?;
+    let t = server::require_token(b.as_ref()).await?;
+    b.set_edition(&t, &item_id, body)
+        .await
+        .map_err(server::code)
+}
+
 /// Correct the page total of a paged item; it then survives refreshes from the source.
 #[server(prefix = "/_fn")]
 pub async fn set_page_count(

@@ -449,6 +449,29 @@ impl Backend for WebBackend {
             .map_err(err)
     }
 
+    async fn item_editions(
+        &self,
+        token: &str,
+        item_id: &str,
+    ) -> BResult<contracts::EditionListDto> {
+        let a = self.actor(token).await?;
+        api::editions::item_editions(&self.0, a, item_id)
+            .await
+            .map_err(err)
+    }
+
+    async fn set_edition(
+        &self,
+        token: &str,
+        item_id: &str,
+        body: contracts::SetEditionDto,
+    ) -> BResult<contracts::EntryEditionDto> {
+        let a = self.actor(token).await?;
+        api::editions::set_edition(&self.0, a, item_id, body)
+            .await
+            .map_err(err)
+    }
+
     async fn set_page_count(
         &self,
         token: &str,

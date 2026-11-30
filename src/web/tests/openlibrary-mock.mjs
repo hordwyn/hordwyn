@@ -3,7 +3,8 @@
 // recorded search answers. A search finds them by title, by `key:` and by several keys at
 // once; `/works/{id}.json` answers the recorded work, or for a work that was only recorded
 // as a search row a synthetic one built from that row; `/isbn/` and `/books/` answer the
-// recorded edition. Covers are one small picture generated here: no provider image is kept.
+// recorded edition, and `/works/{id}/editions.json` the page of an edition list that was
+// recorded or written (issue #20: the worked example OL17352669W). Covers are one small picture generated here: no provider image is kept.
 import { createServer } from "node:http";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -20,7 +21,9 @@ for (const f of readdirSync(dir).filter((f) => f.endsWith(".json"))) {
       docs.set(d.key.replace("/works/", ""), d);
     }
   } else if (fx.status === 200) {
-    byPath.set(url.pathname, fx.body);
+    // an edition list is one answer per page (`limit`, `offset`); the others by path alone
+    const key = url.pathname.endsWith("/editions.json") ? url.pathname + url.search : url.pathname;
+    byPath.set(key, fx.body);
   }
 }
 
@@ -106,7 +109,7 @@ createServer((req, res) => {
     return;
   }
   const w = path.match(/^\/works\/(OL\d+W)\.json$/);
-  const body = w ? work(w[1]) : byPath.get(path);
+  const body = w ? work(w[1]) : byPath.get(path + url.search) ?? byPath.get(path);
   if (body) {
     json(res, 200, body);
     return;

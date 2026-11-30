@@ -66,6 +66,8 @@ pub async fn item_page(s: &ApiState, a: Actor, id: &str) -> ApiResult<ItemPageDt
     let known = |i: &domain::catalog::CatalogItem| source_known(&s.registry, i);
     let item = s.app.item_detail_where(item_id, None, &known).await?;
     let entry = s.app.entry(a, item_id).await?;
+    // the reader of an edition sees its page total and cover (issue #20)
+    let (item, edition) = s.app.item_for_reader(item, entry.as_ref()).await?;
     let progress = s.app.history(a, item_id).await?;
     // the row from the entry and history already read (UX1-10)
     let state = match &entry {
@@ -133,7 +135,7 @@ pub async fn item_page(s: &ApiState, a: Actor, id: &str) -> ApiResult<ItemPageDt
         None
     };
     Ok(ItemPageDto {
-        item: dto::item(s, &item).await,
+        item: dto::item_with(s, &item, edition.as_ref()).await,
         entry: entry.as_ref().map(dto::entry),
         progress: progress.iter().map(dto::progress).collect(),
         sources,
@@ -149,6 +151,7 @@ pub async fn item_page(s: &ApiState, a: Actor, id: &str) -> ApiResult<ItemPageDt
         play_totals,
         can_edit: may_edit_items(s, a),
         page_total_editable: may_edit_items(s, a) && s.app.takes_page_total(&item.kind),
+        editions: s.app.takes_editions(&item.kind),
     })
 }
 
@@ -174,10 +177,18 @@ pub async fn set_page_count(
     if !may_edit_items(s, a) {
         return Err(app::AppError::Forbidden.into());
     }
-    let item = s
-        .app
-        .set_item_page_count(parse_id(item_id, ItemId)?, pages)
-        .await?;
+    let id = parse_id(item_id, ItemId)?;
+    // a reader of an edition corrects that edition's pages, not the work's (issue #20, Q6)
+    let entry = s.app.entry(a, id).await?;
+    if let Some(edition) = entry.as_ref().and_then(|e| e.edition) {
+        s.app.set_edition_pages(edition, pages).await?;
+        let (item, edition) = s
+            .app
+            .item_for_reader(s.app.catalog_item(id).await?, entry.as_ref())
+            .await?;
+        return Ok(dto::item_with(s, &item, edition.as_ref()).await);
+    }
+    let item = s.app.set_item_page_count(id, pages).await?;
     Ok(dto::item(s, &item).await)
 }
 
@@ -396,7 +407,13 @@ async fn stream_connector_results(
                 async move {
                     let mut dtos = Vec::new();
                     for i in &r.items {
-                        dtos.push(dto::item(&state, i).await);
+                        // an ISBN result is that edition (issue #20, Q11)
+                        let edition = r
+                            .editions
+                            .iter()
+                            .find(|(id, _)| *id == i.id)
+                            .map(|(_, e)| e);
+                        dtos.push(dto::item_with(&state, i, edition).await);
                     }
                     let payload = SearchResultsEventDto {
                         search_id: sid,
