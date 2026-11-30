@@ -401,7 +401,23 @@ earlier values put back by hand. Nothing is merged and nothing is guessed:
 what stays unmatched is still a book that can be tracked, and its page total can be set by
 hand on its page.
 
-Both need the Open Library source: it is asked from the machine the command runs on, with
+[source,sh]
+----
+cli editions match           # a dry run: prints what it would set, changes nothing
+cli editions match --apply   # sets the editions
+----
+
+`editions match` (1.1.0) is for the entries of books from before editions existed: the
+upgrade sets no edition, so such an entry reads the page total of its work as before. For
+every book entry without an edition whose book was found by its ISBN, it takes the edition
+of that ISBN (one already stored, else Open Library's, one request per ISBN) and, with
+`--apply`, sets it on the entry. The dry run prints one line per entry: the edition it would
+set, or why there is none, and the page total of the work with who set it. A total a person
+set stays on the work; the entry reads the edition's from then on, and "Change" on the book's
+page corrects the edition. Running it twice does no harm; an edition it set is cleared with
+"No specific edition" on the book's page.
+
+These commands need the Open Library source: it is asked from the machine the command runs on, with
 the operator contact of the instance when one is set. The commands and the running server
 share one pace for it through the database (at most one request per second from all of them
 together), so they can run while the server is up and while its worker works off the

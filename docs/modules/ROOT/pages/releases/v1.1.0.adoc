@@ -1,0 +1,55 @@
+= Release notes 1.1.0 (draft)
+
+// Draft written with package A (book editions, #20). The other packages of 1.1.0 add their
+// parts; at the release the date, the tag and the routine steps are filled in, "(draft)" and
+// this comment go, and the page is linked from releases/index.adoc and nav.adoc.
+
+Released <YYYY-MM-DD>, tag `v1.1.0`. Changes in detail: `CHANGELOG.md`, section 1.1.0.
+
+== Highlights
+
+* Book editions: a book in your library can name the edition you read. Its page total is
+  the edition's last numbered page (no estimate), its cover is the edition's, and changing
+  the edition while reading carries your page over ("Continue on page N"), which counts no
+  pages read. An ISBN search finds the edition itself.
+
+== Upgrade steps, routine
+
+From 1.0.1: the steps of xref:operations.adoc#_upgrade[Operations, Upgrade], tried on
+xref:staging.adoc[a staging copy] first.
+
+== Upgrade steps, release-specific
+
+Database migrations of this release:
+
+[cols="1,4"]
+|===
+|Migration |What it does, and what to know
+
+|`0002_book_editions`
+|Additive: two new tables (`book_editions`, `book_edition_ids`) and one nullable column
+(`library_entries.edition_id`, no default, no rewrite of rows). Quick on any size; no table
+is locked longer than the `ALTER TABLE` takes. Existing entries keep no edition and read the
+page total of their book as before. Going back without the dump: the new tables and the
+column can be dropped; editions chosen after the upgrade are lost then.
+|===
+
+Other steps, in the order they are needed:
+
+. Optional, after the upgrade: `cli editions match` lists the book entries that were added
+  through an ISBN and the edition each would get (and the page totals a person set, which
+  stay on the book); `cli editions match --apply` sets them
+  (xref:operations.adoc[Operations], the catalogue commands).
+
+Skipping versions: from 1.0.0 the upgrade goes in one step.
+
+== Known issues
+
+* An export written by 1.1.0 that holds editions is refused by a 1.0 build (its rows have
+  the new optional `edition` key); moving data back to an older version is not supported.
+* Audiobooks stay their own kind: an audio edition is not offered for a book.
+
+== Rollback
+
+Back to 1.0.1: the database dump taken in the first upgrade step and
+xref:operations.adoc#_going_back[Going back]. Everything entered after that dump is lost.

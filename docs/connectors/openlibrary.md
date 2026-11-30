@@ -40,12 +40,16 @@ repository for the full field list: do not open it.
 | title search | `GET https://openlibrary.org/search.json?title=<title>&fields=<as above>&limit=20` (`OpenLibrary::search_title`, used by `cli match-books`; the recorded fixture asked for 5) |
 | work details | `GET https://openlibrary.org/works/{OLID}.json`, then the row of that work |
 | edition | `GET https://openlibrary.org/books/{OLID}.json` when details are asked for an edition id (`OL...M`); its `works[0].key` names the work |
+| edition list (1.1.0, #20) | `GET https://openlibrary.org/works/{OLID}/editions.json?limit=200`, then `links.next` (only a next page of the same list) for five pages at most; asked when a reader opens the edition picker, answered by the HTTP cache for a week. Entries that do not parse are left out; audio editions are kept here and left out by the picker |
+| edition by ISBN (1.1.0) | the ISBN search keeps the edition of its `/isbn/` answer (no extra request); `cli editions match` asks `/isbn/<isbn>.json` once per ISBN |
 | cover | `https://covers.openlibrary.org/b/id/{cover id}-L.jpg?default=false` (404 instead of a blank image when there is none); never the ISBN form |
 
 Ids are checked before they are put into a path: `OL`, digits, `W` (work) or `M` (edition);
 anything else is answered "not found" without a request.
 
 ## Fields used
+
+- edition (1.1.0): `key` (`/books/OL...M`), `title`, `subtitle`, `edition_name`, `physical_format` (free text, mapped to hardcover, paperback, ebook, audio, other or unknown), `publishers[]`, `publish_date` (free text; the year is its first four-digit number, left out before 1967 on an edition with an ISBN), `number_of_pages` (a whole number, else none), `pagination` (the catalogue extent; its first arabic number outside brackets before a word for pages, a comma or the end is the page total: "433 pages : map" 433, "xii, 433 p." 433, "454, [1] p" 454; an audio extent gives none), `languages[0].key`, `isbn_13[]`, `isbn_10[]` (made ISBN-13), `covers[]` (the first positive id), `works[0].key`. The page total is `pagination`'s, else `number_of_pages`, none for an audio edition (its `number_of_pages` counts discs)
 
 - search `docs[]`: `key` (`/works/OL...W`), `title`, `author_name[]`, `first_publish_year`,
   `cover_i`, `edition_count`, `number_of_pages_median`. Every field but `key` may be absent

@@ -47,6 +47,16 @@ imported without the picture and the import report lists the row with the reason
 dry run lists it too). A row with `external_ids` never takes the address: the source gives
 the picture. Browsers load the picture from the address; the server never fetches it.
 Added in version 1 without a version bump.
+|`edition` |object |The edition of a book the entry names (1.1.0, added in version 1
+without a version bump): `id` (the edition's id on the exporting instance), `openlibrary`
+(`OL...M`), `isbn13`, `format` (`hardcover`, `paperback`, `ebook`, `other`, `unknown`),
+`publisher`, `year`, `pages`, `title`; every key optional. The import finds the edition by
+its ids (or, on the same instance, by `id`) or creates it from the other keys, and sets it on
+the entry. A paged `history` entry may name the edition it was read in
+(`{"type": "paged", "page": 191, "edition": "<id>"}`): the row's `id` is read in the
+edition here; another edition id becomes none. Pages count forward only between two pages
+of the same edition, so a page carried over to a new edition reads nothing. A build before
+1.1.0 refuses a row with `edition`.
 |===
 
 A row without `external_ids` comes back as an item added by hand: its title and year

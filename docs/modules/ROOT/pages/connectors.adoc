@@ -39,7 +39,10 @@ Developer Services Agreement; commercial partnership available. Caching allowed.
 No licence stated; the Internet Archive asserts no new rights over the database. At most one
 request per second; not a backend for high-traffic commercial services. One item is one
 work: an ISBN finds its work, the page total is the median over the editions (an estimate a
-person can correct). Details: `docs/connectors/openlibrary.md`.
+person can correct). Editions (1.1.0): an ISBN search also brings that edition, and the
+edition picker of a book reads the edition list of its work (`/works/{id}/editions.json`, 200
+a page, through the HTTP cache of a week); the edition's page total is its last numbered page
+(`pagination`), else `number_of_pages`. Details: `docs/connectors/openlibrary.md`.
 
 |`wikidata` (Wikidata)
 |board_game

@@ -1,7 +1,7 @@
 # Design: book editions (1.1.0, package A, issue #20)
 
-Status: **agreed by the owner on 2026-11-29 (DEC-871)**: every recommended option below, as
-asked on the review page (A0..A14); nothing is built yet. Derived from
+Status: **agreed by the owner on 2026-11-29 (DEC-871), built in 1.1.0 (DEC-872..886)**: every
+recommended option below, as asked on the review page (A0..A14). Derived from
 `docs/research/book-editions.md` (cited as R-n for its findings in section 6, [n] for its
 references). Each question keeps its recommended option (marked **Recommended**, now the
 ruling) and the alternatives that were not taken.
