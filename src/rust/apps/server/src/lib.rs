@@ -5,6 +5,7 @@
 mod admin_wiring;
 pub mod book_stubs;
 mod csrf;
+pub mod editions_match;
 pub mod escape;
 mod handlers;
 pub mod infra;

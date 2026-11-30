@@ -30,6 +30,16 @@ Every change that is merged after v1 adds its line under "Unreleased" in the sam
   year stands beside the first publication. Changing the edition while reading offers
   "Continue on page N" (the same share of the book), and that step counts no pages read.
   An ISBN search row is that edition, and adding it sets it.
+- The export carries the edition of a book (an optional `edition` on a row, format version 1)
+  and the import sets it again (#20, DEC-883). A 1.0 build refuses such a file.
+- REST: `GET /items/{id}/editions`, `PUT /library/{item}/edition` and
+  `PUT /editions/{id}/pages`; the entry, item and item page DTOs have optional edition
+  fields (#20, DEC-884).
+- `cli editions match [--apply]` sets the edition of every book entry that was added through
+  its ISBN; without `--apply` it lists what it would set and the page totals that stay on
+  the work (#20, DEC-885).
+- Database migration 0002: the tables `book_editions` and `book_edition_ids` and the column
+  `library_entries.edition_id` (additive; existing entries keep no edition, #20).
 
 ### Fixed
 

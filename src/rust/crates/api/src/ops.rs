@@ -776,8 +776,24 @@ async fn export_rows(s: &ApiState, a: Actor) -> ApiResult<Vec<importers::ImportR
         let cover_url = item
             .cover_url
             .filter(|_| item.provenance.get("cover_url").map(String::as_str) == Some(USER));
+        // the edition the entry names, with its ids and what a person reads of it (#20)
+        let edition = s
+            .app
+            .entry_edition(Some(&e))
+            .await?
+            .map(|ed| importers::RowEdition {
+                id: Some(ed.id.0.to_string()),
+                openlibrary: ed.external_id("openlibrary").map(String::from),
+                isbn13: ed.external_id(app::EDITION_ISBN).map(String::from),
+                format: Some(ed.format.as_str().into()),
+                publisher: ed.publisher().map(String::from),
+                year: ed.year,
+                pages: ed.pages,
+                title: ed.title.clone(),
+            });
         rows.push(importers::ImportRow {
             cover_url,
+            edition,
             source_id: e.id.0.to_string(),
             kind: e.kind.to_string(),
             title: item.title,

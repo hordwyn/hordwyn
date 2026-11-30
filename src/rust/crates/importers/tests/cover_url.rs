@@ -190,6 +190,7 @@ fn row(cover: Option<&str>) -> ImportRow {
         history: Vec::new(),
         lists: Vec::new(),
         cover_url: cover.map(Into::into),
+        edition: None,
     }
 }
 

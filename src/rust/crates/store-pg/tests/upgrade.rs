@@ -206,6 +206,10 @@ async fn read_back(pool: &PgPool) -> String {
             years.push((item.title, item.year));
             ratings.extend(e.rating.value.map(domain::library::Rating::value));
             events += app.progress(me, e.item_id).await.expect("progress").len();
+            // an entry names an edition that is there, or none (every entry of a seed from
+            // before 1.1.0: the migration sets none, #20 Q14)
+            let edition = app.entry_edition(Some(&e)).await.expect("edition");
+            assert_eq!(edition.map(|x| x.id), e.edition, "the edition of an entry");
             entries += 1;
         }
         for l in app.lists(me).await.expect("lists") {
@@ -351,12 +355,6 @@ const SEED_EMPTY_ON_PURPOSE: &[(&str, &str)] = &[
     (
         "stats_dirty",
         "written by the statistics triggers while the seed loads",
-    ),
-    // EDITIONS-SEED: taken off again when the seed is written with an edition (#20, step 5)
-    ("book_editions", "new in 1.1.0; the seed gets one in step 5"),
-    (
-        "book_edition_ids",
-        "new in 1.1.0; the seed gets one in step 5",
     ),
 ];
 

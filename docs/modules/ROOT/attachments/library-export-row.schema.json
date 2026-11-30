@@ -24,6 +24,68 @@
         "date"
       ],
       "type": "object"
+    },
+    "RowEdition": {
+      "additionalProperties": false,
+      "description": "The edition of a book on an export row (issue #20).",
+      "properties": {
+        "format": {
+          "description": "`hardcover`, `paperback`, `ebook`, `other` or `unknown`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "description": "The edition's id on the exporting instance: the `edition` of the row's paged history\nentries.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "isbn13": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "openlibrary": {
+          "description": "Open Library edition id (`OL...M`).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "pages": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "publisher": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title": {
+          "description": "The edition's own title, when it has one.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "year": {
+          "format": "int32",
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -36,6 +98,17 @@
         "string",
         "null"
       ]
+    },
+    "edition": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/RowEdition"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The edition of a book the entry names (optional, added in version 1 without a version\nbump, issue #20; a 1.0 build refuses a row that has one). The import finds it by its\nids (`openlibrary`, `isbn13`) or creates it from the other fields, and sets it on the\nentry; paged history entries naming its `id` are read in it."
     },
     "external_ids": {
       "additionalProperties": {

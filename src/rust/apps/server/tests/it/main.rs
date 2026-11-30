@@ -17,6 +17,7 @@ mod body_limit;
 mod books;
 mod brand;
 mod cli;
+mod editions;
 mod home_page;
 mod imports;
 mod instance;

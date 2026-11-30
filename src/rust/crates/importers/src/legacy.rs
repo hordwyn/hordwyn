@@ -215,6 +215,7 @@ fn row(
         history,
         lists,
         cover_url: None,
+        edition: None,
     })
 }
 

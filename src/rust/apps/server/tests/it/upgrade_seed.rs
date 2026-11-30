@@ -325,6 +325,63 @@ async fn instance(t: &T) -> (String, String, Actor, Actor) {
     (alice, bob, a, b)
 }
 
+/// 1.1.0 (#20, design Q14): a book read with a page total a person set and no edition, and
+/// one read in an edition, the position carried over to it.
+async fn editions(app: &app::App, alice: Actor) {
+    let page = |p: u32, edition| Progress::Paged {
+        page: Some(p),
+        chapter: None,
+        volume: None,
+        edition,
+    };
+    let earthsea = item(
+        app,
+        "book",
+        "A Wizard of Earthsea",
+        json!({"authors": ["Ursula K. Le Guin"], "page_count": 183}),
+    )
+    .await;
+    app.add_to_library(alice, earthsea.id, None).await.unwrap();
+    app.set_item_page_count(earthsea.id, 205).await.unwrap();
+    app.log_progress(alice, earthsea.id, page(80, None), None, None)
+        .await
+        .unwrap();
+    let thorns = item(
+        app,
+        "book",
+        "A Court of Thorns and Roses",
+        json!({"authors": ["Sarah J. Maas"], "page_count": 454}),
+    )
+    .await;
+    app.add_to_library(alice, thorns.id, None).await.unwrap();
+    app.log_progress(alice, thorns.id, page(200, None), None, None)
+        .await
+        .unwrap();
+    let collectors = app::NewEdition {
+        source: "openlibrary".into(),
+        external_ids: vec![
+            domain::catalog::ExternalId::new("openlibrary", "OL28352792M"),
+            domain::catalog::ExternalId::new("isbn", "9781547604173"),
+        ],
+        title: Some("A Court of Thorns and Roses".into()),
+        edition_name: Some("Collector's Edition".into()),
+        format: Some(domain::edition::EditionFormat::Hardcover),
+        publishers: vec!["Bloomsbury YA".into()],
+        year: Some(2019),
+        pages: Some(433),
+        pages_from: Some("pagination".into()),
+        ..app::NewEdition::default()
+    };
+    app.set_edition(
+        alice,
+        thorns.id,
+        app::EditionChoice::Source(Box::new(collectors)),
+        Some(191),
+    )
+    .await
+    .unwrap();
+}
+
 /// The library of the seed of v1.0.0 (the upgrade test reads these values back), and what
 /// came after: tags, episodes, a watched show, a goal, a game group, a link request, an
 /// invite of a person, a title match.
@@ -356,6 +413,7 @@ async fn library(t: &T, alice: Actor, bob: Actor) {
         app.add_to_library(alice, i, None).await.unwrap();
     }
     app.add_to_library(bob, movie.id, None).await.unwrap();
+    editions(app, alice).await;
     app.log_progress(alice, movie.id, Progress::Finished, None, None)
         .await
         .unwrap();
@@ -505,8 +563,10 @@ async fn the_rest(t: &T, alice_token: &str, bob_token: &str) {
             .send()
             .await
             .unwrap();
-        assert_eq!(r.status().as_u16(), 202);
-        let import: Value = r.json().await.unwrap();
+        let status = r.status().as_u16();
+        let text = r.text().await.unwrap_or_default();
+        assert_eq!(status, 202, "{text}");
+        let import: Value = serde_json::from_str(&text).unwrap();
         let importer = t.srv.api.importer.as_ref().unwrap();
         importer
             .run(import["id"].as_str().unwrap().parse().unwrap())

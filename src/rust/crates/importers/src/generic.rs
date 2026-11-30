@@ -152,6 +152,7 @@ pub fn csv<R: Read + 'static>(input: R) -> Box<dyn Iterator<Item = Parsed>> {
                 })
                 .unwrap_or_default(),
             cover_url: get("cover_url"),
+            edition: None,
         })
     }))
 }
@@ -295,6 +296,7 @@ mod tests {
             ],
             lists: vec!["Picks".into(), "A;B".into()],
             cover_url: Some("https://img.example/heat.jpg".into()),
+            edition: None,
         };
         let text = csv_text(std::slice::from_ref(&row));
         assert!(text.starts_with(
@@ -326,6 +328,7 @@ mod tests {
             history: Vec::new(),
             lists: vec!["@home".into(), "'=quoted".into()],
             cover_url: None,
+            edition: None,
         };
         let text = csv_text(std::slice::from_ref(&row));
         let line = text.lines().nth(1).unwrap();

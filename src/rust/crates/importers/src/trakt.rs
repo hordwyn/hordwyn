@@ -74,6 +74,7 @@ impl Acc {
             history: self.history,
             lists: Vec::new(),
             cover_url: None,
+            edition: None,
         }
     }
 }

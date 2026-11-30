@@ -7,7 +7,7 @@ use std::sync::Arc;
 use app::ports::{AppEvent, BlobStore, JobQueue, Lane, NewJob, PortError};
 use app::{App, AppError, NewCatalogItem};
 use domain::catalog::ExternalId;
-use domain::ids::{ItemId, ListId};
+use domain::ids::{EditionId, ItemId, ListId};
 use domain::kind::{KindId, ProgressModel, Status};
 use domain::library::Rating;
 use domain::list::Visibility;
@@ -630,7 +630,12 @@ impl Importer {
         self.app
             .add_to_library(actor, item_id, status.clone())
             .await?;
-        self.history(actor, r, row, item_id, descriptor.progress_model)
+        // the edition first: the history's pages name it (issue #20)
+        let edition = match &row.edition {
+            Some(e) if self.app.takes_editions(&kind) => self.edition(actor, item_id, e).await?,
+            _ => None,
+        };
+        self.history(actor, r, row, (item_id, edition), descriptor.progress_model)
             .await?;
         // after the history: its events move the status (finished -> completed), the
         // file's own status has the last word
@@ -652,19 +657,124 @@ impl Importer {
         Ok(Applied::Imported(matched))
     }
 
+    /// The edition of a row (issue #20): the exporting instance's own (the same instance), one
+    /// stored here with one of its ids, or a new one from its fields; set on the entry.
+    /// Returns `(the row's id of it, the id here)`; `None` when the edition fits no entry (an
+    /// audio edition, an edition of another book).
+    async fn edition(
+        &self,
+        actor: Actor,
+        item_id: ItemId,
+        e: &crate::row::RowEdition,
+    ) -> Result<Option<(Option<EditionId>, EditionId)>, ImportError> {
+        let exported =
+            e.id.as_deref()
+                .and_then(|i| Uuid::parse_str(i).ok())
+                .map(EditionId);
+        let mut found = None;
+        if let Some(id) = exported
+            && let Ok(stored) = self.app.edition(id).await
+            && stored.item_id == item_id
+        {
+            found = Some(stored.id);
+        }
+        let mut ids = Vec::new();
+        if let Some(ol) = e.openlibrary.as_deref().filter(|v| !v.is_empty()) {
+            ids.push(ExternalId::new("openlibrary", ol));
+        }
+        if let Some(isbn) = e.isbn13.as_deref().and_then(domain::edition::isbn13) {
+            ids.push(ExternalId::new(app::EDITION_ISBN, isbn));
+        }
+        if found.is_none() {
+            for x in &ids {
+                if let Some(stored) = self.app.edition_at_source(x).await?
+                    && stored.item_id == item_id
+                {
+                    found = Some(stored.id);
+                    break;
+                }
+            }
+        }
+        let id = if let Some(id) = found {
+            id
+        } else {
+            let from_source = e.openlibrary.is_some();
+            let new = app::NewEdition {
+                source: if from_source {
+                    "openlibrary"
+                } else {
+                    app::USER_PROVENANCE
+                }
+                .into(),
+                external_ids: ids,
+                title: e.title.clone(),
+                format: e
+                    .format
+                    .as_deref()
+                    .and_then(|f| domain::edition::EditionFormat::parse(f).ok()),
+                publishers: e.publisher.clone().into_iter().collect(),
+                published: e.year.map(|y| y.to_string()),
+                year: e.year,
+                pages: e.pages,
+                pages_from: e.pages.map(|_| domain::edition::pages_from::USER.into()),
+                ..app::NewEdition::default()
+            };
+            match self.app.store_edition(item_id, new).await {
+                Ok(stored) => stored.id,
+                Err(AppError::Conflict(_) | AppError::Domain(_)) => return Ok(None),
+                Err(other) => return Err(other.into()),
+            }
+        };
+        match self
+            .app
+            .set_edition(actor, item_id, app::EditionChoice::Stored(id), None)
+            .await
+        {
+            Ok(_) => Ok(Some((exported, id))),
+            Err(AppError::Domain(_)) => Ok(None),
+            Err(other) => Err(other.into()),
+        }
+    }
+
+    /// The edition a paged event of the file is read in here: the row's edition by the id
+    /// the file gives it, an edition stored here of this book, else none (the work).
+    async fn edition_here(
+        &self,
+        item_id: ItemId,
+        named: Option<EditionId>,
+        row: Option<(Option<EditionId>, EditionId)>,
+    ) -> Option<EditionId> {
+        let named = named?;
+        if let Some((exported, here)) = row
+            && exported == Some(named)
+        {
+            return Some(here);
+        }
+        match self.app.edition(named).await {
+            Ok(e) if e.item_id == item_id => Some(e.id),
+            _ => None,
+        }
+    }
+
     async fn history(
         &self,
         actor: Actor,
         r: &ImportRecord,
         row: &ImportRow,
-        item_id: ItemId,
+        (item_id, edition): (ItemId, Option<(Option<EditionId>, EditionId)>),
         model: ProgressModel,
     ) -> Result<(), ImportError> {
         for (i, h) in row.history.iter().enumerate() {
             let at = parse_date(&h.date);
             let progress = match &h.progress {
-                Some(p) => serde_json::from_value::<Progress>(p.clone())
-                    .map_err(|e| ImportError::Port(PortError(format!("progress: {e}"))))?,
+                Some(p) => {
+                    let mut p = serde_json::from_value::<Progress>(p.clone())
+                        .map_err(|e| ImportError::Port(PortError(format!("progress: {e}"))))?;
+                    if let Progress::Paged { edition: named, .. } = &mut p {
+                        *named = self.edition_here(item_id, *named, edition).await;
+                    }
+                    p
+                }
                 None if model == ProgressModel::Single => Progress::Finished,
                 // "finished" without details only fits single-step kinds; the status covers it
                 None => continue,

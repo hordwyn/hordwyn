@@ -40,6 +40,10 @@ const USAGE: &str = "usage: cli [--config <file>] <command>
                                    by title (books entered by hand are left out); prints the
                                    matches, --apply stores them (and logs what each book was
                                    before), --applied lists that log
+  editions match [--apply]         set the edition of every book entry whose book was added
+                                   through its ISBN (the edition of that ISBN); prints what
+                                   it would set and the page total that stays on the work,
+                                   --apply sets it
   sessions orphaned [--apply]      list the sessions of views watched with people that an undo
                                    before 1.0.1 left behind; --apply deletes them
   admin promote <username>         make an account admin
@@ -60,6 +64,7 @@ enum Cmd {
     RefreshFailed { kind: Option<String>, apply: bool },
     MatchBooks { apply: bool },
     MatchesApplied,
+    MatchEditions { apply: bool },
     RefreshSource { source: String, apply: bool },
     OrphanedSessions { apply: bool },
     Promote(String),
@@ -101,6 +106,8 @@ fn parse(args: &[String]) -> Result<Args> {
 
 /// The command of the words and options of a call; `kind` is the value of `--kind`, taken
 /// by the command it belongs to.
+// one arm per command; splitting the table buys nothing
+#[allow(clippy::too_many_lines)]
 fn command(words: &[&str], flags: &[&str], kind: &mut Option<String>) -> Result<Cmd> {
     let known = |allowed: &[&str]| -> Result<()> {
         for f in flags {
@@ -153,6 +160,12 @@ fn command(words: &[&str], flags: &[&str], kind: &mut Option<String>) -> Result<
             known(&["--apply"])?;
             Cmd::RefreshSource {
                 source: (*source).to_string(),
+                apply: flags.contains(&"--apply"),
+            }
+        }
+        ["editions", "match"] => {
+            known(&["--apply"])?;
+            Cmd::MatchEditions {
                 apply: flags.contains(&"--apply"),
             }
         }
@@ -407,6 +420,7 @@ async fn catalog(cmd: &Cmd, cfg: &config::AppConfig) -> Result<Option<String>> {
             let c = Catalog::open(cfg).await?;
             match_text(&c.match_books(*apply).await?, *apply)
         }
+        Cmd::MatchEditions { apply } => Catalog::open(cfg).await?.match_editions(*apply).await?,
         _ => return Ok(None),
     }))
 }
@@ -655,6 +669,16 @@ mod tests {
         assert!(p("refresh-failed --kind").is_err());
         assert!(p("refresh-failed --applied").is_err());
         assert_eq!(p("match-books --applied").unwrap().cmd, Cmd::MatchesApplied);
+        assert_eq!(
+            p("editions match").unwrap().cmd,
+            Cmd::MatchEditions { apply: false },
+            "a dry run unless asked (#20)"
+        );
+        assert_eq!(
+            p("editions match --apply").unwrap().cmd,
+            Cmd::MatchEditions { apply: true }
+        );
+        assert!(p("editions match --applied").is_err());
         assert!(p("match-books --apply --applied").is_err());
         assert!(
             p("reindex --kind book").is_err(),

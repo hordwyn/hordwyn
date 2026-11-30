@@ -115,6 +115,9 @@ pub fn router(state: ApiState) -> axum::Router {
         .routes(routes!(home))
         .routes(routes!(item_page))
         .routes(routes!(set_page_count))
+        .routes(routes!(item_editions))
+        .routes(routes!(set_edition))
+        .routes(routes!(set_edition_pages))
         .merge(crate::admin_routes::routes())
         .merge(crate::people_routes::routes())
         .merge(crate::goals_routes::routes())
@@ -1356,4 +1359,50 @@ async fn reset_password(
 ) -> ApiResult<StatusCode> {
     sharing::reset_password(&s, b).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// The editions of a book its reader can pick (#20): the stored ones and those its source
+/// lists, readable formats only, newest first. A source that cannot be asked is reported in
+/// `error`.
+#[utoipa::path(get, path = "/items/{id}/editions", tag = "catalog",
+    params(("id" = String, Path)), responses((status = 200, body = contracts::EditionListDto),
+        (status = 400, body = contracts::ErrorDto), (status = 404, body = contracts::ErrorDto)))]
+async fn item_editions(
+    State(s): State<ApiState>,
+    Authed(a): Authed,
+    Path(id): Path<String>,
+) -> ApiResult<Json<contracts::EditionListDto>> {
+    Ok(Json(crate::editions::item_editions(&s, a, &id).await?))
+}
+
+/// Set, change or clear the edition of your entry of a book (#20); the book is added to the
+/// library when needed. `continue_page` logs the page to go on from in the new edition (it
+/// counts no pages read).
+#[utoipa::path(put, path = "/library/{item}/edition", tag = "library", request_body = contracts::SetEditionDto,
+    params(("item" = String, Path)), responses((status = 200, body = contracts::EntryEditionDto),
+        (status = 404, body = contracts::ErrorDto), (status = 409, body = contracts::ErrorDto),
+        (status = 422, body = contracts::ErrorDto)))]
+async fn set_edition(
+    State(s): State<ApiState>,
+    Authed(a): Authed,
+    Path(item): Path<String>,
+    Json(b): Json<contracts::SetEditionDto>,
+) -> ApiResult<Json<contracts::EntryEditionDto>> {
+    Ok(Json(crate::editions::set_edition(&s, a, &item, b).await?))
+}
+
+/// Correct the page total of an edition (#20); it survives refreshes from the source. A
+/// change of shared data: every member on a home instance, admins only on a hosted one.
+#[utoipa::path(put, path = "/editions/{id}/pages", tag = "catalog", request_body = contracts::PageCountDto,
+    params(("id" = String, Path)), responses((status = 200, body = contracts::EditionDto),
+        (status = 403, body = contracts::ErrorDto), (status = 422, body = contracts::ErrorDto)))]
+async fn set_edition_pages(
+    State(s): State<ApiState>,
+    Authed(a): Authed,
+    Path(id): Path<String>,
+    Json(b): Json<contracts::PageCountDto>,
+) -> ApiResult<Json<contracts::EditionDto>> {
+    Ok(Json(
+        crate::editions::set_edition_pages(&s, a, &id, b.pages).await?,
+    ))
 }

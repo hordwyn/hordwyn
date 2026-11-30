@@ -646,6 +646,30 @@ impl Catalog {
         Ctx::new(self.http.clone(), Lane::BackgroundRefresh)
     }
 
+    /// `cli editions match [--apply]` (issue #20, Q14): see
+    /// [`crate::editions_match::match_editions`].
+    ///
+    /// # Errors
+    /// Open Library is not compiled in or switched off; storage errors.
+    pub async fn match_editions(&self, apply: bool) -> anyhow::Result<String> {
+        #[cfg(feature = "openlibrary")]
+        {
+            let Some(ol) = &self.books else {
+                anyhow::bail!(
+                    "Open Library is switched off on this instance: no source lists editions"
+                );
+            };
+            let rows =
+                crate::editions_match::match_editions(&self.app, ol, &self.ctx(), apply).await?;
+            Ok(crate::editions_match::editions_text(&rows, apply))
+        }
+        #[cfg(not(feature = "openlibrary"))]
+        {
+            let _ = apply;
+            anyhow::bail!("this build has no source that lists editions")
+        }
+    }
+
     /// `cli refresh-failed [--kind <kind>] [--apply]`.
     ///
     /// # Errors

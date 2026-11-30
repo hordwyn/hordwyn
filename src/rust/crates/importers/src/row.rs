@@ -71,6 +71,39 @@ pub struct ImportRow {
     /// it and a row warning says why. Browsers load the picture, the server never fetches it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cover_url: Option<String>,
+    /// The edition of a book the entry names (optional, added in version 1 without a version
+    /// bump, issue #20; a 1.0 build refuses a row that has one). The import finds it by its
+    /// ids (`openlibrary`, `isbn13`) or creates it from the other fields, and sets it on the
+    /// entry; paged history entries naming its `id` are read in it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub edition: Option<RowEdition>,
+}
+
+/// The edition of a book on an export row (issue #20).
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RowEdition {
+    /// The edition's id on the exporting instance: the `edition` of the row's paged history
+    /// entries.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    /// Open Library edition id (`OL...M`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub openlibrary: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub isbn13: Option<String>,
+    /// `hardcover`, `paperback`, `ebook`, `other` or `unknown`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub format: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub publisher: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub year: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pages: Option<u32>,
+    /// The edition's own title, when it has one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
 }
 
 /// Why a row was not imported (per-row report).

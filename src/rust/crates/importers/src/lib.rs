@@ -34,7 +34,7 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-pub use row::{ImportRow, RowError};
+pub use row::{ImportRow, RowEdition, RowError};
 pub use runner::{CoverRule, Importer};
 
 /// Job kind that runs an import.
@@ -501,6 +501,7 @@ mod tests {
             history: vec![at(None)],
             lists: vec!["L".into()],
             cover_url: None,
+            edition: None,
         };
         let parsed = super::Parsed {
             rows: ["a", "b", "c", "d", "e", "f"]
