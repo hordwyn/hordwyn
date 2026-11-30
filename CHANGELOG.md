@@ -43,6 +43,9 @@ Every change that is merged after v1 adds its line under "Unreleased" in the sam
 
 ### Fixed
 
+- Security updates of two libraries: `url` 2.5.9 (RUSTSEC-2026-0592, a stack overflow on nested
+  `blob:` addresses) and `curve25519-dalek` 5.1.0 (RUSTSEC-2026-0620; its AVX-512 backend,
+  which this build does not enable).
 - "Finished" on a book could again stop after logging the last page on a slow host, without
   marking the book Completed (DEC-882).
 - "Finished" on a book could stop after logging the last page, without marking the book
