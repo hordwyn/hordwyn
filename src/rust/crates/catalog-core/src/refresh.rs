@@ -98,7 +98,8 @@ pub async fn refresh_item(
                 .await?;
             // per-episode dates follow on the background lane (WP4-7)
             if episode_source(registry, &item).is_some() {
-                app.queue_episode_refresh(id).await?;
+                let languages = app.title_languages(registry.language()).await?;
+                app.queue_episode_refresh(id, &languages).await?;
             }
         }
         None => {
@@ -160,7 +161,8 @@ pub async fn refresh_episodes(
     };
     let ctx = Ctx::new(http, lane);
     let mut fetched = Vec::new();
-    for key in app.seasons_to_fetch(id).await? {
+    let languages = app.title_languages(registry.language()).await?;
+    for key in app.seasons_to_fetch(id, &languages).await? {
         let req = EpisodesRequest {
             kind: item.kind.to_string(),
             id: ext.clone(),
@@ -171,6 +173,7 @@ pub async fn refresh_episodes(
                 key,
                 connector: connector.info().id.clone(),
                 episodes,
+                languages: Vec::new(),
             }),
             Err(e) => {
                 tracing::warn!(connector = %connector.info().id, item = %id, season = req.season, error = %e, "season episodes failed");

@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT s.item_id AS \"item_id!\"\n               FROM catalog_episode_seasons s\n               WHERE EXISTS (SELECT 1 FROM library_entries e WHERE e.item_id = s.item_id)\n                 AND (s.fetched_at < $2\n                      OR EXISTS (SELECT 1 FROM catalog_episode_titles t\n                                 WHERE t.item_id = s.item_id AND t.season = s.season\n                                   AND t.fetched_at < $2)\n                      OR EXISTS (SELECT 1 FROM catalog_episodes ep, UNNEST($1::text[]) AS l (language)\n                                 WHERE ep.item_id = s.item_id AND ep.season = s.season\n                                   AND NOT EXISTS (\n                                       SELECT 1 FROM catalog_episode_titles t\n                                       WHERE t.item_id = ep.item_id AND t.season = ep.season\n                                         AND t.number = ep.number\n                                         AND t.language = l.language)))\n               GROUP BY s.item_id\n               ORDER BY MIN(s.fetched_at), s.item_id\n               LIMIT $3",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "item_id!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "catalog_episode_seasons",
+            "name": "item_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "TextArray",
+        "Timestamptz",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "3b0c4ef9e6cb9caded35c054e744dd60dc683b755e1303c4b58e1956d8b2f3fe"
+}

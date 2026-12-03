@@ -81,6 +81,17 @@ pub struct EntrySnapshot {
     /// The edition the entry named (issue #20), given back with it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub edition: Option<domain::ids::EditionId>,
+    /// The earlier times the entry counted (issue #14), given back with it.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub earlier_passes: u16,
+}
+
+#[allow(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde passes a reference"
+)]
+fn is_zero(n: &u16) -> bool {
+    *n == 0
 }
 
 /// A status a bulk change set, and the one it replaced.
@@ -384,5 +395,6 @@ fn snapshot(e: &LibraryEntry, tags: &[String]) -> EntrySnapshot {
         tags: tags.to_vec(),
         completed: e.completed,
         edition: e.edition,
+        earlier_passes: e.earlier_passes,
     }
 }

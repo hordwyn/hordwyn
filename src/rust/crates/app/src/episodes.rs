@@ -1,8 +1,11 @@
-//! Per-episode release dates of episodic items (WP4-7): which seasons a refresh asks a
-//! connector for, storing what it answered, and the background job that does it. Only the
-//! episode number, the air date and the runtime are kept (no titles or overviews).
+//! Episodes of episodic items (WP4-7): which seasons a refresh asks a connector for, storing
+//! what it answered, and the background job that does it. Kept per episode: the number, the
+//! air date, the runtime and the name per language (issue #10, DEC-887); no overviews.
+
+use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::NaiveDate;
+use domain::Timestamp;
 use domain::catalog::{CatalogEpisode, EpisodeSeason};
 use domain::ids::ItemId;
 use domain::kind::ProgressModel;
@@ -10,9 +13,13 @@ use domain::kind::ProgressModel;
 use crate::ports::{Lane, NewJob};
 use crate::{App, AppResult};
 
-/// Job that fetches the episode dates of one item, queued on the background lane by the
-/// detail refresh.
+/// Job that fetches the episodes of one item, queued on the background lane by the detail
+/// refresh and by [`App::episode_names_due`]'s sweep.
 pub const EPISODES_JOB: &str = "catalog.episodes";
+
+/// A stored copy of a season (dates or names) older than this is fetched again: TMDB allows
+/// six months of caching (DEC-887, design Q2).
+pub const EPISODES_MAX_AGE_DAYS: i64 = 150;
 
 /// One regular season as the item's `seasons` attribute describes it; a fetch is keyed by it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -28,6 +35,9 @@ pub struct SeasonFetch {
     pub key: SeasonKey,
     pub connector: String,
     pub episodes: Vec<CatalogEpisode>,
+    /// The languages the names were asked in: an episode without a name in one of them is
+    /// stored with an empty one (asked, none), the names of other languages stay as stored.
+    pub languages: Vec<String>,
 }
 
 /// The regular seasons (specials, season 0, left out) of an item's attributes, in order.
@@ -57,17 +67,22 @@ pub fn season_keys(attributes: &serde_json::Value) -> Vec<SeasonKey> {
 }
 
 /// Must the season be asked for again? Yes when nothing is stored for it, when its episode
-/// count or air date changed since, when fewer episodes are stored than it has, or when one of
-/// them has no air date or airs today or later (dates still to come or to be corrected).
+/// count or air date changed since, when fewer episodes are stored than it has, when one of
+/// them has no air date or airs today or later (dates still to come or to be corrected), when
+/// an episode has no name in one of `languages` (never asked in it), or when the stored copy
+/// or a language's names are older than [`EPISODES_MAX_AGE_DAYS`] (DEC-887).
 #[must_use]
 pub fn season_needs_fetch(
     key: &SeasonKey,
     stored: Option<&EpisodeSeason>,
-    today: NaiveDate,
+    now: Timestamp,
+    languages: &[String],
 ) -> bool {
     let Some(s) = stored else {
         return true;
     };
+    let today = now.date_naive();
+    let old = now - chrono::Duration::days(EPISODES_MAX_AGE_DAYS);
     s.episode_count != key.episode_count
         || s.air_date != key.air_date
         || s.episodes.len() < key.episode_count as usize
@@ -75,9 +90,15 @@ pub fn season_needs_fetch(
         || s.episodes
             .iter()
             .any(|e| e.air_date.is_none_or(|d| d >= today))
+        || s.fetched_at < old
+        || s.titles_fetched.values().any(|at| *at < old)
+        || s.episodes
+            .iter()
+            .any(|e| languages.iter().any(|l| !e.titles.contains_key(l)))
 }
 
-/// Episodes as stored: regular numbers only, one per number, in order.
+/// Episodes as stored: regular numbers only, one per number, in order; names trimmed, the
+/// ones a source makes up ("Episode 5") empty.
 fn normalised(season: u32, episodes: &[CatalogEpisode]) -> Vec<CatalogEpisode> {
     let mut eps: Vec<CatalogEpisode> = episodes
         .iter()
@@ -85,6 +106,19 @@ fn normalised(season: u32, episodes: &[CatalogEpisode]) -> Vec<CatalogEpisode> {
         .map(|e| CatalogEpisode {
             season,
             runtime_minutes: e.runtime_minutes.filter(|r| *r > 0),
+            titles: e
+                .titles
+                .iter()
+                .map(|(l, t)| {
+                    let t = t.trim();
+                    let t = if domain::language::placeholder_episode_name(t, e.number) {
+                        ""
+                    } else {
+                        t
+                    };
+                    (l.clone(), t.to_string())
+                })
+                .collect(),
             ..e.clone()
         })
         .collect();
@@ -93,13 +127,104 @@ fn normalised(season: u32, episodes: &[CatalogEpisode]) -> Vec<CatalogEpisode> {
     eps
 }
 
+/// The show's original language (its `original_language` attribute, when offered): the
+/// fallback of a name missing in the viewer's language (DEC-887).
+#[must_use]
+pub fn original_language(item: &domain::catalog::CatalogItem) -> Option<&'static str> {
+    item.attributes
+        .get("original_language")
+        .and_then(serde_json::Value::as_str)
+        .and_then(domain::language::content_language)
+}
+
+/// The languages an item's episode names are asked in: the original language first, then
+/// `languages` (the members' title languages), each once.
+#[must_use]
+pub fn episode_languages(item: &domain::catalog::CatalogItem, languages: &[String]) -> Vec<String> {
+    let mut out: Vec<String> = original_language(item)
+        .map(str::to_string)
+        .into_iter()
+        .collect();
+    for l in languages {
+        if !out.contains(l) {
+            out.push(l.clone());
+        }
+    }
+    out
+}
+
+/// The season as it is stored after `fetch`: the answer's episodes with a name (maybe empty)
+/// in every asked language, and the names of the other languages kept from `before`.
+fn merged(fetch: &SeasonFetch, before: Option<&EpisodeSeason>, now: Timestamp) -> EpisodeSeason {
+    let asked: BTreeSet<&String> = fetch.languages.iter().collect();
+    let mut episodes = normalised(fetch.key.number, &fetch.episodes);
+    let mut titles_fetched: BTreeMap<String, Timestamp> = BTreeMap::new();
+    for l in &asked {
+        titles_fetched.insert((*l).clone(), now);
+    }
+    for e in &mut episodes {
+        e.titles.retain(|l, _| asked.contains(l));
+        for l in &asked {
+            e.titles.entry((*l).clone()).or_default();
+        }
+        let Some(old) = before.and_then(|b| b.episodes.iter().find(|o| o.number == e.number))
+        else {
+            continue;
+        };
+        for (l, t) in &old.titles {
+            if !asked.contains(l) {
+                e.titles.insert(l.clone(), t.clone());
+            }
+        }
+    }
+    if let Some(b) = before {
+        for (l, at) in &b.titles_fetched {
+            if !asked.contains(l) && episodes.iter().any(|e| e.titles.contains_key(l)) {
+                titles_fetched.insert(l.clone(), *at);
+            }
+        }
+    }
+    EpisodeSeason {
+        season: fetch.key.number,
+        connector: fetch.connector.clone(),
+        episode_count: fetch.key.episode_count,
+        air_date: fetch.key.air_date,
+        fetched_at: now,
+        episodes,
+        titles_fetched,
+    }
+}
+
 impl App {
+    /// The languages names are fetched in: every member's title language (their choice, else
+    /// their app language, else `instance`, the instance language), sorted (DEC-887).
+    ///
+    /// # Errors
+    /// Storage errors.
+    pub async fn title_languages(&self, instance: Option<&str>) -> AppResult<Vec<String>> {
+        let set: BTreeSet<String> = self
+            .repos
+            .users
+            .list()
+            .await?
+            .iter()
+            .filter_map(|u| u.title_language(instance))
+            .chain(instance.and_then(domain::language::content_language))
+            .map(str::to_string)
+            .collect();
+        Ok(set.into_iter().collect())
+    }
+
     /// The regular seasons of an episodic item that a refresh should ask for
-    /// ([`season_needs_fetch`]); empty for other kinds.
+    /// ([`season_needs_fetch`], names in `languages`); empty for other kinds.
     ///
     /// # Errors
     /// Unknown item or storage errors.
-    pub async fn seasons_to_fetch(&self, id: ItemId) -> AppResult<Vec<SeasonKey>> {
+    pub async fn seasons_to_fetch(
+        &self,
+        id: ItemId,
+        languages: &[String],
+    ) -> AppResult<Vec<SeasonKey>> {
         let item = self.catalog_item(id).await?;
         let episodic = self
             .kinds
@@ -109,16 +234,24 @@ impl App {
             return Ok(Vec::new());
         }
         let stored = self.repos.catalog.episode_seasons(id).await?;
-        let today = self.now().date_naive();
+        let now = self.now();
+        let languages = episode_languages(&item, languages);
         Ok(season_keys(&item.attributes)
             .into_iter()
-            .filter(|k| season_needs_fetch(k, stored.iter().find(|s| s.season == k.number), today))
+            .filter(|k| {
+                season_needs_fetch(
+                    k,
+                    stored.iter().find(|s| s.season == k.number),
+                    now,
+                    &languages,
+                )
+            })
             .collect())
     }
 
     /// Store what connectors answered for these seasons (each replaces what was stored for
-    /// its season) and publish `entity.updated` once when any episode changed. Returns the
-    /// number of seasons whose episodes changed.
+    /// its season, names of languages not asked stay) and publish `entity.updated` once when
+    /// any episode changed. Returns the number of seasons whose episodes changed.
     ///
     /// # Errors
     /// Unknown item or storage errors.
@@ -130,19 +263,12 @@ impl App {
         let seasons: Vec<EpisodeSeason> = fetched
             .iter()
             .map(|f| {
-                let episodes = normalised(f.key.number, &f.episodes);
                 let before = stored.iter().find(|s| s.season == f.key.number);
-                if before.is_none_or(|b| b.episodes != episodes) {
+                let season = merged(f, before, now);
+                if before.is_none_or(|b| b.episodes != season.episodes) {
                     changed += 1;
                 }
-                EpisodeSeason {
-                    season: f.key.number,
-                    connector: f.connector.clone(),
-                    episode_count: f.key.episode_count,
-                    air_date: f.key.air_date,
-                    fetched_at: now,
-                    episodes,
-                }
+                season
             })
             .collect();
         if seasons.is_empty() {
@@ -171,12 +297,13 @@ impl App {
     }
 
     /// Queue [`EPISODES_JOB`] for the item on the background lane (deduplicated per item)
-    /// when a season needs asking for. Returns whether a job was queued.
+    /// when a season needs asking for (names in `languages`). Returns whether a job was
+    /// queued.
     ///
     /// # Errors
     /// Unknown item or storage errors. A failing queue is logged and not an error.
-    pub async fn queue_episode_refresh(&self, id: ItemId) -> AppResult<bool> {
-        if self.seasons_to_fetch(id).await?.is_empty() {
+    pub async fn queue_episode_refresh(&self, id: ItemId, languages: &[String]) -> AppResult<bool> {
+        if self.seasons_to_fetch(id, languages).await?.is_empty() {
             return Ok(false);
         }
         let queued = self
@@ -192,14 +319,45 @@ impl App {
             .await;
         Ok(queued.is_ok())
     }
+
+    /// The sweep of episode names (DEC-887): for at most `limit` library shows whose names in
+    /// `languages` are missing or older than [`EPISODES_MAX_AGE_DAYS`], the longest unfetched
+    /// first, queue [`EPISODES_JOB`]. Returns the items queued.
+    ///
+    /// # Errors
+    /// Storage errors.
+    pub async fn episode_names_due(
+        &self,
+        languages: &[String],
+        limit: u32,
+    ) -> AppResult<Vec<ItemId>> {
+        let before = self.now() - chrono::Duration::days(EPISODES_MAX_AGE_DAYS);
+        let mut queued = Vec::new();
+        for id in self
+            .repos
+            .catalog
+            .episode_names_due(languages, before, limit)
+            .await?
+        {
+            if self.queue_episode_refresh(id, languages).await? {
+                queued.push(id);
+            }
+        }
+        Ok(queued)
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use chrono::TimeZone;
 
     fn day(y: i32, m: u32, d: u32) -> NaiveDate {
         NaiveDate::from_ymd_opt(y, m, d).unwrap()
+    }
+
+    fn at(y: i32, m: u32, d: u32) -> Timestamp {
+        chrono::Utc.with_ymd_and_hms(y, m, d, 12, 0, 0).unwrap()
     }
 
     fn stored(count: u32, air: Option<NaiveDate>, eps: &[Option<NaiveDate>]) -> EpisodeSeason {
@@ -208,23 +366,28 @@ mod tests {
             connector: "tmdb".into(),
             episode_count: count,
             air_date: air,
-            fetched_at: chrono::DateTime::UNIX_EPOCH,
+            fetched_at: at(2025, 12, 1),
             episodes: eps
                 .iter()
                 .zip(1..)
-                .map(|(d, n)| CatalogEpisode {
-                    season: 1,
-                    number: n,
-                    air_date: *d,
-                    runtime_minutes: None,
-                })
+                .map(|(d, n)| CatalogEpisode::new(1, n, *d, None))
                 .collect(),
+            titles_fetched: BTreeMap::new(),
         }
+    }
+
+    fn named(mut s: EpisodeSeason, language: &str, fetched: Timestamp) -> EpisodeSeason {
+        for e in &mut s.episodes {
+            e.titles
+                .insert(language.into(), format!("Name {} {language}", e.number));
+        }
+        s.titles_fetched.insert(language.into(), fetched);
+        s
     }
 
     #[test]
     fn a_season_is_asked_for_only_when_something_can_have_changed() {
-        let today = day(2026, 1, 10);
+        let now = at(2026, 1, 10);
         let air = Some(day(2025, 1, 1));
         let key = SeasonKey {
             number: 1,
@@ -232,37 +395,18 @@ mod tests {
             air_date: air,
         };
         let aired = [Some(day(2025, 1, 1)), Some(day(2025, 1, 8))];
-        assert!(season_needs_fetch(&key, None, today));
-        assert!(!season_needs_fetch(
-            &key,
-            Some(&stored(2, air, &aired)),
-            today
-        ));
-        assert!(season_needs_fetch(
-            &key,
-            Some(&stored(3, air, &aired)),
-            today
-        ));
-        assert!(season_needs_fetch(
-            &key,
-            Some(&stored(2, None, &aired)),
-            today
-        ));
-        assert!(season_needs_fetch(
-            &key,
-            Some(&stored(2, air, &aired[..1])),
-            today
-        ));
-        assert!(season_needs_fetch(
-            &key,
-            Some(&stored(2, air, &[aired[0], None])),
-            today
-        ));
-        assert!(season_needs_fetch(
-            &key,
-            Some(&stored(2, air, &[aired[0], Some(today)])),
-            today
-        ));
+        let check = |s: Option<&EpisodeSeason>| season_needs_fetch(&key, s, now, &[]);
+        assert!(check(None));
+        assert!(!check(Some(&stored(2, air, &aired))));
+        assert!(check(Some(&stored(3, air, &aired))));
+        assert!(check(Some(&stored(2, None, &aired))));
+        assert!(check(Some(&stored(2, air, &aired[..1]))));
+        assert!(check(Some(&stored(2, air, &[aired[0], None]))));
+        assert!(check(Some(&stored(
+            2,
+            air,
+            &[aired[0], Some(now.date_naive())]
+        ))));
         // a source without episode counts (TheTVDB): unchanged once every episode aired
         let open = SeasonKey {
             episode_count: 0,
@@ -271,8 +415,112 @@ mod tests {
         assert!(!season_needs_fetch(
             &open,
             Some(&stored(0, air, &aired)),
-            today
+            now,
+            &[]
         ));
-        assert!(season_needs_fetch(&open, Some(&stored(0, air, &[])), today));
+        assert!(season_needs_fetch(
+            &open,
+            Some(&stored(0, air, &[])),
+            now,
+            &[]
+        ));
+    }
+
+    #[test]
+    fn a_season_is_asked_again_for_a_language_in_use_and_when_its_copy_is_old() {
+        let now = at(2026, 1, 10);
+        let air = Some(day(2025, 1, 1));
+        let key = SeasonKey {
+            number: 1,
+            episode_count: 2,
+            air_date: air,
+        };
+        let aired = [Some(day(2025, 1, 1)), Some(day(2025, 1, 8))];
+        let langs = |l: &[&str]| l.iter().map(|s| (*s).to_string()).collect::<Vec<_>>();
+        let en = named(stored(2, air, &aired), "en", at(2025, 12, 1));
+        assert!(!season_needs_fetch(&key, Some(&en), now, &langs(&["en"])));
+        // a member reads German now: the season was never asked in it
+        assert!(season_needs_fetch(
+            &key,
+            Some(&en),
+            now,
+            &langs(&["en", "de"])
+        ));
+        // an empty name is an answer (the source has none): not asked again for it
+        let mut none = named(en.clone(), "de", at(2025, 12, 1));
+        for e in &mut none.episodes {
+            e.titles.insert("de".into(), String::new());
+        }
+        assert!(!season_needs_fetch(
+            &key,
+            Some(&none),
+            now,
+            &langs(&["en", "de"])
+        ));
+        // names older than five months, or the season's own copy
+        let old = named(stored(2, air, &aired), "en", at(2025, 8, 1));
+        assert!(season_needs_fetch(&key, Some(&old), now, &langs(&["en"])));
+        let mut dated = en.clone();
+        dated.fetched_at = at(2025, 8, 1);
+        assert!(season_needs_fetch(&key, Some(&dated), now, &langs(&["en"])));
+        // within five months: not yet
+        let recent = named(stored(2, air, &aired), "en", at(2025, 8, 15));
+        assert!(!season_needs_fetch(
+            &key,
+            Some(&recent),
+            now,
+            &langs(&["en"])
+        ));
+    }
+
+    #[test]
+    fn a_fetch_keeps_the_names_of_languages_it_did_not_ask() {
+        let now = at(2026, 1, 10);
+        let air = Some(day(2025, 1, 1));
+        let before = named(
+            named(stored(2, air, &[air, air]), "de", at(2025, 11, 1)),
+            "ru",
+            at(2025, 10, 1),
+        );
+        let mut first = CatalogEpisode::new(1, 1, air, None);
+        first.titles.insert("en".into(), "  The Battle  ".into());
+        first.titles.insert("fr".into(), "Not asked".into());
+        let mut second = CatalogEpisode::new(1, 2, air, None);
+        second.titles.insert("en".into(), "Episode 2".into());
+        let fetch = SeasonFetch {
+            key: SeasonKey {
+                number: 1,
+                episode_count: 2,
+                air_date: air,
+            },
+            connector: "tmdb".into(),
+            episodes: vec![second, first],
+            languages: vec!["en".into(), "de".into()],
+        };
+        let season = merged(&fetch, Some(&before), now);
+        let names = |n: usize| season.episodes[n].titles.clone();
+        assert_eq!(
+            names(0),
+            BTreeMap::from([
+                ("de".to_string(), String::new()),
+                ("en".to_string(), "The Battle".to_string()),
+                ("ru".to_string(), "Name 1 ru".to_string()),
+            ])
+        );
+        // a made-up name is no name
+        assert_eq!(names(1)["en"], "");
+        assert_eq!(
+            season.titles_fetched,
+            BTreeMap::from([
+                ("de".to_string(), now),
+                ("en".to_string(), now),
+                ("ru".to_string(), at(2025, 10, 1)),
+            ])
+        );
+        assert_eq!(
+            season.episodes[0].title_in(&["de", "en"]),
+            Some("The Battle")
+        );
+        assert_eq!(season.episodes[1].title_in(&["de", "en"]), None);
     }
 }

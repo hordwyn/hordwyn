@@ -68,6 +68,10 @@ pub struct LibraryEntry {
     /// read in.
     #[serde(default)]
     pub edition: Option<EditionId>,
+    /// Earlier times that were never logged (issue #14, 0..=999): they add to the shown count
+    /// and never to stats, goals or the history.
+    #[serde(default)]
+    pub earlier_passes: u16,
 }
 
 /// The completion of an entry that no event made: a status written by a person (the status
@@ -188,6 +192,7 @@ mod tests {
             added_at: at(1),
             completed: None,
             edition: None,
+            earlier_passes: 0,
         }
     }
 

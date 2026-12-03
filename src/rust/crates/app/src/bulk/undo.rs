@@ -227,6 +227,7 @@ impl App {
             // finished by a status when and as it was (a new status stamp must not date it)
             completed: s.completed,
             edition: s.edition,
+            earlier_passes: s.earlier_passes,
         };
         Ok((entry, Some(tags)))
     }

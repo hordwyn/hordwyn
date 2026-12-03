@@ -94,17 +94,19 @@ async fn provider_data_is_stamped_found_and_purged_on_postgres() {
     );
 
     // episodes, title and year go with the purge; the ids stay (UX4-9)
-    let key = app.seasons_to_fetch(a.id).await.unwrap().remove(0);
+    let key = app.seasons_to_fetch(a.id, &[]).await.unwrap().remove(0);
     app.store_episodes(
         a.id,
         &[SeasonFetch {
             key,
             connector: "tmdb".into(),
+            languages: Vec::new(),
             episodes: vec![CatalogEpisode {
                 season: 1,
                 number: 1,
                 air_date: None,
                 runtime_minutes: Some(50),
+                titles: std::collections::BTreeMap::default(),
             }],
         }],
     )

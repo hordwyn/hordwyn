@@ -34,6 +34,7 @@ pub(super) struct EntryRow {
     pub(super) notes_hlc: String,
     pub(super) added_at: chrono::DateTime<chrono::Utc>,
     pub(super) edition_id: Option<uuid::Uuid>,
+    pub(super) earlier_passes: i32,
 }
 
 impl TryFrom<EntryRow> for LibraryEntry {
@@ -63,6 +64,8 @@ impl TryFrom<EntryRow> for LibraryEntry {
                 (None, false) => None,
             },
             edition: r.edition_id.map(EditionId),
+            earlier_passes: u16::try_from(r.earlier_passes)
+                .map_err(|_| corrupt("earlier_passes", &r.earlier_passes.to_string()))?,
         })
     }
 }
@@ -74,7 +77,7 @@ impl LibraryRepo for PgStore {
             EntryRow,
             "SELECT id, user_id, item_id, kind, status, status_hlc, completed_at,
                     completed_undated, rating, rating_hlc, notes,
-                    notes_hlc, added_at, edition_id FROM library_entries WHERE user_id = $1 AND item_id = $2",
+                    notes_hlc, added_at, edition_id, earlier_passes FROM library_entries WHERE user_id = $1 AND item_id = $2",
             user.0,
             item.0
         )
@@ -90,7 +93,7 @@ impl LibraryRepo for PgStore {
             EntryRow,
             "SELECT id, user_id, item_id, kind, status, status_hlc, completed_at,
                     completed_undated, rating, rating_hlc, notes,
-                    notes_hlc, added_at, edition_id FROM library_entries WHERE id = $1",
+                    notes_hlc, added_at, edition_id, earlier_passes FROM library_entries WHERE id = $1",
             id.0
         )
         .fetch_optional(&self.pool)
@@ -119,7 +122,7 @@ impl LibraryRepo for PgStore {
             EntryRow,
             "SELECT id, user_id, item_id, kind, status, status_hlc, completed_at,
                     completed_undated, rating, rating_hlc, notes,
-                    notes_hlc, added_at, edition_id FROM library_entries
+                    notes_hlc, added_at, edition_id, earlier_passes FROM library_entries
              WHERE user_id = $1 AND item_id = ANY($2)",
             user.0,
             &items
@@ -155,7 +158,7 @@ impl LibraryRepo for PgStore {
             EntryRow,
             "SELECT id, user_id, item_id, kind, status, status_hlc, completed_at,
                     completed_undated, rating, rating_hlc, notes,
-                    notes_hlc, added_at, edition_id FROM library_entries WHERE user_id = $1 ORDER BY added_at, id",
+                    notes_hlc, added_at, edition_id, earlier_passes FROM library_entries WHERE user_id = $1 ORDER BY added_at, id",
             user.0
         )
         .fetch_all(&self.pool)

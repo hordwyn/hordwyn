@@ -59,14 +59,49 @@ pub struct CatalogItem {
     pub popularity: Option<f64>,
 }
 
-/// When one episode of a show was released (WP4-7): number, air date and runtime only, no
-/// titles or overviews.
+/// One episode of a show (WP4-7): number, air date, runtime and its names per language
+/// (issue #10, DEC-887); no overviews.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CatalogEpisode {
     pub season: u32,
     pub number: u32,
     pub air_date: Option<chrono::NaiveDate>,
     pub runtime_minutes: Option<u32>,
+    /// The episode's name per language it was asked in (ISO 639-1: `en`, `de`, `ru`); an
+    /// empty name: the source had none in that language.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub titles: std::collections::BTreeMap<String, String>,
+}
+
+impl CatalogEpisode {
+    /// The episode without names.
+    #[must_use]
+    pub fn new(
+        season: u32,
+        number: u32,
+        air_date: Option<chrono::NaiveDate>,
+        runtime_minutes: Option<u32>,
+    ) -> Self {
+        Self {
+            season,
+            number,
+            air_date,
+            runtime_minutes,
+            titles: std::collections::BTreeMap::new(),
+        }
+    }
+
+    /// The name to show: the first language of `languages` with a name (the viewer's, then
+    /// the show's original language), else `None` ("Episode N").
+    #[must_use]
+    pub fn title_in(&self, languages: &[&str]) -> Option<&str> {
+        languages.iter().find_map(|l| {
+            self.titles
+                .get(*l)
+                .map(|t| t.trim())
+                .filter(|t| !t.is_empty())
+        })
+    }
 }
 
 /// What was fetched for one season, keyed by the season data it was fetched for (the
@@ -81,6 +116,10 @@ pub struct EpisodeSeason {
     pub fetched_at: Timestamp,
     /// In episode order.
     pub episodes: Vec<CatalogEpisode>,
+    /// When the names of each language were fetched for this season (the oldest of its
+    /// episodes): a copy older than five months is fetched again (TMDB allows six, DEC-887).
+    #[serde(default)]
+    pub titles_fetched: std::collections::BTreeMap<String, Timestamp>,
 }
 
 impl CatalogItem {

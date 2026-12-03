@@ -58,6 +58,7 @@ fn entry(kind: &str, status: &str) -> LibraryEntry {
         added_at: Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap(),
         completed: None,
         edition: None,
+        earlier_passes: 0,
     }
 }
 

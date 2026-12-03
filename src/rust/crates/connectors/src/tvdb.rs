@@ -530,6 +530,7 @@ impl catalog_core::Episodes for Tvdb {
                     // the spec states no format; the first ten characters as YYYY-MM-DD
                     air_date: date_of(e.aired.as_deref().and_then(|d| d.get(..10))),
                     runtime_minutes: e.runtime.filter(|r| *r > 0),
+                    titles: std::collections::BTreeMap::new(),
                 })
             })
             .collect())

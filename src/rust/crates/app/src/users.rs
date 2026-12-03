@@ -48,6 +48,7 @@ impl App {
             self_companion: self_companion.id,
             share_sessions: true,
             locale: None,
+            content_language: None,
             time_zone: None,
             created_at: now,
         };

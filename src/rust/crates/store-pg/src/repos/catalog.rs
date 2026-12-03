@@ -523,6 +523,15 @@ impl CatalogRepo for PgStore {
         episodes::put(self, item, seasons).await
     }
 
+    async fn episode_names_due(
+        &self,
+        languages: &[String],
+        before: domain::Timestamp,
+        limit: u32,
+    ) -> Res<Vec<ItemId>> {
+        episodes::names_due(self, languages, before, limit).await
+    }
+
     async fn audience(&self, id: ItemId, now: domain::Timestamp) -> Res<app::ports::ItemAudience> {
         // one statement per change (DEC-490); every lookup is by an index on the item
         let row = sqlx::query!(
@@ -582,6 +591,8 @@ impl CatalogRepo for PgStore {
 
 /// Per-episode release dates (WP4-7, the v1 baseline migration).
 mod episodes {
+    use std::collections::BTreeMap;
+
     use domain::catalog::{CatalogEpisode, EpisodeSeason};
     use domain::ids::ItemId;
 
@@ -613,16 +624,38 @@ mod episodes {
         .fetch_all(&store.pool)
         .await
         .map_err(be)?;
+        let titles = sqlx::query!(
+            "SELECT season, number, language, title, fetched_at
+             FROM catalog_episode_titles WHERE item_id = $1 ORDER BY season, number, language",
+            item.0
+        )
+        .fetch_all(&store.pool)
+        .await
+        .map_err(be)?;
         let mut out = Vec::with_capacity(rows.len());
         for r in rows {
             let season = uint(r.season)?;
             let mut episodes = Vec::new();
+            let mut titles_fetched: BTreeMap<String, chrono::DateTime<chrono::Utc>> =
+                BTreeMap::new();
             for e in eps.iter().filter(|e| e.season == r.season) {
+                let mut names = BTreeMap::new();
+                for t in titles
+                    .iter()
+                    .filter(|t| t.season == e.season && t.number == e.number)
+                {
+                    names.insert(t.language.clone(), t.title.clone());
+                    titles_fetched
+                        .entry(t.language.clone())
+                        .and_modify(|at| *at = (*at).min(t.fetched_at))
+                        .or_insert(t.fetched_at);
+                }
                 episodes.push(CatalogEpisode {
                     season,
                     number: uint(e.number)?,
                     air_date: e.air_date,
                     runtime_minutes: to_u32(e.runtime_minutes)?,
+                    titles: names,
                 });
             }
             out.push(EpisodeSeason {
@@ -632,6 +665,7 @@ mod episodes {
                 air_date: r.air_date,
                 fetched_at: r.fetched_at,
                 episodes,
+                titles_fetched,
             });
         }
         Ok(out)
@@ -688,7 +722,74 @@ mod episodes {
             .execute(&mut *tx)
             .await
             .map_err(be)?;
+            // the names per language, with when each language was fetched (DEC-887)
+            let (mut t_numbers, mut t_languages, mut t_titles, mut t_at) =
+                (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+            for e in &s.episodes {
+                for (language, title) in &e.titles {
+                    t_numbers.push(int(e.number)?);
+                    t_languages.push(language.clone());
+                    t_titles.push(title.clone());
+                    t_at.push(
+                        s.titles_fetched
+                            .get(language)
+                            .copied()
+                            .unwrap_or(s.fetched_at),
+                    );
+                }
+            }
+            sqlx::query!(
+                "INSERT INTO catalog_episode_titles (item_id, season, number, language, title,
+                                                     fetched_at)
+                 SELECT $1, $2, n, l, t, a
+                 FROM UNNEST($3::integer[], $4::text[], $5::text[], $6::timestamptz[])
+                     AS x (n, l, t, a)
+                 ON CONFLICT DO NOTHING",
+                item.0,
+                season,
+                &t_numbers,
+                &t_languages,
+                &t_titles,
+                &t_at
+            )
+            .execute(&mut *tx)
+            .await
+            .map_err(be)?;
         }
         tx.commit().await.map_err(be)
+    }
+
+    pub(super) async fn names_due(
+        store: &PgStore,
+        languages: &[String],
+        before: chrono::DateTime<chrono::Utc>,
+        limit: u32,
+    ) -> Res<Vec<ItemId>> {
+        let rows = sqlx::query_scalar!(
+            r#"SELECT s.item_id AS "item_id!"
+               FROM catalog_episode_seasons s
+               WHERE EXISTS (SELECT 1 FROM library_entries e WHERE e.item_id = s.item_id)
+                 AND (s.fetched_at < $2
+                      OR EXISTS (SELECT 1 FROM catalog_episode_titles t
+                                 WHERE t.item_id = s.item_id AND t.season = s.season
+                                   AND t.fetched_at < $2)
+                      OR EXISTS (SELECT 1 FROM catalog_episodes ep, UNNEST($1::text[]) AS l (language)
+                                 WHERE ep.item_id = s.item_id AND ep.season = s.season
+                                   AND NOT EXISTS (
+                                       SELECT 1 FROM catalog_episode_titles t
+                                       WHERE t.item_id = ep.item_id AND t.season = ep.season
+                                         AND t.number = ep.number
+                                         AND t.language = l.language)))
+               GROUP BY s.item_id
+               ORDER BY MIN(s.fetched_at), s.item_id
+               LIMIT $3"#,
+            languages,
+            before,
+            i64::from(limit)
+        )
+        .fetch_all(&store.pool)
+        .await
+        .map_err(be)?;
+        Ok(rows.into_iter().map(ItemId).collect())
     }
 }

@@ -18,6 +18,7 @@ fn ep(season: u32, number: u32, air_date: Option<NaiveDate>) -> CatalogEpisode {
         number,
         air_date,
         runtime_minutes: Some(50),
+        titles: std::collections::BTreeMap::default(),
     }
 }
 
@@ -32,6 +33,7 @@ fn fetch(key: SeasonKey, episodes: Vec<CatalogEpisode>) -> SeasonFetch {
     SeasonFetch {
         key,
         connector: "tmdb".into(),
+        languages: Vec::new(),
         episodes,
     }
 }
@@ -75,7 +77,7 @@ async fn storing_a_season_is_idempotent_and_skips_it_next_time() {
     // someone has the show, so a change of it is announced (to them, DEC-490)
     let (_, viewer) = common::user(&env, "alice").await;
     env.app.add_to_library(viewer, item.id, None).await.unwrap();
-    let all = env.app.seasons_to_fetch(item.id).await.unwrap();
+    let all = env.app.seasons_to_fetch(item.id, &[]).await.unwrap();
     assert_eq!(all.iter().map(|k| k.number).collect::<Vec<_>>(), [1, 2]);
 
     let s1 = fetch(
@@ -119,7 +121,7 @@ async fn storing_a_season_is_idempotent_and_skips_it_next_time() {
     assert_eq!(env.events.topics().len(), 0);
 
     // season 1 is complete and aired: skipped; season 2 has an episode still to air: asked
-    let next = env.app.seasons_to_fetch(item.id).await.unwrap();
+    let next = env.app.seasons_to_fetch(item.id, &[]).await.unwrap();
     assert_eq!(next.iter().map(|k| k.number).collect::<Vec<_>>(), [2]);
 
     // a season whose episode count changed is asked for again, and a fetch replaces it
@@ -131,7 +133,7 @@ async fn storing_a_season_is_idempotent_and_skips_it_next_time() {
         {"number": 2, "episode_count": 2, "air_date": "2025-09-01"},
     ]});
     env.store.state().catalog.insert(item.id, changed);
-    let next = env.app.seasons_to_fetch(item.id).await.unwrap();
+    let next = env.app.seasons_to_fetch(item.id, &[]).await.unwrap();
     assert_eq!(next.iter().map(|k| k.number).collect::<Vec<_>>(), [1, 2]);
     env.app
         .store_episodes(item.id, &[fetch(grown, vec![ep(1, 3, day(2025, 3, 15))])])
@@ -152,7 +154,7 @@ async fn storing_a_season_is_idempotent_and_skips_it_next_time() {
 async fn the_episode_job_is_queued_on_the_background_lane_once() {
     let env = TestEnv::new();
     let item = show(&env, serde_json::json!([{"number": 1, "episode_count": 1}])).await;
-    assert!(env.app.queue_episode_refresh(item.id).await.unwrap());
+    assert!(env.app.queue_episode_refresh(item.id, &[]).await.unwrap());
     let jobs = env.jobs.jobs();
     assert_eq!(jobs.len(), 1);
     assert_eq!(jobs[0].kind, app::EPISODES_JOB);
@@ -162,14 +164,112 @@ async fn the_episode_job_is_queued_on_the_background_lane_once() {
         Some(format!("{}:{}", app::EPISODES_JOB, item.id).as_str())
     );
     // nothing left to ask for: no job
-    let key = env.app.seasons_to_fetch(item.id).await.unwrap().remove(0);
+    let key = env
+        .app
+        .seasons_to_fetch(item.id, &[])
+        .await
+        .unwrap()
+        .remove(0);
     env.app
         .store_episodes(item.id, &[fetch(key, vec![ep(1, 1, day(2025, 1, 1))])])
         .await
         .unwrap();
-    assert!(!env.app.queue_episode_refresh(item.id).await.unwrap());
+    assert!(!env.app.queue_episode_refresh(item.id, &[]).await.unwrap());
     // a movie has no seasons
     let movie = common::item(&env.app, "movie", "Harbour Lights").await;
-    assert!(!env.app.queue_episode_refresh(movie.id).await.unwrap());
+    assert!(!env.app.queue_episode_refresh(movie.id, &[]).await.unwrap());
     assert_eq!(env.jobs.jobs().len(), 1);
+}
+
+/// DEC-887: names are fetched in every member's title language (their choice, else their app
+/// language, else the instance language) and the show's original language; the sweep queues
+/// the library shows whose names in one of them are missing or older than five months.
+#[tokio::test]
+async fn names_are_asked_in_the_languages_in_use_and_refreshed_within_five_months() {
+    let env = TestEnv::new();
+    let (mut anna, anna_actor) = common::user(&env, "anna").await;
+    let (mut ben, _) = common::user(&env, "ben").await;
+    let (_, _robin) = common::user(&env, "robin").await;
+    anna.locale = Some("de".into());
+    env.store.state().users.insert(anna.id, anna.clone());
+    ben.content_language = Some("ru".into());
+    ben.locale = Some("en".into());
+    env.store.state().users.insert(ben.id, ben.clone());
+    let langs = env.app.title_languages(Some("en")).await.unwrap();
+    assert_eq!(langs, ["de", "en", "ru"]);
+
+    let mut item = show(&env, serde_json::json!([{"number": 1, "episode_count": 1}])).await;
+    item.attributes["original_language"] = serde_json::json!("ja");
+    env.store.state().catalog.insert(item.id, item.clone());
+    assert_eq!(
+        app::episode_languages(&item, &langs),
+        ["ja", "de", "en", "ru"]
+    );
+    let key = env
+        .app
+        .seasons_to_fetch(item.id, &langs)
+        .await
+        .unwrap()
+        .remove(0);
+    let mut named = ep(1, 1, day(2025, 1, 1));
+    named.titles.insert("en".into(), "The Battle".into());
+    env.app
+        .store_episodes(
+            item.id,
+            &[SeasonFetch {
+                languages: vec!["ja".into(), "en".into(), "de".into()],
+                ..fetch(key.clone(), vec![named.clone()])
+            }],
+        )
+        .await
+        .unwrap();
+    // Russian was never asked
+    assert_eq!(
+        env.app
+            .seasons_to_fetch(item.id, &langs)
+            .await
+            .unwrap()
+            .len(),
+        1
+    );
+    env.app
+        .store_episodes(
+            item.id,
+            &[SeasonFetch {
+                languages: vec!["ru".into()],
+                ..fetch(key, vec![named])
+            }],
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        env.app
+            .seasons_to_fetch(item.id, &langs)
+            .await
+            .unwrap()
+            .len(),
+        0
+    );
+
+    // not in a library: the sweep leaves it to the retention sweep
+    assert_eq!(
+        env.app.episode_names_due(&langs, 10).await.unwrap().len(),
+        0
+    );
+    env.app
+        .add_to_library(anna_actor, item.id, None)
+        .await
+        .unwrap();
+    assert_eq!(
+        env.app.episode_names_due(&langs, 10).await.unwrap().len(),
+        0
+    );
+    // five months later the copy is due
+    env.clock
+        .advance(chrono::Duration::days(app::EPISODES_MAX_AGE_DAYS + 1));
+    assert_eq!(
+        env.app.episode_names_due(&langs, 10).await.unwrap(),
+        [item.id]
+    );
+    assert!(env.jobs.jobs().iter().any(|j| j.kind == app::EPISODES_JOB));
 }

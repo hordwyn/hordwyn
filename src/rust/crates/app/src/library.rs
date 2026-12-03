@@ -63,6 +63,7 @@ impl App {
             added_at: self.now(),
             completed,
             edition: None,
+            earlier_passes: 0,
         };
         self.save_entry(&entry).await?;
         Ok(entry)

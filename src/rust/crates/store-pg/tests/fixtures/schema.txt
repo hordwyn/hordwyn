@@ -11,6 +11,7 @@ auth_sessions r
 book_edition_ids r
 book_editions r
 catalog_episode_seasons r
+catalog_episode_titles r
 catalog_episodes r
 catalog_items r
 catalog_match_log r
@@ -135,6 +136,12 @@ catalog_episode_seasons.connector text not null
 catalog_episode_seasons.episode_count integer not null
 catalog_episode_seasons.air_date date
 catalog_episode_seasons.fetched_at timestamp with time zone not null
+catalog_episode_titles.item_id uuid not null
+catalog_episode_titles.season integer not null
+catalog_episode_titles.number integer not null
+catalog_episode_titles.language text not null
+catalog_episode_titles.title text not null
+catalog_episode_titles.fetched_at timestamp with time zone not null default now()
 catalog_episodes.item_id uuid not null
 catalog_episodes.season integer not null
 catalog_episodes.number integer not null
@@ -312,6 +319,7 @@ library_entries.plays integer not null default 0
 library_entries.completed_at timestamp with time zone
 library_entries.completed_undated boolean not null default false
 library_entries.edition_id uuid
+library_entries.earlier_passes integer not null default 0
 link_requests.id uuid not null
 link_requests.companion_id uuid not null
 link_requests.from_user uuid not null
@@ -586,6 +594,7 @@ users.created_at timestamp with time zone not null
 users.share_sessions boolean not null default true
 users.locale text
 users.time_zone text
+users.content_language text
 == constraints
 admin_audit admin_audit_action_not_null NOT NULL action
 admin_audit admin_audit_actor_id_fkey FOREIGN KEY (actor_id) REFERENCES users(id) ON DELETE SET NULL
@@ -641,6 +650,14 @@ catalog_episode_seasons catalog_episode_seasons_item_id_not_null NOT NULL item_i
 catalog_episode_seasons catalog_episode_seasons_pkey PRIMARY KEY (item_id, season)
 catalog_episode_seasons catalog_episode_seasons_season_check CHECK ((season > 0))
 catalog_episode_seasons catalog_episode_seasons_season_not_null NOT NULL season
+catalog_episode_titles catalog_episode_titles_fetched_at_not_null NOT NULL fetched_at
+catalog_episode_titles catalog_episode_titles_item_id_not_null NOT NULL item_id
+catalog_episode_titles catalog_episode_titles_item_id_season_number_fkey FOREIGN KEY (item_id, season, number) REFERENCES catalog_episodes(item_id, season, number) ON DELETE CASCADE
+catalog_episode_titles catalog_episode_titles_language_not_null NOT NULL language
+catalog_episode_titles catalog_episode_titles_number_not_null NOT NULL number
+catalog_episode_titles catalog_episode_titles_pkey PRIMARY KEY (item_id, season, number, language)
+catalog_episode_titles catalog_episode_titles_season_not_null NOT NULL season
+catalog_episode_titles catalog_episode_titles_title_not_null NOT NULL title
 catalog_episodes catalog_episodes_item_id_not_null NOT NULL item_id
 catalog_episodes catalog_episodes_item_id_season_fkey FOREIGN KEY (item_id, season) REFERENCES catalog_episode_seasons(item_id, season) ON DELETE CASCADE
 catalog_episodes catalog_episodes_number_check CHECK ((number > 0))
@@ -814,6 +831,8 @@ jobs jobs_updated_at_not_null NOT NULL updated_at
 library_entries library_entries_added_at_not_null NOT NULL added_at
 library_entries library_entries_completed_undated_not_null NOT NULL completed_undated
 library_entries library_entries_completion CHECK ((NOT (completed_undated AND (completed_at IS NOT NULL))))
+library_entries library_entries_earlier_passes_check CHECK (((earlier_passes >= 0) AND (earlier_passes <= 999)))
+library_entries library_entries_earlier_passes_not_null NOT NULL earlier_passes
 library_entries library_entries_edition_id_fkey FOREIGN KEY (edition_id) REFERENCES book_editions(id) ON DELETE SET NULL
 library_entries library_entries_id_not_null NOT NULL id
 library_entries library_entries_item_id_fkey FOREIGN KEY (item_id) REFERENCES catalog_items(id)
@@ -1205,6 +1224,7 @@ CREATE UNIQUE INDEX auth_sessions_pkey ON public.auth_sessions USING btree (toke
 CREATE UNIQUE INDEX book_edition_ids_pkey ON public.book_edition_ids USING btree (source, value)
 CREATE UNIQUE INDEX book_editions_pkey ON public.book_editions USING btree (id)
 CREATE UNIQUE INDEX catalog_episode_seasons_pkey ON public.catalog_episode_seasons USING btree (item_id, season)
+CREATE UNIQUE INDEX catalog_episode_titles_pkey ON public.catalog_episode_titles USING btree (item_id, season, number, language)
 CREATE UNIQUE INDEX catalog_episodes_pkey ON public.catalog_episodes USING btree (item_id, season, number)
 CREATE UNIQUE INDEX catalog_items_pkey ON public.catalog_items USING btree (id)
 CREATE UNIQUE INDEX catalog_match_log_pkey ON public.catalog_match_log USING btree (id)
@@ -1479,6 +1499,7 @@ auth_sessions 0 d41d8cd98f00b204e9800998ecf8427e
 book_edition_ids 0 d41d8cd98f00b204e9800998ecf8427e
 book_editions 0 d41d8cd98f00b204e9800998ecf8427e
 catalog_episode_seasons 0 d41d8cd98f00b204e9800998ecf8427e
+catalog_episode_titles 0 d41d8cd98f00b204e9800998ecf8427e
 catalog_episodes 0 d41d8cd98f00b204e9800998ecf8427e
 catalog_items 0 d41d8cd98f00b204e9800998ecf8427e
 catalog_match_log 0 d41d8cd98f00b204e9800998ecf8427e

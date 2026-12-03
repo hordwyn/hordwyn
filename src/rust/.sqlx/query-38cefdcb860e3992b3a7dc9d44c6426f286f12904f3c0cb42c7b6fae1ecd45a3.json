@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, user_id, item_id, kind, status, status_hlc, completed_at,\n                    completed_undated, rating, rating_hlc, notes,\n                    notes_hlc, added_at, edition_id FROM library_entries WHERE id = $1",
+  "query": "SELECT id, user_id, item_id, kind, status, status_hlc, completed_at,\n                    completed_undated, rating, rating_hlc, notes,\n                    notes_hlc, added_at, edition_id, earlier_passes FROM library_entries WHERE user_id = $1 ORDER BY added_at, id",
   "describe": {
     "columns": [
       {
@@ -156,6 +156,17 @@
             "name": "edition_id"
           }
         }
+      },
+      {
+        "ordinal": 14,
+        "name": "earlier_passes",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "library_entries",
+            "name": "earlier_passes"
+          }
+        }
       }
     ],
     "parameters": {
@@ -177,8 +188,9 @@
       true,
       false,
       false,
-      true
+      true,
+      false
     ]
   },
-  "hash": "066c6e5dafc68d8a7784cdf82f88b220d0531da542b6412a093967f0a44c8ce6"
+  "hash": "38cefdcb860e3992b3a7dc9d44c6426f286f12904f3c0cb42c7b6fae1ecd45a3"
 }

@@ -10,6 +10,7 @@ pub mod goal;
 pub mod hlc;
 pub mod ids;
 pub mod kind;
+pub mod language;
 pub mod library;
 pub mod list;
 pub mod net;

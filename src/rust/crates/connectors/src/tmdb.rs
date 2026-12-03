@@ -379,6 +379,7 @@ impl catalog_core::Episodes for Tmdb {
                 number: e.episode_number,
                 air_date: date_of(e.air_date.as_deref()),
                 runtime_minutes: e.runtime.filter(|r| *r > 0),
+                titles: std::collections::BTreeMap::new(),
             })
             .collect())
     }

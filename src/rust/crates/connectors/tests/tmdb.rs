@@ -325,6 +325,7 @@ async fn season_episodes_keep_number_air_date_and_runtime() {
             number: 1,
             air_date: chrono::NaiveDate::from_ymd_opt(2011, 4, 17),
             runtime_minutes: Some(62),
+            titles: std::collections::BTreeMap::default(),
         }
     );
     assert_eq!(eps[9].number, 10);

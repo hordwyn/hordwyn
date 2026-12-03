@@ -180,6 +180,15 @@ pub trait CatalogRepo: Send + Sync {
         item: ItemId,
         seasons: &[domain::catalog::EpisodeSeason],
     ) -> RepoResult<()>;
+    /// Items in somebody's library with stored episodes whose names are due (DEC-887): an
+    /// episode has no name row in one of `languages`, or a season or a name was fetched
+    /// before `before`. The longest unfetched first, at most `limit`.
+    async fn episode_names_due(
+        &self,
+        languages: &[String],
+        before: Timestamp,
+        limit: u32,
+    ) -> RepoResult<Vec<ItemId>>;
     /// Who a change of the item matters to (DEC-490): the users with it in their library,
     /// history, sessions (the owner, and linked participants when the owner shares sessions),
     /// reviews or lists, and those who opened its page and are still watching (until after

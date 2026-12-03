@@ -378,13 +378,19 @@ async fn episodes_fetched_after_a_detail_request_reach_the_requester() {
     env.store.state().catalog.insert(show.id, show.clone());
     env.app.item_detail_for(dave, show.id).await.unwrap();
     // the refresh queues the episode job on the background lane; its answer comes later
-    let key = env.app.seasons_to_fetch(show.id).await.unwrap().remove(0);
+    let key = env
+        .app
+        .seasons_to_fetch(show.id, &[])
+        .await
+        .unwrap()
+        .remove(0);
     env.events.clear();
     let episode = domain::catalog::CatalogEpisode {
         season: 1,
         number: 1,
         air_date: chrono::NaiveDate::from_ymd_opt(2025, 1, 1),
         runtime_minutes: Some(50),
+        titles: std::collections::BTreeMap::default(),
     };
     env.app
         .store_episodes(
@@ -392,6 +398,7 @@ async fn episodes_fetched_after_a_detail_request_reach_the_requester() {
             &[app::SeasonFetch {
                 key,
                 connector: "tmdb".into(),
+                languages: Vec::new(),
                 episodes: vec![episode],
             }],
         )

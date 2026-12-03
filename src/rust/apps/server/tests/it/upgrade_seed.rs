@@ -489,12 +489,14 @@ async fn library(t: &T, alice: Actor, bob: Actor) {
                 air_date: None,
             },
             connector: "tmdb".into(),
+            languages: Vec::new(),
             episodes: (1..=2)
                 .map(|n| domain::catalog::CatalogEpisode {
                     season: 1,
                     number: n,
                     air_date: None,
                     runtime_minutes: Some(58),
+                    titles: std::collections::BTreeMap::default(),
                 })
                 .collect(),
         }],

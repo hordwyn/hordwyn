@@ -49,7 +49,10 @@ pub use editions::{
     EDITION_KINDS, EditionChoice, ISBN as EDITION_ISBN, MAX_EDITION_TEXT, ManualEdition,
     NewEdition, for_reader,
 };
-pub use episodes::{EPISODES_JOB, SeasonFetch, SeasonKey, season_keys, season_needs_fetch};
+pub use episodes::{
+    EPISODES_JOB, EPISODES_MAX_AGE_DAYS, SeasonFetch, SeasonKey, episode_languages,
+    original_language, season_keys, season_needs_fetch,
+};
 pub use error::{AppError, AppResult};
 pub use game_groups::{GameGroupInput, GameGroupView};
 pub use goals::{ComparePair, GoalProgress, NewGoal, YearCompare, same_day_last_year};

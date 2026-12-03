@@ -112,6 +112,17 @@
             "name": "time_zone"
           }
         }
+      },
+      {
+        "ordinal": 10,
+        "name": "content_language",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "content_language"
+          }
+        }
       }
     ],
     "parameters": {
@@ -126,6 +137,7 @@
       false,
       false,
       false,
+      true,
       true,
       true
     ]

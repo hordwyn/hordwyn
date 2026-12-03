@@ -585,6 +585,37 @@ impl CatalogRepo for MemStore {
         Ok(())
     }
 
+    async fn episode_names_due(
+        &self,
+        languages: &[String],
+        before: domain::Timestamp,
+        limit: u32,
+    ) -> RepoResult<Vec<ItemId>> {
+        let s = self.state();
+        let mut due: Vec<(domain::Timestamp, ItemId)> = s
+            .episodes
+            .iter()
+            .filter(|(id, _)| s.library.values().any(|e| e.item_id == **id))
+            .filter(|(_, seasons)| {
+                seasons.values().any(|season| {
+                    season.fetched_at < before
+                        || season.titles_fetched.values().any(|at| *at < before)
+                        || season
+                            .episodes
+                            .iter()
+                            .any(|e| languages.iter().any(|l| !e.titles.contains_key(l)))
+                })
+            })
+            .filter_map(|(id, seasons)| Some((seasons.values().map(|x| x.fetched_at).min()?, *id)))
+            .collect();
+        due.sort_by_key(|(at, id)| (*at, id.0));
+        Ok(due
+            .into_iter()
+            .take(usize::try_from(limit).unwrap_or(usize::MAX))
+            .map(|(_, id)| id)
+            .collect())
+    }
+
     async fn audience(
         &self,
         id: ItemId,
