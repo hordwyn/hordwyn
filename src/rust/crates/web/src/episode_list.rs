@@ -19,14 +19,15 @@ use contracts::ProgressEventDto;
 use leptos::html;
 use leptos::prelude::*;
 use ui::{
-    Button, ButtonSize, ButtonVariant, Checkbox, Chip, DropdownMenu, Icon, IconName, Label,
-    MenuItem, Segmented, SegmentedOption,
+    Button, ButtonSize, ButtonVariant, Checkbox, Chip, DropdownMenu, FormField, Icon, IconName,
+    Input, Label, MenuItem, Segmented, SegmentedOption, field_described_by,
 };
 
 use crate::episode_plan::{
-    AirDates, Bulk, BulkPlan, Ep, Plan, Previous, SeasonRow, again_starts_run, air_dates,
-    date_choice_shown, missing_release, parse_range, plan_bulk, plan_single, previous_key,
-    release_dates, spread_over, standing_again, unwatched_in_season, unwatched_up_to,
+    AirDates, Bulk, BulkPlan, Ep, EpisodeNames, Plan, Previous, SeasonRow, again_starts_run,
+    air_dates, date_choice_shown, episode_names, find_episodes, missing_release, parse_range,
+    plan_bulk, plan_single, previous_key, release_dates, spread_over, standing_again,
+    unwatched_in_season, unwatched_up_to,
 };
 use crate::i18n::{t, use_i18n};
 use crate::item_words::{EpisodeWords, Verb, again_ask_key, skipped_key, with_button_key};
@@ -57,6 +58,10 @@ pub struct EpisodeUi {
     pub when: RwSignal<String>,
     pub from: RwSignal<String>,
     pub to: RwSignal<String>,
+    /// The episodes' names (issue #10), from the page's episode list.
+    pub names: RwSignal<EpisodeNames>,
+    /// What "Find an episode" asks for; empty: the season shown.
+    pub find: RwSignal<String>,
 }
 
 impl Default for EpisodeUi {
@@ -73,6 +78,8 @@ impl Default for EpisodeUi {
             when: RwSignal::new("now".into()),
             from: RwSignal::new(String::new()),
             to: RwSignal::new(String::new()),
+            names: RwSignal::new(EpisodeNames::new()),
+            find: RwSignal::new(String::new()),
         }
     }
 }
@@ -82,6 +89,7 @@ impl EpisodeUi {
     /// and neither does its season. The date choice of the bulk marks stays.
     pub fn reset(&self) {
         self.season.set(None);
+        self.find.set(String::new());
         self.ask.set(None);
         self.error.set(None);
         self.again.set(None);
@@ -105,12 +113,17 @@ fn mark_words(
     eps: &[Ep],
     skipped: usize,
     info: &ItemInfo,
+    names: &EpisodeNames,
     i18n: &crate::i18n::I18n,
 ) -> (String, String) {
     let label = match eps {
-        [(s, e)] => i18n.t_args(
-            "logged-step-episode",
-            &[("season", (*s).into()), ("episode", (*e).into())],
+        [(s, e)] => crate::next_step::with_episode_title(
+            i18n,
+            i18n.t_args(
+                "logged-step-episode",
+                &[("season", (*s).into()), ("episode", (*e).into())],
+            ),
+            names.get(&(*s, *e)).map(String::as_str),
         ),
         _ => i18n.t_args("episodes-logged", &[("count", eps.len().into())]),
     };
@@ -217,7 +230,8 @@ fn log_episodes(eps: Vec<Ep>, how: MarkOptions, info: &ItemInfo, ctx: StepCtx, u
     if eps.is_empty() {
         return;
     }
-    let (label, said) = mark_words(&eps, skipped, info, &ctx.i18n);
+    let names = ui.names.get_untracked();
+    let (label, said) = mark_words(&eps, skipped, info, &names, &ctx.i18n);
     let (item_id, title, refresh) = (info.item_id.clone(), info.title.clone(), info.refresh);
     let verb = info.verb;
     ctx.funnel.intent(crate::funnel::Flow::EpisodeMark);
@@ -468,6 +482,17 @@ pub fn EpisodeList(
     let (mark, answer) = single_marks(&b);
     focus_after_log(ui);
     let verb = b.info.with_value(|i| i.verb);
+    let names = episode_names(&dates);
+    ui.names.set(names.clone());
+    let names = StoredValue::new(names);
+    let found = Memo::new(move |_| {
+        let q = ui.find.get();
+        rows.with_value(|r| names.with_value(|n| find_episodes(r, n, &q)))
+    });
+    let watched = move |(s, e): Ep| {
+        rows.with_value(|r| r.iter().any(|x| x.number == s && x.watched.contains(&e)))
+    };
+    let title_of = move |ep: Ep| names.with_value(|n| n.get(&ep).cloned());
     view! {
         <section class="grid gap-3 py-2">
             <BulkBar bulk=b.clone() shown=shown/>
@@ -475,14 +500,35 @@ pub fn EpisodeList(
             <AskPrevious ui=ui rows=rows answer=answer verb=verb/>
             <AskAgain bulk=b/>
             {move || ui.error.get().map(|e| view! { <p role="alert" class="text-sm text-destructive-text">{e}</p> })}
-            {move || rows.with_value(|r| r.iter().find(|s| s.number == shown.get()).cloned()).map(|season| view! {
-                <ul class="divide-y divide-border rounded-md border border-border" aria-label=use_i18n().t_args("episodes-season", &[("season", season.number.into())])>
-                    {(1..=season.count).map(|e| view! {
-                        <EpisodeRow season=season.number episode=e watched=season.watched.contains(&e)
-                            next=next == Some((season.number, e)) mark=mark open_sheet=open_sheet ui=ui verb=verb/>
-                    }).collect_view()}
-                </ul>
-            })}
+            <FindEpisode ui=ui/>
+            {move || {
+                let q = ui.find.get();
+                if q.trim().is_empty() {
+                    return rows.with_value(|r| r.iter().find(|s| s.number == shown.get()).cloned()).map(|season| view! {
+                        <ul class="divide-y divide-border rounded-md border border-border" aria-label=use_i18n().t_args("episodes-season", &[("season", season.number.into())])>
+                            {(1..=season.count).map(|e| view! {
+                                <EpisodeRow season=season.number episode=e watched=season.watched.contains(&e)
+                                    next=next == Some((season.number, e)) mark=mark open_sheet=open_sheet ui=ui verb=verb
+                                    title=title_of((season.number, e)) with_season=false/>
+                            }).collect_view()}
+                        </ul>
+                    }.into_any());
+                }
+                let hits = found.get();
+                let i = use_i18n();
+                Some(view! {
+                    <p data-testid="episodes-find-count" class="text-sm text-muted-foreground" aria-live="polite">
+                        {if hits.is_empty() { i.t("episodes-find-none") } else { i.t_args("episodes-find-count", &[("count", hits.len().into())]) }}
+                    </p>
+                    <ul data-testid="episodes-found" class="divide-y divide-border rounded-md border border-border" aria-label=i.t("episodes-find")>
+                        {hits.into_iter().map(|(s, e)| view! {
+                            <EpisodeRow season=s episode=e watched=watched((s, e))
+                                next=next == Some((s, e)) mark=mark open_sheet=open_sheet ui=ui verb=verb
+                                title=title_of((s, e)) with_season=true/>
+                        }).collect_view()}
+                    </ul>
+                }.into_any())
+            }}
         </section>
     }
     .into_any()
@@ -770,6 +816,18 @@ fn AskAgain(bulk: BulkCtx) -> impl IntoView {
     }
 }
 
+/// "Find an episode" (issue #10): a name or a number filters the rows of every season into
+/// one list; empty, the season shown is back.
+#[component]
+fn FindEpisode(ui: EpisodeUi) -> impl IntoView {
+    view! {
+        <FormField id="episodes-find" label=t("episodes-find") description=t("episodes-find-hint")>
+            <Input id="episodes-find" value=ui.find r#type="search" autocomplete="off"
+                described_by=field_described_by("episodes-find") attr:data-testid="episodes-find"/>
+        </FormField>
+    }
+}
+
 #[component]
 fn EpisodeRow(
     season: u32,
@@ -780,6 +838,10 @@ fn EpisodeRow(
     open_sheet: Callback<SheetTarget>,
     ui: EpisodeUi,
     verb: Option<Verb>,
+    /// The episode's name (issue #10); `None`: "Episode N".
+    title: Option<String>,
+    /// A row of "Find an episode": it says its season ("S2 E5 - The Battle").
+    with_season: bool,
 ) -> impl IntoView {
     let i18n = use_i18n();
     let busy = ui.busy;
@@ -796,7 +858,24 @@ fn EpisodeRow(
     });
     let n = [("season", season.into()), ("episode", episode.into())];
     // the words of the toast and of the dialog's title: the past tense (OT-5)
-    let label = i18n.t_args("logged-step-episode", &n);
+    let label = crate::next_step::with_episode_title(
+        &i18n,
+        i18n.t_args("logged-step-episode", &n),
+        title.as_deref(),
+    );
+    // "5 - The Battle", "Episode 5"; in a found list with its season
+    let name = match (with_season, title.as_deref()) {
+        (true, t) => crate::next_step::with_episode_title(
+            &i18n,
+            i18n.t_args("next-step-episode-short", &n),
+            t,
+        ),
+        (false, Some(t)) => i18n.t_args(
+            "episodes-episode-titled",
+            &[("episode", episode.into()), ("title", t.to_string().into())],
+        ),
+        (false, None) => i18n.t_args("episodes-episode", &[("episode", episode.into())]),
+    };
     let menu = vec![
         MenuItem {
             label: i18n.t("episodes-up-to-here"),
@@ -835,7 +914,7 @@ fn EpisodeRow(
                 view! { <Icon name=IconName::Circle class="text-muted-foreground"/> }.into_any()
             }}
             <span class="min-w-0 flex-1">
-                <span class="block text-sm font-medium">{use_i18n().t_args("episodes-episode", &[("episode", episode.into())])}</span>
+                <span data-testid="episode-name" class="block text-sm font-medium">{name}</span>
                 <span class="block text-xs text-muted-foreground">{state}</span>
             </span>
             <Button size=ButtonSize::Sm variant=if next { ButtonVariant::Default } else { ButtonVariant::Ghost }
@@ -843,7 +922,7 @@ fn EpisodeRow(
                 on:click=move |_| mark.run(((season, episode), false))>
                 {if watched { t("episodes-again") } else { t(words.done) }}
             </Button>
-            <DropdownMenu label=use_i18n().t_args("episodes-row-menu", &n) items=menu
+            <DropdownMenu label=crate::next_step::with_episode_title(&use_i18n(), use_i18n().t_args("episodes-row-menu", &n), title.as_deref()) items=menu
                 id=crate::episode_plan::row_menu_id(here) open=open trigger_class="size-8 px-0"
                 trigger=Box::new(|| view! { <Icon name=IconName::More/> }.into_any())/>
         </li>

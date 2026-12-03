@@ -671,6 +671,22 @@ pub fn RatingInput(
     }
 }
 
+/// [`progress_label`] with the episode's name, when it has one ("Season 2, episode 5 - The
+/// Battle", issue #10).
+#[must_use]
+pub fn progress_label_named(
+    i: &crate::i18n::I18n,
+    p: &serde_json::Value,
+    title: Option<&str>,
+) -> String {
+    let label = progress_label(i, p);
+    if p["type"] == "episode" {
+        crate::next_step::with_episode_title(i, label, title)
+    } else {
+        label
+    }
+}
+
 /// A logged progress event in words (`{"type": "episode", "season": 2, "episode": 5}` ->
 /// "Season 2, episode 5"); unknown types show their name.
 #[must_use]
@@ -815,6 +831,52 @@ mod tests {
     use std::collections::BTreeMap;
 
     use crate::i18n::I18n;
+
+    /// Issue #10: an episode says its name where it has one, every other progress stays.
+    #[test]
+    fn an_episode_reads_with_its_name() {
+        let en = I18n::new("en", BTreeMap::new());
+        let ep = serde_json::json!({"type": "episode", "season": 2, "episode": 5});
+        assert_eq!(
+            super::progress_label_named(&en, &ep, Some("The Battle")),
+            "Season 2, episode 5 - The Battle"
+        );
+        assert_eq!(
+            super::progress_label_named(&en, &ep, Some("  ")),
+            "Season 2, episode 5"
+        );
+        let done = serde_json::json!({"type": "finished"});
+        assert_eq!(
+            super::progress_label_named(&en, &done, Some("x")),
+            "Completed"
+        );
+        let step = contracts::NextStepDto {
+            action: "episode".into(),
+            label_key: "next-step-episode".into(),
+            season: Some(1),
+            episode: Some(5),
+            episode_title: Some("The Battle".into()),
+            ..contracts::NextStepDto::default()
+        };
+        assert_eq!(
+            crate::next_step::logged_step_label(&en, &step),
+            "Watched S1 E5 - The Battle"
+        );
+        assert_eq!(
+            crate::next_step::next_step_label(&en, &step),
+            "Mark S1 E5 watched - The Battle"
+        );
+        // the settings list: the app language first, then by name
+        let options = crate::account::content_language_options(&en);
+        assert_eq!(options[0].value, "");
+        assert_eq!(options.len(), contracts::CONTENT_LANGUAGES.len() + 1);
+        assert_eq!(options[1].label, "Arabic");
+        assert!(
+            options
+                .iter()
+                .any(|o| o.value == "ru" && o.label == "Russian")
+        );
+    }
 
     #[test]
     fn progress_reads_as_words_in_each_locale() {

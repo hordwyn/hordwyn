@@ -360,6 +360,7 @@ mod tests {
             kind: "movie".into(),
             group: group.into(),
             progress,
+            episode_title: None,
             event_id: None,
             session_id: None,
             participants: vec![],

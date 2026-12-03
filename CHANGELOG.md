@@ -38,6 +38,17 @@ Every change that is merged after v1 adds its line under "Unreleased" in the sam
 - `cli editions match [--apply]` sets the edition of every book entry that was added through
   its ISBN; without `--apply` it lists what it would set and the page totals that stay on
   the work (#20, DEC-885).
+- Episode names (#10, DEC-887..891): episode rows read "5 - The Fog Bell", and the log dialog,
+  the History, the next step and the toasts name the episode too ("Watched S1 E5 - The Fog
+  Bell"). Each person reads the names in their own "Language for titles and names" (Settings
+  > Account; any of 41 languages the sources offer, also one the app is not translated into;
+  default the app language), else in the show's original language, else "Episode N". Names
+  come from TMDB and TheTVDB, are fetched again within five months, and fill in for every
+  show in a library within hours after the upgrade.
+- "Find an episode" above the episode list finds episodes by a part of the name, by number
+  or as "S2E5", across all seasons (#10).
+- REST: `PUT /auth/me/content-language`; optional `title` on the item page's episodes,
+  `episode_title` on activity rows and next steps, `content_language` on the user (#10).
 - Database migration 0002: the tables `book_editions` and `book_edition_ids` and the column
   `library_entries.edition_id` (additive; existing entries keep no edition, #20).
 

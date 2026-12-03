@@ -18,6 +18,7 @@ mod books;
 mod brand;
 mod cli;
 mod editions;
+mod episode_names;
 mod home_page;
 mod imports;
 mod instance;

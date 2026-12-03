@@ -532,6 +532,13 @@ impl CatalogRepo for PgStore {
         episodes::names_due(self, languages, before, limit).await
     }
 
+    async fn episode_titles(
+        &self,
+        keys: &[(ItemId, u32, u32)],
+    ) -> Res<Vec<app::ports::EpisodeTitleRow>> {
+        episodes::titles_of(self, keys).await
+    }
+
     async fn audience(&self, id: ItemId, now: domain::Timestamp) -> Res<app::ports::ItemAudience> {
         // one statement per change (DEC-490); every lookup is by an index on the item
         let row = sqlx::query!(
@@ -791,5 +798,47 @@ mod episodes {
         .await
         .map_err(be)?;
         Ok(rows.into_iter().map(ItemId).collect())
+    }
+
+    pub(super) async fn titles_of(
+        store: &PgStore,
+        keys: &[(ItemId, u32, u32)],
+    ) -> Res<Vec<app::ports::EpisodeTitleRow>> {
+        if keys.is_empty() {
+            return Ok(Vec::new());
+        }
+        let (mut items, mut seasons, mut numbers) = (Vec::new(), Vec::new(), Vec::new());
+        for (i, s, n) in keys {
+            items.push(i.0);
+            seasons.push(int(*s)?);
+            numbers.push(int(*n)?);
+        }
+        let rows = sqlx::query!(
+            r#"SELECT t.item_id, t.season, t.number, t.language, t.title,
+                      c.attributes ->> 'original_language' AS original_language
+               FROM UNNEST($1::uuid[], $2::integer[], $3::integer[]) AS k (i, s, n)
+               JOIN catalog_episode_titles t
+                 ON t.item_id = k.i AND t.season = k.s AND t.number = k.n
+               JOIN catalog_items c ON c.id = t.item_id
+               WHERE t.title <> ''"#,
+            &items,
+            &seasons,
+            &numbers
+        )
+        .fetch_all(&store.pool)
+        .await
+        .map_err(be)?;
+        rows.into_iter()
+            .map(|r| {
+                Ok(app::ports::EpisodeTitleRow {
+                    item: ItemId(r.item_id),
+                    season: uint(r.season)?,
+                    number: uint(r.number)?,
+                    language: r.language,
+                    title: r.title,
+                    original_language: r.original_language,
+                })
+            })
+            .collect()
     }
 }

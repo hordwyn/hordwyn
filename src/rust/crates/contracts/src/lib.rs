@@ -42,6 +42,10 @@ pub struct UserDto {
     /// IANA time zone; `null` follows the instance default, then UTC (DEC-239).
     #[serde(default)]
     pub time_zone: Option<String>,
+    /// The language titles and names are shown in (ISO 639-1, issue #10); `null` follows
+    /// `locale`, then the instance language.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub content_language: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -404,6 +408,10 @@ pub struct EpisodeDateDto {
     pub season: u32,
     pub episode: u32,
     pub air_date: Option<String>,
+    /// The episode's name in the viewer's title language, else in the show's original
+    /// language (issue #10); absent: "Episode N".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -530,6 +538,22 @@ impl std::fmt::Debug for ResetPasswordDto {
 #[cfg_attr(feature = "openapi", derive(ToSchema))]
 pub struct LocaleDto {
     pub locale: Option<String>,
+}
+
+/// The languages a person can read titles and names in (ISO 639-1, issue #10): the list of
+/// `domain::language::CONTENT_LANGUAGES`, for the settings page.
+pub const CONTENT_LANGUAGES: &[&str] = &[
+    "ar", "bg", "bn", "ca", "cs", "da", "de", "el", "en", "es", "et", "fa", "fi", "fr", "he", "hi",
+    "hr", "hu", "id", "it", "ja", "ko", "lt", "lv", "ms", "nl", "no", "pl", "pt", "ro", "ru", "sk",
+    "sl", "sr", "sv", "ta", "th", "tr", "uk", "vi", "zh",
+];
+
+/// Body of `PUT /auth/me/content-language` (issue #10): an ISO 639-1 code of a language the
+/// sources offer; `null` follows the app language.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
+pub struct ContentLanguageDto {
+    pub content_language: Option<String>,
 }
 
 // ---------------------------------------------------------------- sync (D-12)

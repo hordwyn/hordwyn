@@ -8,8 +8,8 @@ use contracts::admin::{LinkedIdentityDto, OidcButtonDto};
 use leptos::prelude::*;
 use serde_json::json;
 use ui::{
-    Alert, AlertRole, AlertVariant, Button, ButtonSize, ButtonVariant, FormField, Input,
-    field_described_by,
+    Alert, AlertRole, AlertVariant, Button, ButtonSize, ButtonVariant, FormField, Input, Select,
+    SelectOption, field_described_by,
 };
 
 use crate::admin_api;
@@ -234,6 +234,75 @@ fn TimeZoneForm(zone: Option<String>) -> impl IntoView {
                 <div class="flex flex-wrap gap-2">
                     <Button r#type="submit" loading=save.pending()>{t("settings-tz-save")}</Button>
                     <Button variant=ButtonVariant::Ghost on:click=move |_| { save.dispatch(None); }>{t("settings-tz-reset")}</Button>
+                </div>
+            </form>
+        </section>
+    }
+}
+
+/// "Language for titles and names" (issue #10, DEC-887): episode names are shown in it where
+/// the source has them; any language the sources offer, also one the app has no texts for.
+/// Empty follows the app language. Names render on the server, so a change reloads the page.
+#[component]
+pub fn ContentLanguage() -> impl IntoView {
+    let user = expect_context::<crate::app::UserResource>();
+    view! {
+        <Suspense fallback=|| ()>
+            {move || user.get().map(|u| {
+                let chosen = u.ok().flatten().and_then(|u| u.content_language);
+                view! { <ContentLanguageForm chosen=chosen/> }
+            })}
+        </Suspense>
+    }
+}
+
+/// The choices of [`ContentLanguage`]: "Same as the app language", then every language by
+/// its name in the page's language.
+#[must_use]
+pub fn content_language_options(i18n: &crate::i18n::I18n) -> Vec<SelectOption> {
+    let mut named: Vec<SelectOption> = contracts::CONTENT_LANGUAGES
+        .iter()
+        .map(|c| SelectOption {
+            value: (*c).to_string(),
+            label: i18n.t(&format!("names-lang-{c}")),
+        })
+        .collect();
+    named.sort_by_key(|o| o.label.to_lowercase());
+    std::iter::once(SelectOption {
+        value: String::new(),
+        label: i18n.t("settings-content-language-app"),
+    })
+    .chain(named)
+    .collect()
+}
+
+#[component]
+fn ContentLanguageForm(chosen: Option<String>) -> impl IntoView {
+    let i18n = use_i18n();
+    let value = RwSignal::new(chosen.unwrap_or_default());
+    let options = content_language_options(&i18n);
+    let message: Message = RwSignal::new(None);
+    let save = Action::new(move |l: &String| {
+        let l = (!l.is_empty()).then(|| l.clone());
+        let texts = use_i18n();
+        async move {
+            let body = json!({"content_language": l});
+            match rest::send("PUT", "/auth/me/content-language", Some(body)).await {
+                Ok(()) => reload(),
+                Err(e) => message.set(Some(Err(admin_error_with(&texts, &e)))),
+            }
+        }
+    });
+    view! {
+        <section class="grid max-w-xl gap-3" aria-labelledby="set-cl-h">
+            <h2 id="set-cl-h" class="text-lg font-semibold">{t("settings-content-language")}</h2>
+            <form class="grid gap-3" on:submit=move |ev| { ev.prevent_default(); save.dispatch(value.get_untracked()); }>
+                <FormField id="set-cl" label=t("settings-content-language-field") description=t("settings-content-language-hint")>
+                    <Select id="set-cl" value=value options=Signal::derive(move || options.clone())/>
+                </FormField>
+                <Outcome message=message/>
+                <div class="flex flex-wrap gap-2">
+                    <Button r#type="submit" loading=save.pending()>{t("settings-content-language-save")}</Button>
                 </div>
             </form>
         </section>

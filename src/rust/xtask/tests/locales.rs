@@ -106,6 +106,8 @@ const WEB_FAMILIES: &[&str] = &[
     // #20: an edition's format and the language codes that have a name
     "edition-format-",
     "edition-lang-",
+    // #10: the languages a person can read titles and names in (contracts::CONTENT_LANGUAGES)
+    "names-lang-",
 ];
 
 #[test]

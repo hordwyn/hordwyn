@@ -91,6 +91,7 @@ pub fn router(state: ApiState) -> axum::Router {
         .routes(routes!(claim_session))
         .routes(routes!(set_privacy))
         .routes(routes!(set_locale))
+        .routes(routes!(set_content_language))
         .routes(routes!(set_time_zone))
         .routes(routes!(reset_password))
         .routes(routes!(share_list))
@@ -656,6 +657,27 @@ async fn set_locale(
     Json(b): Json<LocaleDto>,
 ) -> ApiResult<Json<UserDto>> {
     Ok(Json(sharing::set_locale(&s, a, b).await?))
+}
+
+/// The language the caller reads titles and names in (issue #10): an ISO 639-1 code of a
+/// language the sources offer; `null` follows the app language.
+#[utoipa::path(put, path = "/auth/me/content-language", tag = "auth",
+    request_body = contracts::ContentLanguageDto,
+    responses((status = 200, body = UserDto), (status = 422, body = contracts::ErrorDto)))]
+async fn set_content_language(
+    State(s): State<ApiState>,
+    Authed(a): Authed,
+    Json(b): Json<contracts::ContentLanguageDto>,
+) -> ApiResult<Json<UserDto>> {
+    let user = s
+        .app
+        .set_content_language(a, b.content_language.as_deref())
+        .await?;
+    // the library shows get their names in it now, not at the next hourly sweep
+    if let Err(e) = catalog_core::refresh::queue_due_episode_names(&s.app, &s.registry).await {
+        tracing::warn!(error = %e, "queueing episode names failed");
+    }
+    Ok(Json(dto::user(&user)))
 }
 
 /// Share by link; a new link revokes the previous one.

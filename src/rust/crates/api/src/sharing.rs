@@ -294,3 +294,16 @@ pub async fn reset_password(s: &ApiState, b: contracts::ResetPasswordDto) -> Api
         )),
     }
 }
+
+#[cfg(test)]
+mod content_language_tests {
+    /// The settings page offers exactly the languages the episode job can ask for.
+    #[test]
+    fn the_offered_languages_are_the_domain_list() {
+        let domain: Vec<&str> = domain::language::CONTENT_LANGUAGES
+            .iter()
+            .map(|(c, _)| *c)
+            .collect();
+        assert_eq!(contracts::CONTENT_LANGUAGES, domain.as_slice());
+    }
+}

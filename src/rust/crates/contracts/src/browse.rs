@@ -135,6 +135,9 @@ pub struct NextStepDto {
     pub total_seconds: Option<u64>,
     /// Sessions logged so far.
     pub plays: Option<u32>,
+    /// The name of the episode of an `episode` step (issue #10); absent: none stored.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub episode_title: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -319,6 +322,10 @@ pub struct ActivityRowDto {
     /// `progress` row.
     #[cfg_attr(feature = "openapi", schema(value_type = Option<Object>))]
     pub progress: Option<serde_json::Value>,
+    /// The name of the episode of an `episode` progress, in the viewer's title language,
+    /// else the original language (issue #10); absent: none stored.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub episode_title: Option<String>,
     /// Own rows: the event, for undo.
     pub event_id: Option<String>,
     pub session_id: Option<String>,

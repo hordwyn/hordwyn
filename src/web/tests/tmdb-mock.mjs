@@ -13,7 +13,14 @@ const dir = new URL("../../rust/crates/connectors/fixtures/tmdb/", import.meta.u
 const byPath = new Map();
 for (const f of readdirSync(dir).filter((f) => f.endsWith(".json"))) {
   const fx = JSON.parse(readFileSync(join(dir, f), "utf8"));
-  byPath.set(new URL(fx.request.url).pathname, fx);
+  const asked = new URL(fx.request.url);
+  // the season fixtures with names per language (issue #10) are the connector tests' own: the
+  // other specs keep the episodes of the recorded show without names
+  const language = asked.searchParams.get("language");
+  if (language && language !== "en-US") {
+    continue;
+  }
+  byPath.set(asked.pathname, fx);
 }
 
 const episode = (season, n, air_date) => ({ air_date, episode_number: n, episode_type: "standard", runtime: 44, season_number: season });
@@ -55,6 +62,42 @@ byPath.set(
     episodes: [episode(2, 1, "2025-02-07"), episode(2, 2, "2099-01-01")],
   }),
 );
+
+// Issue #10: one more synthetic show (id 990003, "Signal Hill") whose episodes have names in
+// English (its original language) and German, the third one in English only; its season
+// answers in the asked `language` (TV Seasons > Details), so two members read two languages.
+const NAMES = {
+  en: ["Lamps Lit", "The Fog Bell", "Keepers of the Light"],
+  de: ["Lampen an", "Die Nebelglocke", null],
+};
+byPath.set(
+  "/3/tv/990003",
+  synthetic({
+    id: 990003,
+    name: "Signal Hill",
+    original_name: "Signal Hill",
+    first_air_date: "2023-03-01",
+    overview: "Synthetic show of the e2e tests.",
+    genres: [{ id: 18, name: "Drama" }],
+    networks: [{ id: 1, name: "Test Network" }],
+    status: "Ended",
+    episode_run_time: [40],
+    original_language: "en",
+    poster_path: null,
+    backdrop_path: null,
+    seasons: [{ air_date: "2023-03-01", episode_count: 3, season_number: 1 }],
+  }),
+);
+const namedSeason = (language) => {
+  const names = NAMES[(language ?? "en").slice(0, 2)] ?? [];
+  const dates = ["2023-03-01", "2023-03-08", "2023-03-15"];
+  return {
+    air_date: "2023-03-01",
+    season_number: 1,
+    // TMDB answers a made-up name when it has none in the language
+    episodes: dates.map((d, i) => ({ ...episode(1, i + 1, d), name: names[i] ?? `Episode ${i + 1}` })),
+  };
+};
 
 const port = Number(process.env.TMDB_MOCK_PORT ?? 3011);
 
@@ -118,6 +161,11 @@ createServer((req, res) => {
       release(hold);
     }
     res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ released: n }));
+    return;
+  }
+  if (path === "/3/tv/990003/season/1") {
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(JSON.stringify(namedSeason(url.searchParams.get("language"))));
     return;
   }
   const fx = byPath.get(path);

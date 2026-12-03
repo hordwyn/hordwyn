@@ -21,7 +21,6 @@ use crate::history_state::{
 use crate::i18n::{I18n, kind_label, t, use_i18n};
 use crate::next_step::{StepCtx, undo_event};
 use crate::pages::{PageTitle, bad_query, error_text, go, needs_sign_in};
-use crate::widgets::progress_label;
 
 /// The feed's first page and the History address it was asked for.
 type Loaded = (String, Result<ActivityPageDto, ServerFnError>);
@@ -53,7 +52,7 @@ fn others(row: &ActivityRowDto) -> Vec<String> {
 fn what(i: &I18n, row: &ActivityRowDto) -> String {
     match &row.progress {
         Some(p) if p.get("type").and_then(|t| t.as_str()) != Some("session") => {
-            progress_label(i, p)
+            crate::widgets::progress_label_named(i, p, row.episode_title.as_deref())
         }
         _ => i.t(session_key(&row.kind)),
     }
@@ -1106,7 +1105,7 @@ mod tests {
         done.progress = Some(serde_json::json!({"type": "finished"}));
         assert_eq!(
             what(&en, &done),
-            progress_label(&en, done.progress.as_ref().unwrap())
+            crate::widgets::progress_label(&en, done.progress.as_ref().unwrap())
         );
     }
 

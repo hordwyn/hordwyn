@@ -616,6 +616,41 @@ impl CatalogRepo for MemStore {
             .collect())
     }
 
+    async fn episode_titles(
+        &self,
+        keys: &[(ItemId, u32, u32)],
+    ) -> RepoResult<Vec<app::ports::EpisodeTitleRow>> {
+        let s = self.state();
+        let mut out = Vec::new();
+        for (item, season, number) in keys {
+            let original = s
+                .catalog
+                .get(item)
+                .and_then(|i| i.attributes.get("original_language"))
+                .and_then(serde_json::Value::as_str)
+                .map(str::to_string);
+            let Some(ep) = s
+                .episodes
+                .get(item)
+                .and_then(|m| m.get(season))
+                .and_then(|x| x.episodes.iter().find(|e| e.number == *number))
+            else {
+                continue;
+            };
+            for (language, title) in ep.titles.iter().filter(|(_, t)| !t.is_empty()) {
+                out.push(app::ports::EpisodeTitleRow {
+                    item: *item,
+                    season: *season,
+                    number: *number,
+                    language: language.clone(),
+                    title: title.clone(),
+                    original_language: original.clone(),
+                });
+            }
+        }
+        Ok(out)
+    }
+
     async fn audience(
         &self,
         id: ItemId,

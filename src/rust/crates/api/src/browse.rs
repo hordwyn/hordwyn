@@ -206,6 +206,7 @@ pub async fn library_query(
     for r in &page.rows {
         rows.push(row(s, r).await);
     }
+    name_steps(s, a, &mut rows).await?;
     Ok(LibraryRowsDto {
         rows,
         total: page.total,
@@ -477,6 +478,7 @@ fn activity_row(r: &ActivityRow, zone: app::time_zone::Tz) -> ActivityRowDto {
         owner_name: r.owner_name.clone(),
         copied: r.copied,
         undoable: r.undoable,
+        episode_title: None,
     }
 }
 
@@ -511,7 +513,9 @@ pub async fn activity(s: &ApiState, a: Actor, q: ActivityQueryDto) -> ApiResult<
         year: q.year,
     };
     let zone = s.app.user_zone(a.user_id).await?;
-    Ok(activity_page(&s.app.activity_feed(a, query).await?, zone))
+    let mut page = activity_page(&s.app.activity_feed(a, query).await?, zone);
+    name_activity(s, a, &mut page).await?;
+    Ok(page)
 }
 
 // ------------------------------------------------------------ stats and home
@@ -617,6 +621,7 @@ pub async fn home(s: &ApiState, a: Actor) -> ApiResult<HomeDto> {
         for r in s.app.continue_rows(a, HOME_CONTINUE).await? {
             out.push(row(s, &r).await);
         }
+        name_steps(s, a, &mut out).await?;
         Ok::<_, ApiError>(out)
     };
     let up_next = async {
@@ -629,6 +634,11 @@ pub async fn home(s: &ApiState, a: Actor) -> ApiResult<HomeDto> {
                     UpNextReason::Planned => "planned".into(),
                 },
             });
+        }
+        let mut rows: Vec<LibraryRowDto> = out.iter().map(|u| u.row.clone()).collect();
+        name_steps(s, a, &mut rows).await?;
+        for (u, r) in out.iter_mut().zip(rows) {
+            u.row = r;
         }
         Ok::<_, ApiError>(out)
     };
@@ -643,7 +653,9 @@ pub async fn home(s: &ApiState, a: Actor) -> ApiResult<HomeDto> {
                 },
             )
             .await?;
-        Ok::<_, ApiError>(activity_page(&page, s.app.user_zone(a.user_id).await?))
+        let mut page = activity_page(&page, s.app.user_zone(a.user_id).await?);
+        name_activity(s, a, &mut page).await?;
+        Ok::<_, ApiError>(page)
     };
     let (counts, continue_rows, up_next, activity, stats) =
         tokio::try_join!(counts, continue_rows, up_next, activity, stats_totals(s, a))?;
@@ -654,4 +666,67 @@ pub async fn home(s: &ApiState, a: Actor) -> ApiResult<HomeDto> {
         activity,
         stats,
     })
+}
+
+// ------------------------------------------------------------ episode names (issue #10)
+
+/// The `(item, season, episode)` an item id and an episode name.
+fn episode_key(
+    item: &str,
+    season: Option<u32>,
+    episode: Option<u32>,
+) -> Option<(ItemId, u32, u32)> {
+    Some((ItemId(uuid::Uuid::parse_str(item).ok()?), season?, episode?))
+}
+
+/// Give the episode steps of `rows` their names in the viewer's title language, else the
+/// original one (one read for all rows).
+///
+/// # Errors
+/// Storage errors.
+pub async fn name_steps(s: &ApiState, a: Actor, rows: &mut [LibraryRowDto]) -> ApiResult<()> {
+    let keys: Vec<_> = rows
+        .iter()
+        .filter_map(|r| episode_key(&r.item.id, r.next_step.season, r.next_step.episode))
+        .collect();
+    let names = s
+        .app
+        .episode_names(a.user_id, s.registry.language(), &keys)
+        .await?;
+    for r in rows {
+        if let Some(key) = episode_key(&r.item.id, r.next_step.season, r.next_step.episode) {
+            r.next_step.episode_title = names.get(&key).cloned();
+        }
+    }
+    Ok(())
+}
+
+/// The episode a progress names (`{"type": "episode", "season": 1, "episode": 5}`).
+fn progress_episode(p: Option<&serde_json::Value>) -> (Option<u32>, Option<u32>) {
+    let n = |f: &str| {
+        p.filter(|p| p["type"] == "episode")
+            .and_then(|p| p[f].as_u64())
+            .and_then(|v| u32::try_from(v).ok())
+    };
+    (n("season"), n("episode"))
+}
+
+/// Give the episode rows of an activity page their names (one read for the page).
+///
+/// # Errors
+/// Storage errors.
+pub async fn name_activity(s: &ApiState, a: Actor, page: &mut ActivityPageDto) -> ApiResult<()> {
+    let key = |r: &ActivityRowDto| {
+        let (season, episode) = progress_episode(r.progress.as_ref());
+        episode_key(&r.item_id, season, episode)
+    };
+    let keys: Vec<_> = page.rows.iter().filter_map(key).collect();
+    let names = s
+        .app
+        .episode_names(a.user_id, s.registry.language(), &keys)
+        .await?;
+    for r in &mut page.rows {
+        r.episode_title = key(r).and_then(|k| names.get(&k).cloned());
+    }
+    Ok(())
 }

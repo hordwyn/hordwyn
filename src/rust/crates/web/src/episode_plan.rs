@@ -421,9 +421,106 @@ pub fn standing_again(rows: &[SeasonRow], asked: Option<Bulk>) -> Option<Vec<Ep>
     }
 }
 
+/// The names of the episodes that have one (issue #10), by episode.
+pub type EpisodeNames = std::collections::BTreeMap<Ep, String>;
+
+/// The names the page's episode list carries.
+#[must_use]
+pub fn episode_names(episodes: &[contracts::EpisodeDateDto]) -> EpisodeNames {
+    episodes
+        .iter()
+        .filter_map(|e| {
+            let t = e.title.as_deref()?.trim();
+            (!t.is_empty()).then(|| ((e.season, e.episode), t.to_string()))
+        })
+        .collect()
+}
+
+/// "S2E5", "s2 e5", "2x05": a season and an episode.
+fn season_episode(q: &str) -> Option<Ep> {
+    let q = q.to_lowercase().replace(' ', "");
+    let q = q.strip_prefix('s').unwrap_or(&q);
+    let (s, e) = q.split_once(['e', 'x'])?;
+    Some((s.parse().ok()?, e.parse().ok()?))
+}
+
+/// The episodes of `rows` a "Find an episode" query names (issue #10): "S2E5" that episode,
+/// a bare number every season's episode of that number, any other text the episodes whose
+/// name contains it (any case). In season and episode order; empty for an empty query.
+#[must_use]
+pub fn find_episodes(rows: &[SeasonRow], names: &EpisodeNames, query: &str) -> Vec<Ep> {
+    let q = query.trim();
+    if q.is_empty() {
+        return Vec::new();
+    }
+    let all = rows
+        .iter()
+        .flat_map(|r| (1..=r.count).map(move |e| (r.number, e)));
+    if let Some(ep) = season_episode(q) {
+        return all.filter(|x| *x == ep).collect();
+    }
+    if let Ok(n) = q.parse::<u32>() {
+        return all.filter(|(_, e)| *e == n).collect();
+    }
+    let needle = q.to_lowercase();
+    all.filter(|ep| {
+        names
+            .get(ep)
+            .is_some_and(|t| t.to_lowercase().contains(&needle))
+    })
+    .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Issue #10: "Find an episode" by season and episode, by number, or by a part of the name.
+    #[test]
+    fn find_an_episode_by_number_or_name() {
+        let rows = vec![
+            SeasonRow {
+                number: 1,
+                count: 3,
+                watched: BTreeSet::new(),
+            },
+            SeasonRow {
+                number: 2,
+                count: 2,
+                watched: BTreeSet::new(),
+            },
+        ];
+        let names = episode_names(&[
+            contracts::EpisodeDateDto {
+                season: 1,
+                episode: 2,
+                air_date: None,
+                title: Some("The Battle of the Harbour".into()),
+            },
+            contracts::EpisodeDateDto {
+                season: 2,
+                episode: 1,
+                air_date: None,
+                title: Some("  Harbour Lights ".into()),
+            },
+            contracts::EpisodeDateDto {
+                season: 2,
+                episode: 2,
+                air_date: None,
+                title: Some(String::new()),
+            },
+        ]);
+        assert_eq!(names.len(), 2);
+        assert_eq!(find_episodes(&rows, &names, "harbour"), [(1, 2), (2, 1)]);
+        assert_eq!(find_episodes(&rows, &names, "BATTLE"), [(1, 2)]);
+        assert_eq!(find_episodes(&rows, &names, "2"), [(1, 2), (2, 2)]);
+        assert_eq!(find_episodes(&rows, &names, "S2E1"), [(2, 1)]);
+        assert_eq!(find_episodes(&rows, &names, "s1 e3"), [(1, 3)]);
+        assert_eq!(find_episodes(&rows, &names, "2x02"), [(2, 2)]);
+        assert_eq!(find_episodes(&rows, &names, "S3E1"), []);
+        assert_eq!(find_episodes(&rows, &names, "  "), []);
+        assert_eq!(find_episodes(&rows, &names, "nothing"), []);
+    }
 
     /// Review OT2A-4: each bulk mark names the control that asked.
     #[test]
@@ -627,6 +724,7 @@ mod tests {
                     season: *s,
                     episode: *e,
                     air_date: d.map(str::to_string),
+                    title: None,
                 })
                 .collect::<Vec<_>>(),
         )

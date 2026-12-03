@@ -18,10 +18,24 @@ use crate::item_words::{AddUndo, RewatchWords, Verb, add_undo, entry_untouched};
 #[must_use]
 pub fn next_step_label(i: &I18n, step: &NextStepDto) -> String {
     let num = |v: Option<u32>| FluentValue::from(v.unwrap_or(0));
-    i.t_args(
+    let label = i.t_args(
         &step.label_key,
         &[("season", num(step.season)), ("episode", num(step.episode))],
-    )
+    );
+    with_episode_title(i, label, step.episode_title.as_deref())
+}
+
+/// "Watched S1 E5 - The Battle": a label of one episode with its name, when it has one
+/// (issue #10).
+#[must_use]
+pub fn with_episode_title(i: &I18n, label: String, title: Option<&str>) -> String {
+    match title.map(str::trim).filter(|t| !t.is_empty()) {
+        Some(t) => i.t_args(
+            "episode-with-title",
+            &[("label", label.into()), ("title", t.to_string().into())],
+        ),
+        None => label,
+    }
 }
 
 /// The step in the past tense, for the toast ("Logged: Watched S2 E5") and the title of the
@@ -42,7 +56,7 @@ pub fn logged_step_label(i: &I18n, step: &NextStepDto) -> String {
     if text == key {
         next_step_label(i, step)
     } else {
-        text
+        with_episode_title(i, text, step.episode_title.as_deref())
     }
 }
 

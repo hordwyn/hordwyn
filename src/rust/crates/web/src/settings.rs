@@ -384,6 +384,7 @@ pub fn SettingsAccount() -> impl IntoView {
                 <ShortcutsSwitch/>
             </div>
             <div class="mb-6"><crate::account::TimeZone/></div>
+            <div class="mb-6"><crate::account::ContentLanguage/></div>
             <Disclosure id="set-signin" title=t("settings-signin") summary=t("settings-signin-summary")
                 mode=DisclosureMode::Button level=2 storage_key=disclosure_storage_key("account", "signin")
                 force_open=force class="max-w-2xl">

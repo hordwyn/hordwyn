@@ -232,7 +232,10 @@ async fn names_are_asked_in_the_languages_in_use_and_refreshed_within_five_month
             .len(),
         1
     );
-    env.app
+    // no Russian name: stored as asked, and nothing anybody sees changed (no event)
+    env.events.clear();
+    let changed = env
+        .app
         .store_episodes(
             item.id,
             &[SeasonFetch {
@@ -242,6 +245,7 @@ async fn names_are_asked_in_the_languages_in_use_and_refreshed_within_five_month
         )
         .await
         .unwrap();
+    assert_eq!((changed, env.events.topics().len()), (0, 0));
     assert_eq!(
         env.app
             .seasons_to_fetch(item.id, &langs)

@@ -1242,6 +1242,16 @@ fn history_rows(page: &ItemPageDto, title: &str) -> Vec<ActivityRowDto> {
                 kind: page.item.kind.clone(),
                 group: String::new(),
                 progress: Some(p.progress.clone()),
+                // the episode's name from the page's episode list (issue #10)
+                episode_title: page
+                    .episodes
+                    .iter()
+                    .find(|e| {
+                        p.progress["type"] == "episode"
+                            && p.progress["season"].as_u64() == Some(u64::from(e.season))
+                            && p.progress["episode"].as_u64() == Some(u64::from(e.episode))
+                    })
+                    .and_then(|e| e.title.clone()),
                 event_id: Some(p.id.clone()),
                 session_id: play.map(|x| x.session_id.clone()),
                 participants: play.map(|x| x.participants.clone()).unwrap_or_default(),

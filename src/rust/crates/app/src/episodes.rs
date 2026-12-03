@@ -153,6 +153,23 @@ pub fn episode_languages(item: &domain::catalog::CatalogItem, languages: &[Strin
     out
 }
 
+/// What a page shows of a season's episodes: dates, runtimes and the names that are not
+/// empty.
+fn visible(episodes: &[CatalogEpisode]) -> Vec<CatalogEpisode> {
+    episodes
+        .iter()
+        .map(|e| CatalogEpisode {
+            titles: e
+                .titles
+                .iter()
+                .filter(|(_, t)| !t.is_empty())
+                .map(|(l, t)| (l.clone(), t.clone()))
+                .collect(),
+            ..e.clone()
+        })
+        .collect()
+}
+
 /// The season as it is stored after `fetch`: the answer's episodes with a name (maybe empty)
 /// in every asked language, and the names of the other languages kept from `before`.
 fn merged(fetch: &SeasonFetch, before: Option<&EpisodeSeason>, now: Timestamp) -> EpisodeSeason {
@@ -265,7 +282,8 @@ impl App {
             .map(|f| {
                 let before = stored.iter().find(|s| s.season == f.key.number);
                 let season = merged(f, before, now);
-                if before.is_none_or(|b| b.episodes != season.episodes) {
+                // an empty name (asked, none) changes nothing anybody sees: no event for it
+                if before.is_none_or(|b| visible(&b.episodes) != visible(&season.episodes)) {
                     changed += 1;
                 }
                 season
@@ -344,6 +362,59 @@ impl App {
             }
         }
         Ok(queued)
+    }
+
+    /// The names to show of these episodes `(item, season, number)` for `viewer`: in their
+    /// title language, else in the show's original language; episodes without either are
+    /// left out ("Episode N", DEC-887).
+    ///
+    /// # Errors
+    /// Unknown user or storage errors.
+    pub async fn episode_names(
+        &self,
+        viewer: domain::ids::UserId,
+        instance: Option<&str>,
+        keys: &[(ItemId, u32, u32)],
+    ) -> AppResult<std::collections::HashMap<(ItemId, u32, u32), String>> {
+        if keys.is_empty() {
+            return Ok(std::collections::HashMap::new());
+        }
+        let language = self.user(viewer).await?.title_language(instance);
+        let mut found: std::collections::HashMap<(ItemId, u32, u32), (u8, String)> =
+            std::collections::HashMap::new();
+        for r in self.repos.catalog.episode_titles(keys).await? {
+            let original = r
+                .original_language
+                .as_deref()
+                .and_then(domain::language::content_language);
+            let rank = if Some(r.language.as_str()) == language {
+                0
+            } else if Some(r.language.as_str()) == original {
+                1
+            } else {
+                continue;
+            };
+            let key = (r.item, r.season, r.number);
+            if found.get(&key).is_none_or(|(have, _)| rank < *have) {
+                found.insert(key, (rank, r.title));
+            }
+        }
+        Ok(found.into_iter().map(|(k, (_, t))| (k, t)).collect())
+    }
+
+    /// The viewer's title language and the show's original language, in that order: the
+    /// languages an episode name of `item` is looked up in.
+    ///
+    /// # Errors
+    /// Unknown user.
+    pub async fn name_languages(
+        &self,
+        viewer: domain::ids::UserId,
+        instance: Option<&str>,
+        item: &domain::catalog::CatalogItem,
+    ) -> AppResult<Vec<&'static str>> {
+        let mine = self.user(viewer).await?.title_language(instance);
+        Ok(mine.into_iter().chain(original_language(item)).collect())
     }
 }
 

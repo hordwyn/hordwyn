@@ -90,6 +90,36 @@ impl App {
         Ok(user)
     }
 
+    /// The language the actor reads titles and names in (issue #10, DEC-887): any language of
+    /// [`domain::language::CONTENT_LANGUAGES`], stored as its ISO 639-1 code; `None` follows
+    /// their app language. The episode job asks the sources in it from its next run.
+    ///
+    /// # Errors
+    /// `Invalid` for a language not offered; storage errors.
+    pub async fn set_content_language(
+        &self,
+        actor: Actor,
+        language: Option<&str>,
+    ) -> AppResult<User> {
+        let language = match language.map(str::trim).filter(|l| !l.is_empty()) {
+            None => None,
+            Some(l) => Some(
+                domain::language::content_language(l)
+                    .ok_or_else(|| {
+                        domain::DomainError::invalid(
+                            "content_language",
+                            format!("`{l}` is not a language the sources offer"),
+                        )
+                    })?
+                    .to_string(),
+            ),
+        };
+        let mut user = self.user(actor.user_id).await?;
+        user.content_language = language;
+        self.repos.users.update(&user).await?;
+        Ok(user)
+    }
+
     /// Per-user language (`None`: automatic). The caller checks that the locale is supported.
     ///
     /// # Errors

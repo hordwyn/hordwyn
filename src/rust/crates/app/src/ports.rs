@@ -189,6 +189,10 @@ pub trait CatalogRepo: Send + Sync {
         before: Timestamp,
         limit: u32,
     ) -> RepoResult<Vec<ItemId>>;
+    /// The stored names (not empty) of these episodes `(item, season, number)` in every
+    /// language, with their show's `original_language` attribute (issue #10).
+    async fn episode_titles(&self, keys: &[(ItemId, u32, u32)])
+    -> RepoResult<Vec<EpisodeTitleRow>>;
     /// Who a change of the item matters to (DEC-490): the users with it in their library,
     /// history, sessions (the owner, and linked participants when the owner shares sessions),
     /// reviews or lists, and those who opened its page and are still watching (until after
@@ -381,6 +385,18 @@ impl LibrarySort {
     pub const fn descending_by_default(self) -> bool {
         !matches!(self, Self::Title)
     }
+}
+
+/// One stored episode name ([`CatalogRepo::episode_titles`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EpisodeTitleRow {
+    pub item: ItemId,
+    pub season: u32,
+    pub number: u32,
+    pub language: String,
+    pub title: String,
+    /// The show's `original_language` attribute as stored.
+    pub original_language: Option<String>,
 }
 
 /// What a library query selects. Empty lists select everything.

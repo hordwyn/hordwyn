@@ -104,7 +104,12 @@ pub async fn item_page(s: &ApiState, a: Actor, id: &str) -> ApiResult<ItemPageDt
         .into_iter()
         .filter(|a| namespaces.contains(&a.connector))
         .collect();
-    let episodes = s
+    // each name in the viewer's title language, else the original one (issue #10)
+    let languages = s
+        .app
+        .name_languages(a.user_id, s.registry.language(), &item)
+        .await?;
+    let episodes: Vec<contracts::EpisodeDateDto> = s
         .app
         .catalog_episodes(item_id)
         .await?
@@ -113,8 +118,16 @@ pub async fn item_page(s: &ApiState, a: Actor, id: &str) -> ApiResult<ItemPageDt
             season: e.season,
             episode: e.number,
             air_date: e.air_date.map(|d| d.format("%Y-%m-%d").to_string()),
+            title: e.title_in(&languages).map(str::to_string),
         })
         .collect();
+    let mut next_step = state.as_ref().map(|x| x.1.clone()).or(first);
+    if let Some(step) = next_step.as_mut() {
+        step.episode_title = episodes
+            .iter()
+            .find(|e| Some(e.season) == step.season && Some(e.episode) == step.episode)
+            .and_then(|e| e.title.clone());
+    }
     // who played, the scores, the winner and the duration of the item's plays (OT-11)
     let plays = s
         .app
@@ -143,7 +156,7 @@ pub async fn item_page(s: &ApiState, a: Actor, id: &str) -> ApiResult<ItemPageDt
         details_sourced: source_known(&s.registry, &item),
         tags: state.as_ref().map(|x| x.2.clone()).unwrap_or_default(),
         summary: state.as_ref().map(|x| x.0.clone()),
-        next_step: state.map(|x| x.1).or(first),
+        next_step,
         times,
         times_at,
         episodes,
