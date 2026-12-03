@@ -66,6 +66,9 @@ test("each person reads episode names in their language, and finds an episode", 
   await expect(page.getByText("Watched S1 E2 - The Fog Bell")).toBeVisible();
   await find.fill("");
   await expect(tab.getByTestId("episode-name")).toHaveCount(3);
+  // a second view: the row says 2x (issue #11)
+  await tab.getByRole("button", { name: "Watch S1 E2 again" }).click();
+  await expect(tab.getByTestId("episode-row").nth(1).getByTestId("times-chip")).toContainText("Seen 2 times");
 
   // anna reads German: Settings > Account > Language for titles and names
   const annaContext = await browser.newContext();
@@ -73,7 +76,11 @@ test("each person reads episode names in their language, and finds an episode", 
   await signUp(anna, `namesde${Date.now()}`, "Anna");
   await open(anna, "/settings/account");
   await anna.getByLabel("Titles and names in").selectOption({ label: "German" });
+  // the names render on the server: saving reloads the page
+  const reloaded = anna.waitForEvent("framenavigated");
   await anna.getByRole("button", { name: "Save the language" }).click();
+  await reloaded;
+  await hydrated(anna);
   await expect(anna.getByLabel("Titles and names in")).toHaveValue("de");
   expect((await anna.request.post("/api/v1/library", { data: { item_id: id } })).status()).toBe(200);
   await expect.poll(() => firstName(anna, id), { timeout: 90_000 }).toBe("Lampen an");
@@ -88,6 +95,65 @@ test("each person reads episode names in their language, and finds an episode", 
   await expect(page.getByRole("tabpanel", { name: "Episodes" }).getByTestId("episode-name").first()).toHaveText("1 - Lamps Lit");
   // the History names the episode in the reader's language
   await open(page, "/history");
-  await expect(page.getByText("Season 1, episode 2 - The Fog Bell")).toBeVisible();
+  await expect(page.getByText("Season 1, episode 2 - The Fog Bell")).toHaveCount(2);
   await annaContext.close();
+});
+
+const bar = (page: Page) => page.getByTestId("action-bar");
+
+test("a book read again counts twice, earlier times add to it, and the card says 3x", async ({ page }) => {
+  test.setTimeout(150_000);
+  await signUp(page, `reread${Date.now()}`, "Ben");
+  const BOOK = "The Lighthouse Log";
+  await importRows(page, [
+    {
+      source_id: "bk1",
+      kind: "book",
+      title: BOOK,
+      year: 2019,
+      status: "completed",
+      history: [{ date: "2026-02-01", progress: { type: "paged", page: 300 } }],
+    },
+  ]);
+  const id = await itemId(page, BOOK);
+  expect((await page.request.put(`/api/v1/items/${id}/page-count`, { data: { pages: 300 } })).status()).toBe(200);
+  await open(page, `/items/${id}`);
+  const fact = page.getByTestId("item-fact-line");
+  await expect(fact).toHaveText("Read once");
+
+  // Read again: In progress, the page starts at the beginning
+  await bar(page).getByRole("button", { name: `More actions for ${BOOK}` }).click();
+  await page.getByRole("menuitem", { name: "Read again" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Reading again" })).toBeVisible();
+  await expect(page.getByLabel("Status")).toHaveValue("in_progress");
+  const field = bar(page).getByLabel("Current page");
+  await expect(field).toHaveValue("");
+  await field.fill("120");
+  await field.press("Enter");
+  await expect(page.getByRole("status").filter({ hasText: "Logged: Page 120" })).toBeVisible();
+  // Finished: the last page finishes the read again, and it counts
+  await bar(page).getByRole("button", { name: "Finished" }).click();
+  await expect(page.getByLabel("Status")).toHaveValue("completed");
+  await expect(fact).toHaveText(/^Read 2 times, last on /);
+
+  // earlier times (not logged): the History tab
+  await page.getByRole("tab", { name: /^History/ }).click();
+  const earlier = page.getByTestId("earlier-times");
+  await earlier.getByLabel("Earlier times (not logged)").fill("1000");
+  await earlier.getByRole("button", { name: "Save" }).click();
+  await expect(earlier.getByText("Use a number from 0 to 999.")).toBeVisible();
+  await earlier.getByLabel("Earlier times (not logged)").fill("1");
+  await earlier.getByRole("button", { name: "Save" }).click();
+  await expect(fact).toHaveText(/^Read 3 times: 2 logged, 1 earlier, last on /);
+  await expectNoA11yViolations(page, "earlier times");
+
+  // the library card says 3x
+  await open(page, "/library");
+  const card = page.getByTestId("library-card").filter({ hasText: BOOK });
+  await expect(card.getByTestId("times-chip").locator('[aria-hidden="true"]')).toHaveText("3x");
+  await expect(card.getByTestId("times-chip")).toContainText("3 times");
+
+  // Stats: both reads are finished books, the reread's pages count, the earlier time does not
+  await open(page, "/stats");
+  await expect(page.getByTestId("banked-tile-books").locator("dd")).toHaveText(["600 pages", "2 books finished"]);
 });

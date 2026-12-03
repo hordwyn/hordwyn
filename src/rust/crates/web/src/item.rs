@@ -16,8 +16,8 @@ use leptos_meta::Title;
 use leptos_router::hooks::use_params_map;
 use ui::{
     Badge, BadgeVariant, Button, ButtonSize, ButtonVariant, Disclosure, DisclosureMode,
-    DropdownMenu, FormField, Icon, IconName, Label, MenuItem, Select, SelectOption, Skeleton, Tabs,
-    TabsContent, TabsList, TabsTrigger, Textarea, ToastVariant,
+    DropdownMenu, FormField, Icon, IconName, Input, Label, MenuItem, Select, SelectOption,
+    Skeleton, Tabs, TabsContent, TabsList, TabsTrigger, Textarea, ToastVariant, field_described_by,
 };
 
 use crate::api;
@@ -421,6 +421,7 @@ fn ItemView(
             model: &model,
             times: page.times,
             times_at: page.times_at.as_deref(),
+            earlier: e.earlier_passes,
             completed: e.status == "completed",
             added_at: &e.added_at,
             summary: &page.summary.clone().unwrap_or_default(),
@@ -672,6 +673,16 @@ fn overflow(
     // a Completed show can be gone through again as a run: In progress while it runs
     if entry.status == "completed" && kind.is_some_and(|k| k.progress_model == "episodic") {
         items.insert(0, run.item(true));
+    }
+    // a Completed book or album is read or listened again the same way (issue #11)
+    if entry.status == "completed"
+        && kind.is_some_and(|k| matches!(k.progress_model.as_str(), "paged" | "timed"))
+    {
+        let again = RunMenu {
+            words: RewatchWords::again(kind.and_then(|k| Verb::of_group(&k.group))),
+            ..run.clone()
+        };
+        items.insert(0, again.item(true));
     }
     // the details of an item are the person's to correct (v1-manual); of an item a source
     // answers for, title and year (#16)
@@ -996,6 +1007,7 @@ fn ItemRow(
         tags: page.tags.clone(),
         summary: page.summary.clone().unwrap_or_default(),
         next_step: page.next_step.clone().unwrap_or_default(),
+        times: page.times + entry.earlier_passes,
     };
     let tags = ui.tags;
     let item_id = page.item.id.clone();
@@ -1145,11 +1157,12 @@ fn ItemTabs(page: ItemPageDto, kind: Option<KindDto>, info: ItemInfo, ui: ItemUi
                 // while a rewatch runs the list shows the run; a Completed entry starts one
                 // with the answer "Log N again" (DEC-587)
                 let run = page.summary.as_ref().and_then(|s| s.rewatch.as_ref()).filter(|r| r.running).map(|r| r.start.clone());
+                let views = page.episode_views.clone();
                 let status = page.entry.as_ref().map(|e| e.status.clone()).unwrap_or_default();
                 view! {
                     <TabsContent value="episodes">
                         <EpisodeList info=info.clone() attributes=attributes.clone() progress=progress.clone() dates=dates.clone() next=next ui=ui.episodes open_sheet=open_sheet
-                            run=run.clone() status=status.clone()/>
+                            run=run.clone() status=status.clone() views=views.clone()/>
                     </TabsContent>
                 }
             })}
@@ -1270,15 +1283,88 @@ fn history_rows(page: &ItemPageDto, title: &str) -> Vec<ActivityRowDto> {
 #[component]
 fn ItemHistory(page: ItemPageDto, refresh: Callback<()>) -> impl IntoView {
     let rows = history_rows(&page, &crate::i18n::title_text(&page.item.title));
+    // the earlier times not logged stand above what was logged (issue #14)
+    let earlier = page.entry.as_ref().map(|e| {
+        view! { <EarlierTimes item_id=page.item.id.clone() earlier=e.earlier_passes refresh=refresh/> }
+    });
     if rows.is_empty() {
-        return view! { <p class="py-4 text-sm text-muted-foreground">{t("item-history-empty")}</p> }.into_any();
+        return view! {
+            {earlier}
+            <p class="py-4 text-sm text-muted-foreground">{t("item-history-empty")}</p>
+        }
+        .into_any();
     }
     view! {
+        {earlier}
         <ul class="grid gap-2 py-2">
             {rows.into_iter().map(|row| view! { <ActivityRow row=row dated=true on_change=refresh/> }).collect_view()}
         </ul>
     }
     .into_any()
+}
+
+/// "Earlier times (not logged)" (issue #14, design Q8): how often the person went through the
+/// item before they logged it here, 0 to 999. It adds to the count under the title and never
+/// to Stats, goals or the history.
+#[component]
+fn EarlierTimes(item_id: String, earlier: u32, refresh: Callback<()>) -> impl IntoView {
+    let i18n = use_i18n();
+    let value = RwSignal::new(earlier.to_string());
+    let (busy, status, error) = (
+        RwSignal::new(false),
+        RwSignal::new(None::<String>),
+        RwSignal::new(None::<String>),
+    );
+    let (saved, failed, invalid) = (
+        i18n.t("item-earlier-saved"),
+        i18n.t("error-generic"),
+        i18n.t("item-earlier-invalid"),
+    );
+    let save = move |ev: leptos::ev::SubmitEvent| {
+        ev.prevent_default();
+        status.set(None);
+        let Some(n) = value
+            .get_untracked()
+            .trim()
+            .parse::<u32>()
+            .ok()
+            .filter(|n| *n <= 999)
+        else {
+            error.set(Some(invalid.clone()));
+            return;
+        };
+        error.set(None);
+        busy.set(true);
+        let (path, saved, failed) = (
+            format!("/library/{item_id}/earlier-passes"),
+            saved.clone(),
+            failed.clone(),
+        );
+        leptos::task::spawn_local(async move {
+            let body = serde_json::json!({"earlier_passes": n});
+            match crate::rest::send("PUT", &path, Some(body)).await {
+                Ok(()) => {
+                    let _ = status.try_set(Some(saved));
+                    // the count under the title follows (the page reads itself again)
+                    let _ = refresh.try_run(());
+                }
+                Err(_) => {
+                    let _ = error.try_set(Some(failed));
+                }
+            }
+            let _ = busy.try_set(false);
+        });
+    };
+    view! {
+        <form class="flex flex-wrap items-end gap-2 py-2" on:submit=save data-testid="earlier-times">
+            <FormField id="entry-earlier" label=t("item-earlier") description=t("item-earlier-hint")
+                status=Signal::derive(move || status.get()) error=Signal::derive(move || error.get())>
+                <Input id="entry-earlier" value=value inputmode="numeric" autocomplete="off" class="w-24"
+                    described_by=field_described_by("entry-earlier")/>
+            </FormField>
+            <Button r#type="submit" variant=ButtonVariant::Outline loading=busy>{t("item-earlier-save")}</Button>
+        </form>
+    }
 }
 
 /// The private note of the entry (design.md 5.5); only the owner sees it.

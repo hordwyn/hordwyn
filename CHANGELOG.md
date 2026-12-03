@@ -49,6 +49,17 @@ Every change that is merged after v1 adds its line under "Unreleased" in the sam
   or as "S2E5", across all seasons (#10).
 - REST: `PUT /auth/me/content-language`; optional `title` on the item page's episodes,
   `episode_title` on activity rows and next steps, `content_language` on the user (#10).
+- "Read again" and "Listen again" (#11, DEC-892): a Completed book, comic, manga, audiobook or
+  album is gone through again from the beginning (More actions); its pages count in Stats,
+  and finishing it counts once more ("Read 2 times, last on ...").
+- Counts (#11, DEC-893): the library card and list row say "2x", "3x", ... for an item gone
+  through more than once, an episode row "2x" for an episode seen more than once.
+- "Earlier times (not logged)" on the History tab of an item (#14, DEC-893): times you went
+  through it before you logged it here, 0 to 999; they add to the count ("Watched 4 times: 1
+  logged, 3 earlier") and never to Stats, goals or the history.
+- REST: `PUT /library/{item_id}/earlier-passes`; optional `earlier_passes` on the entry,
+  `times` on library rows, `episode_views` on the item page; `{"type": "rewatch"}` and
+  `{"type": "rewatch_stop"}` are accepted for paged and timed items (#11, #14).
 - Database migration 0002: the tables `book_editions` and `book_edition_ids` and the column
   `library_entries.edition_id` (additive; existing entries keep no edition, #20).
 

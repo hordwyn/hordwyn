@@ -461,7 +461,18 @@ pub fn EpisodeList(
     run: Option<String>,
     /// The entry's status: on a Completed one "Log N again" starts a rewatch run.
     status: String,
+    /// The episodes seen more than once (issue #11): "2x" on their rows.
+    #[prop(optional)]
+    views: Vec<contracts::EpisodeViewsDto>,
 ) -> impl IntoView {
+    let views = StoredValue::new(views);
+    let views_of = move |(s, e): Ep| {
+        views.with_value(|v| {
+            v.iter()
+                .find(|x| x.season == s && x.episode == e)
+                .map_or(0, |x| x.views)
+        })
+    };
     let rows = crate::episode_plan::season_rows_in(&attributes, &progress, run.as_deref());
     if rows.is_empty() {
         return view! { <p class="py-4 text-sm text-muted-foreground">{t("episodes-none")}</p> }
@@ -509,7 +520,7 @@ pub fn EpisodeList(
                             {(1..=season.count).map(|e| view! {
                                 <EpisodeRow season=season.number episode=e watched=season.watched.contains(&e)
                                     next=next == Some((season.number, e)) mark=mark open_sheet=open_sheet ui=ui verb=verb
-                                    title=title_of((season.number, e)) with_season=false/>
+                                    title=title_of((season.number, e)) with_season=false views=views_of((season.number, e))/>
                             }).collect_view()}
                         </ul>
                     }.into_any());
@@ -524,7 +535,7 @@ pub fn EpisodeList(
                         {hits.into_iter().map(|(s, e)| view! {
                             <EpisodeRow season=s episode=e watched=watched((s, e))
                                 next=next == Some((s, e)) mark=mark open_sheet=open_sheet ui=ui verb=verb
-                                title=title_of((s, e)) with_season=true/>
+                                title=title_of((s, e)) with_season=true views=views_of((s, e))/>
                         }).collect_view()}
                     </ul>
                 }.into_any())
@@ -842,6 +853,8 @@ fn EpisodeRow(
     title: Option<String>,
     /// A row of "Find an episode": it says its season ("S2 E5 - The Battle").
     with_season: bool,
+    /// How often the episode was seen: "2x" from 2 on (issue #11).
+    views: u32,
 ) -> impl IntoView {
     let i18n = use_i18n();
     let busy = ui.busy;
@@ -914,7 +927,7 @@ fn EpisodeRow(
                 view! { <Icon name=IconName::Circle class="text-muted-foreground"/> }.into_any()
             }}
             <span class="min-w-0 flex-1">
-                <span data-testid="episode-name" class="block text-sm font-medium">{name}</span>
+                <span class="block text-sm font-medium"><span data-testid="episode-name">{name}</span><crate::widgets::TimesChip times=views keys=("episodes-views-chip", "episodes-views-label")/></span>
                 <span class="block text-xs text-muted-foreground">{state}</span>
             </span>
             <Button size=ButtonSize::Sm variant=if next { ButtonVariant::Default } else { ButtonVariant::Ghost }

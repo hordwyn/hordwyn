@@ -104,23 +104,7 @@ pub async fn item_page(s: &ApiState, a: Actor, id: &str) -> ApiResult<ItemPageDt
         .into_iter()
         .filter(|a| namespaces.contains(&a.connector))
         .collect();
-    // each name in the viewer's title language, else the original one (issue #10)
-    let languages = s
-        .app
-        .name_languages(a.user_id, s.registry.language(), &item)
-        .await?;
-    let episodes: Vec<contracts::EpisodeDateDto> = s
-        .app
-        .catalog_episodes(item_id)
-        .await?
-        .into_iter()
-        .map(|e| contracts::EpisodeDateDto {
-            season: e.season,
-            episode: e.number,
-            air_date: e.air_date.map(|d| d.format("%Y-%m-%d").to_string()),
-            title: e.title_in(&languages).map(str::to_string),
-        })
-        .collect();
+    let episodes = episode_dates(s, a, &item).await?;
     let mut next_step = state.as_ref().map(|x| x.1.clone()).or(first);
     if let Some(step) = next_step.as_mut() {
         step.episode_title = episodes
@@ -159,6 +143,7 @@ pub async fn item_page(s: &ApiState, a: Actor, id: &str) -> ApiResult<ItemPageDt
         next_step,
         times,
         times_at,
+        episode_views: episode_views(&progress),
         episodes,
         plays,
         play_totals,
@@ -166,6 +151,43 @@ pub async fn item_page(s: &ApiState, a: Actor, id: &str) -> ApiResult<ItemPageDt
         page_total_editable: may_edit_items(s, a) && s.app.takes_page_total(&item.kind),
         editions: s.app.takes_editions(&item.kind),
     })
+}
+
+/// The item's episodes with their release dates and names, each name in the viewer's title
+/// language, else the original one (issue #10).
+async fn episode_dates(
+    s: &ApiState,
+    a: Actor,
+    item: &domain::catalog::CatalogItem,
+) -> ApiResult<Vec<contracts::EpisodeDateDto>> {
+    let languages = s
+        .app
+        .name_languages(a.user_id, s.registry.language(), item)
+        .await?;
+    Ok(s.app
+        .catalog_episodes(item.id)
+        .await?
+        .into_iter()
+        .map(|e| contracts::EpisodeDateDto {
+            season: e.season,
+            episode: e.number,
+            air_date: e.air_date.map(|d| d.format("%Y-%m-%d").to_string()),
+            title: e.title_in(&languages).map(str::to_string),
+        })
+        .collect())
+}
+
+/// The episodes seen more than once, with their views (issue #11).
+fn episode_views(progress: &[domain::progress::ProgressEvent]) -> Vec<contracts::EpisodeViewsDto> {
+    app::episode_view_counts(progress)
+        .into_iter()
+        .filter(|(_, views)| *views > 1)
+        .map(|((season, episode), views)| contracts::EpisodeViewsDto {
+            season,
+            episode,
+            views,
+        })
+        .collect()
 }
 
 /// May the actor correct data of a shared catalog item (the page total of a book)? Everybody

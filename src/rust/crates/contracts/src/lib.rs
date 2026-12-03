@@ -155,6 +155,34 @@ pub struct LibraryEntryDto {
     /// The edition the reader holds (`EditionDto::id`, issue #20); absent: the work.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub edition: Option<String>,
+    /// Earlier times that were never logged (issue #14, 0 to 999): added to the shown count,
+    /// never to stats, goals or the history.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub earlier_passes: u32,
+}
+
+#[allow(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde passes a reference"
+)]
+fn is_zero(n: &u32) -> bool {
+    *n == 0
+}
+
+/// Body of `PUT /library/{item_id}/earlier-passes` (issue #14): 0 to 999.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
+pub struct EarlierPassesDto {
+    pub earlier_passes: u32,
+}
+
+/// How often one episode was seen, when more than once (issue #11).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
+pub struct EpisodeViewsDto {
+    pub season: u32,
+    pub episode: u32,
+    pub views: u32,
 }
 
 /// A library row with its catalog item, for grids.
@@ -374,6 +402,9 @@ pub struct ItemPageDto {
     /// when no pass has a day (a completion set by hand).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub times_at: Option<String>,
+    /// The episodes seen more than once, with their views (issue #11: "2x" on the row).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub episode_views: Vec<EpisodeViewsDto>,
     /// Release dates of the episodes, for "On release dates" (WP4-7); empty when the item has
     /// none.
     #[serde(default)]

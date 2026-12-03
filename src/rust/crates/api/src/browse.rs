@@ -310,6 +310,7 @@ pub async fn row(s: &ApiState, r: &LibraryRow) -> LibraryRowDto {
         tags: r.tags.clone(),
         summary: summary(r),
         next_step: next_step(&r.next_step, r.group, &r.item.kind),
+        times: r.times + u32::from(r.entry.earlier_passes),
     }
 }
 

@@ -162,6 +162,7 @@ pub fn entry(e: &LibraryEntry) -> LibraryEntryDto {
         notes: e.notes.value.clone(),
         added_at: e.added_at.to_rfc3339(),
         edition: e.edition.map(|x| x.0.to_string()),
+        earlier_passes: u32::from(e.earlier_passes),
     }
 }
 

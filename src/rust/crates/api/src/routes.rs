@@ -92,6 +92,7 @@ pub fn router(state: ApiState) -> axum::Router {
         .routes(routes!(set_privacy))
         .routes(routes!(set_locale))
         .routes(routes!(set_content_language))
+        .routes(routes!(set_earlier_passes))
         .routes(routes!(set_time_zone))
         .routes(routes!(reset_password))
         .routes(routes!(share_list))
@@ -657,6 +658,23 @@ async fn set_locale(
     Json(b): Json<LocaleDto>,
 ) -> ApiResult<Json<UserDto>> {
     Ok(Json(sharing::set_locale(&s, a, b).await?))
+}
+
+/// Earlier times the caller went through the item before logging it (issue #14): 0 to 999;
+/// added to the shown count, never to stats, goals or the history.
+#[utoipa::path(put, path = "/library/{item_id}/earlier-passes", tag = "library",
+    request_body = contracts::EarlierPassesDto, params(("item_id" = String, Path)),
+    responses((status = 200, body = LibraryEntryDto), (status = 422, body = contracts::ErrorDto)))]
+async fn set_earlier_passes(
+    State(s): State<ApiState>,
+    Authed(a): Authed,
+    Path(item_id): Path<String>,
+    Json(b): Json<contracts::EarlierPassesDto>,
+) -> ApiResult<Json<LibraryEntryDto>> {
+    let id = ops::parse_id(&item_id, domain::ids::ItemId)?;
+    Ok(Json(dto::entry(
+        &s.app.set_earlier_passes(a, id, b.earlier_passes).await?,
+    )))
 }
 
 /// The language the caller reads titles and names in (issue #10): an ISO 639-1 code of a

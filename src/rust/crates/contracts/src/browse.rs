@@ -210,6 +210,10 @@ pub struct LibraryRowDto {
     pub tags: Vec<String>,
     pub summary: ProgressSummaryDto,
     pub next_step: NextStepDto,
+    /// How many times the person went through the item: the logged times and the earlier
+    /// ones (issue #11, #14); the card says "2x" from 2 on.
+    #[serde(default)]
+    pub times: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

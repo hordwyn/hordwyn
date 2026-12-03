@@ -105,6 +105,26 @@ pub struct RewatchWords {
 }
 
 impl RewatchWords {
+    /// The words of a read or listen again (issue #11): "Read again", "Listen again" in the
+    /// menu of a Completed book or album, "Reading again" in the toast.
+    #[must_use]
+    pub fn again(verb: Option<Verb>) -> Self {
+        let base = Self::of(verb);
+        if verb == Some(Verb::Listen) {
+            Self {
+                start: "item-again-start-listen",
+                started: "item-again-started-listen",
+                ..base
+            }
+        } else {
+            Self {
+                start: "item-again-start-read",
+                started: "item-again-started-read",
+                ..base
+            }
+        }
+    }
+
     #[must_use]
     pub fn of(verb: Option<Verb>) -> Self {
         if verb == Some(Verb::Listen) {
@@ -158,6 +178,9 @@ pub struct Facts<'a> {
     pub model: &'a str,
     /// Whole passes (`ItemPageDto::times`).
     pub times: u32,
+    /// Earlier times that were never logged (`LibraryEntryDto::earlier_passes`, issue #14):
+    /// they add to the count.
+    pub earlier: u32,
     /// The entry's status is Completed.
     pub completed: bool,
     /// RFC 3339: the day of the pass the count names (`ItemPageDto::times_at`), when it has
@@ -185,8 +208,16 @@ pub fn fact_line(i: &I18n, f: &Facts<'_>) -> Option<String> {
     if let Some(run) = run.filter(|r| r.running) {
         return Some(running_line(i, f, run.done));
     }
+    if f.earlier > 0 && !(f.completed || f.model != "episodic") && f.times == 0 {
+        // only earlier times, the show not finished this time: the earlier ones are the count
+        return Some(earlier_text(i, f.verb, 0, f.earlier));
+    }
     if f.times > 0 && (f.completed || f.model != "episodic") {
-        let times = times_text(i, f.verb, f.times);
+        let times = if f.earlier > 0 {
+            earlier_text(i, f.verb, f.times, f.earlier)
+        } else {
+            times_text(i, f.verb, f.times)
+        };
         if let Some(run) = run.filter(|_| f.completed) {
             return Some(stopped_line(i, f, times, run.done));
         }
@@ -213,6 +244,20 @@ pub fn fact_line(i: &I18n, f: &Facts<'_>) -> Option<String> {
     } else {
         progress
     })
+}
+
+/// "Watched 4 times: 1 logged, 3 earlier" (issue #14): the count with the earlier times that
+/// were never logged.
+#[must_use]
+pub fn earlier_text(i: &I18n, verb: Option<Verb>, logged: u32, earlier: u32) -> String {
+    i.t_args(
+        "item-times-earlier",
+        &[
+            ("times", times_text(i, verb, logged + earlier).into()),
+            ("logged", logged.into()),
+            ("earlier", earlier.into()),
+        ],
+    )
 }
 
 /// A game's fact line with the time played after it: "Played 14 times, last on Nov 2, 2026,
@@ -576,6 +621,7 @@ mod tests {
             verb: Some(Verb::Watch),
             model,
             times,
+            earlier: 0,
             completed: times > 0,
             times_at: summary.last_at.as_deref(),
             added_at: "2026-11-10T09:00:00Z",
@@ -589,6 +635,41 @@ mod tests {
             action: action.into(),
             ..NextStepDto::default()
         }
+    }
+
+    /// Issue #14: earlier times add to the count and say so; a book read twice reads "Read 2
+    /// times".
+    #[test]
+    fn earlier_times_add_to_the_count_line() {
+        let (en, de) = both();
+        let done = ProgressSummaryDto::default();
+        let finish = step("finish");
+        let mut f = facts(&done, &finish, "single", 1);
+        f.earlier = 3;
+        assert_eq!(
+            fact_line(&en, &f).as_deref(),
+            Some("Watched 4 times: 1 logged, 3 earlier")
+        );
+        assert_eq!(
+            fact_line(&de, &f).as_deref(),
+            Some("4-mal gesehen: 1 erfasst, 3 fr\u{fc}her")
+        );
+        // a show not finished this time: the earlier ones are the count
+        let mut show = facts(&done, &finish, "episodic", 0);
+        show.earlier = 2;
+        assert_eq!(
+            fact_line(&en, &show).as_deref(),
+            Some("Watched 2 times: 0 logged, 2 earlier")
+        );
+        let mut book = facts(&done, &finish, "paged", 2);
+        book.verb = Some(Verb::Read);
+        assert_eq!(fact_line(&en, &book).as_deref(), Some("Read 2 times"));
+        let words = RewatchWords::again(Some(Verb::Read));
+        assert_eq!(en.t(words.start), "Read again");
+        assert_eq!(
+            de.t(RewatchWords::again(Some(Verb::Listen)).start),
+            "Noch einmal h\u{f6}ren"
+        );
     }
 
     /// OT-5, OT-7: the line under the title says where the person stands, in one sentence.
@@ -1052,6 +1133,7 @@ mod tests {
             notes: None,
             added_at: "2026-11-10T09:00:00Z".into(),
             edition: None,
+            earlier_passes: 0,
         };
         assert!(entry_untouched(&entry, 0, 0));
         let empty_note = LibraryEntryDto {
@@ -1093,6 +1175,7 @@ mod tests {
             notes: None,
             added_at: "2026-11-10T09:00:00Z".into(),
             edition: None,
+            earlier_passes: 0,
         };
         assert_eq!(add_undo(Some(&entry), 0, 0), AddUndo::Remove);
         assert_eq!(add_undo(Some(&entry), 1, 0), AddUndo::Keep);

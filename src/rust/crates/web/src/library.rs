@@ -1213,6 +1213,7 @@ fn ListRow(
     );
     let date = i18n.date(&row.last_activity);
     let year = item.year;
+    let times = row.times;
     let link_text = title.clone();
     let (step, tags) = (row.next_step.clone(), row.tags.clone());
     let sel = expect_context::<Selection>();
@@ -1238,6 +1239,7 @@ fn ListRow(
             <TableCell>
                 <a href=href id=link_id class="font-medium hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{link_text}</a>
                 {year.map(|y| view! { <span class="ml-1 text-muted-foreground">{y}</span> })}
+                <crate::widgets::TimesChip times=times/>
             </TableCell>
             <TableCell>{kind}</TableCell>
             <TableCell>{progress}</TableCell>

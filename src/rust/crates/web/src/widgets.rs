@@ -335,9 +335,32 @@ fn PosterCardRest(
             {kind}
             {item.year.map(|y| format!(" - {y}"))}
             " - " {status_word}
+            <TimesChip times=row.times/>
         </span>
         <TagBadges tags=row.tags.clone() max=3/>
     }
+}
+
+/// "3x" when a person went through an item (or an episode) more than once (issue #11): the
+/// real number from 2 on; once is told by the status. Screen readers hear "3 times".
+#[component]
+pub fn TimesChip(
+    times: u32,
+    /// Fluent keys of the chip and of its spoken text (`$count`).
+    #[prop(optional)]
+    keys: Option<(&'static str, &'static str)>,
+) -> impl IntoView {
+    let (chip, label) = keys.unwrap_or(("library-times-chip", "library-times-chip-label"));
+    (times >= 2).then(|| {
+        let i = use_i18n();
+        let n = [("count", times.into())];
+        view! {
+            <span data-testid="times-chip" class="ml-1 inline-flex items-center rounded-full border border-border px-1.5 text-xs font-semibold text-foreground">
+                <span aria-hidden="true">{i.t_args(chip, &n)}</span>
+                <span class="sr-only">{i.t_args(label, &n)}</span>
+            </span>
+        }
+    })
 }
 
 /// An entry's tags as small badges; beyond `max` a "+n" badge.

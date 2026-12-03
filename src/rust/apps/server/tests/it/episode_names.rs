@@ -255,3 +255,103 @@ async fn each_person_reads_episode_names_in_their_language() {
     assert_eq!(r.status, 200, "{}", r.text);
     assert_eq!(titles(&page(anna).await)[0], json!("The Battle"));
 }
+
+/// Issue #14 over HTTP: earlier times are set per entry (0 to 999), carried on the entry and
+/// added to the library row's count; issue #11: a book is read again with the run marker.
+#[tokio::test]
+async fn earlier_times_and_a_read_again_over_http() {
+    let Some((srv, app)) = server().await else {
+        return;
+    };
+    let ben = sign_up(&app, "ben").await;
+    let book = srv
+        .app
+        .find_or_create_catalog_item(app::NewCatalogItem {
+            kind: domain::kind::KindId::new("book").unwrap(),
+            title: "The Lighthouse Log".into(),
+            original_title: None,
+            year: Some(2019),
+            description: None,
+            external_ids: vec![domain::catalog::ExternalId::new("test", "lighthouse-log")],
+            attributes: json!({"page_count": 300}),
+            cover_url: None,
+            popularity: None,
+        })
+        .await
+        .unwrap()
+        .id
+        .0
+        .to_string();
+    let r = call(
+        &app,
+        "POST",
+        "/api/v1/library",
+        Some(&ben),
+        Some(json!({"item_id": book, "status": "completed"})),
+    )
+    .await;
+    assert_eq!(r.status, 200, "{}", r.text);
+    let earlier = |n: u32| json!({"earlier_passes": n});
+    let path = format!("/api/v1/library/{book}/earlier-passes");
+    let r = call(&app, "PUT", &path, Some(&ben), Some(earlier(1000))).await;
+    assert_eq!(r.status, 422, "{}", r.text);
+    let r = call(&app, "PUT", &path, Some(&ben), Some(earlier(2))).await;
+    assert_eq!(
+        (r.status, &r.body["earlier_passes"]),
+        (200, &json!(2)),
+        "{}",
+        r.text
+    );
+    let rows = call(
+        &app,
+        "POST",
+        "/api/v1/library/query",
+        Some(&ben),
+        Some(json!({})),
+    )
+    .await
+    .body;
+    assert_eq!(rows["rows"][0]["times"], 3, "{rows}");
+
+    // read again: In progress, the last page finishes it and it counts
+    let log = |p: Value| {
+        let app = app.clone();
+        let (ben, book) = (ben.clone(), book.clone());
+        async move {
+            call(
+                &app,
+                "POST",
+                &format!("/api/v1/items/{book}/progress"),
+                Some(&ben),
+                Some(json!({"progress": p})),
+            )
+            .await
+        }
+    };
+    let r = log(json!({"type": "rewatch"})).await;
+    assert!(r.status < 300, "{}", r.text);
+    assert_eq!(r.body["status"], "in_progress", "{}", r.text);
+    let r = log(json!({"type": "paged", "page": 300})).await;
+    assert_eq!(r.body["status"], "completed", "{}", r.text);
+    let page = call(
+        &app,
+        "GET",
+        &format!("/api/v1/items/{book}/page"),
+        Some(&ben),
+        None,
+    )
+    .await
+    .body;
+    assert_eq!(page["times"], 2, "{page}");
+    assert_eq!(page["entry"]["earlier_passes"], 2);
+    let rows = call(
+        &app,
+        "POST",
+        "/api/v1/library/query",
+        Some(&ben),
+        Some(json!({})),
+    )
+    .await
+    .body;
+    assert_eq!(rows["rows"][0]["times"], 4, "{rows}");
+}
