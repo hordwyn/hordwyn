@@ -1,8 +1,8 @@
 # Design: episode names and counts (1.1.0, package B: issues #10, #11, #14)
 
-Status: **draft for the owner's review** (2026-11-30). Nothing is built. Each question has one
-recommended option (marked **Recommended**) and the alternatives. The owner's rulings become
-DEC lines (next free DEC-887); then the package is cut into test-first steps.
+Status: **agreed by the owner on 2026-12-03 (DEC-887)**, with the changes in section 7, which
+win over the questions where they differ (Q1 per language, Q4 dropped, Q7 badge from 2x).
+Nothing is built yet.
 
 ## 0. Where we start (code of main, 2026-11-30)
 
@@ -113,19 +113,33 @@ Reading every source's documentation and terms is fine (DEC-169). No GPL code is
 - Alternatives: earlier times as undated events (they would count in all-time stats and the
   history); a number per episode as well (much more editing for little gain).
 
-## 5. Migration (draft only; 0003, additive)
+## 5. Migration (0003, additive; agreed shape)
 
 ```sql
--- 0003_episode_names_and_counts.sql (DRAFT, not in migrations/ until the owner agreed)
-ALTER TABLE catalog_episodes ADD COLUMN title text;
+-- 0003_episode_names_and_counts.sql
+-- episode names per language (DEC-887: a household reads in several languages)
+CREATE TABLE catalog_episode_titles (
+  item_id uuid NOT NULL,
+  season int NOT NULL,
+  number int NOT NULL,
+  language text NOT NULL,          -- BCP 47 as asked of the source (en, de, ru, ...)
+  title text NOT NULL,
+  fetched_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (item_id, season, number, language),
+  FOREIGN KEY (item_id, season, number)
+    REFERENCES catalog_episodes(item_id, season, number) ON DELETE CASCADE
+);
+-- the language a person reads titles and names in; NULL: their app language
+ALTER TABLE users ADD COLUMN content_language text;
+-- earlier times that were never logged (Q8)
 ALTER TABLE library_entries
   ADD COLUMN earlier_passes int NOT NULL DEFAULT 0
     CHECK (earlier_passes BETWEEN 0 AND 999);
 ```
 
-The reread run of Q6 needs no column: like the show rewatch it is a marker event in the
-existing `progress` jsonb (DEC-587, DEC-590), now also for the paged and timed models.
-Upgrade test from v1.0.1 and from the 1.1.0 state with editions (0002).
+The read-again run of Q6 needs no column: like the show rewatch it is a marker event in the
+existing `progress` jsonb (DEC-587, DEC-590), now also for the paged and timed models. The
+upgrade test runs from v1.0.1 through 0002 (editions) and 0003.
 
 ## 6. Steps once agreed (test-first, one commit each)
 
@@ -148,3 +162,29 @@ Upgrade test from v1.0.1 and from the 1.1.0 state with editions (0002).
 7. TVmaze API: https://www.tvmaze.com/api
 8. AniList terms of use: https://anilist.gitbook.io/anilist-apiv2-docs/docs/guide/terms-of-use
 9. Kitsu episodes endpoint: https://kitsu.io/api/edge/anime/1/episodes (terms page not readable)
+
+## 7. Owner rulings (2026-12-03, DEC-887)
+
+- **Q1, changed: names per language.** The owner's household reads in three languages (one
+  person English only, one German only, one Russian, which the app does not offer yet). Each
+  person gets a setting "Language for titles and names" (Settings > Account), default their
+  app language, and any language the sources offer (Russian included) may be chosen before
+  the app is translated into it. Episode names are stored per language
+  (`catalog_episode_titles`); the episode job fetches each season once per language that a
+  member of the instance uses as their title language (TMDB `language`, TheTVDB episode
+  translations). A row shows the name in the viewer's language, else the source's original
+  language, else "Episode N". Show titles keep the single language of OT-34 for now; the same
+  pattern can follow for them later.
+- Q2 as recommended (the 5-month refresh applies per stored language).
+- **Q3 as recommended:** every place that shows "Episode N", "Season S, episode N" or "SxEy"
+  today shows the name too, plus the "Find an episode" box.
+- **Q4 dropped:** no streaming order, now or as a later issue ("design for the data that is
+  available, not for what a streaming service does").
+- **Q5 as recommended, and the owner's reading:** counting itself does not change (one watch is
+  once, watching again is twice); only books and the other read and listen kinds gain counts,
+  through Q6.
+- **Q6 as recommended:** "Read again" / "Listen again" as often as wanted.
+- **Q7, clarified:** the badge shows the real number ("2x", "3x", "4x", ...) from 2 on; once
+  is told by the status, so no "1x".
+- **Q8 as recommended:** "I watched it 3 times already and am watching again" = earlier times
+  plus a rewatch or reread run in progress.
