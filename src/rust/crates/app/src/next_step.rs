@@ -230,6 +230,40 @@ pub(crate) fn completes_run(
     Run::newest(&with).is_some_and(|run| over(&run, item))
 }
 
+/// Is a run open in `history`: started, neither finished nor stopped (a read or listen again
+/// that the page reaching the end finishes, issue #11)?
+#[must_use]
+pub(crate) fn run_open(history: &[ProgressEvent]) -> bool {
+    Run::newest(history).is_some_and(|r| r.is_open())
+}
+
+/// Does `progress` reach the end of `item` (as its reader sees it): the page total, or the
+/// duration? `false` when the item knows neither.
+#[must_use]
+pub(crate) fn reaches_end(item: &CatalogItem, progress: &Progress) -> bool {
+    match progress {
+        Progress::Paged { page: Some(p), .. } => {
+            attr_u32(item, "page_count").is_some_and(|total| *p >= total)
+        }
+        Progress::Position { seconds } => {
+            attr_u64(item, "duration_seconds").is_some_and(|total| *seconds >= total)
+        }
+        _ => false,
+    }
+}
+
+/// How often each episode was seen (issue #11: an episode row says "2x" from two views on):
+/// its views in the effective history, specials included.
+#[must_use]
+pub fn episode_view_counts(
+    progress: &[ProgressEvent],
+) -> std::collections::BTreeMap<(u32, u32), u32> {
+    episode_views(&effective(progress))
+        .into_iter()
+        .map(|(ep, at)| (ep, u32::try_from(at.len()).unwrap_or(u32::MAX)))
+        .collect()
+}
+
 /// The step of an item that is not in the viewer's library (OT-4): what its first log would
 /// be, given any history that outlived a removed entry.
 #[must_use]
@@ -257,9 +291,12 @@ pub fn times(
     let counted = match kind.progress_model {
         ProgressModel::Sessions => return ProgressSummary::of(progress).sessions,
         ProgressModel::Episodic => passes(item, progress).max(run_passes(item, progress)),
-        ProgressModel::Single | ProgressModel::Paged | ProgressModel::Timed => {
-            ProgressSummary::of(progress).finished
-        }
+        ProgressModel::Single => ProgressSummary::of(progress).finished,
+        // a book or an album: every read or listen again that was finished is one more time
+        // (issue #11, DEC-892)
+        ProgressModel::Paged | ProgressModel::Timed => ProgressSummary::of(progress)
+            .finished
+            .max(run_passes(item, progress)),
     };
     counted.max(u32::from(completed))
 }
@@ -296,8 +333,14 @@ pub fn pass_at(
     };
     match kind.progress_model {
         ProgressModel::Sessions => last(|p| matches!(p, Progress::Session { .. })),
-        ProgressModel::Single | ProgressModel::Paged | ProgressModel::Timed => {
-            last(|p| matches!(p, Progress::Finished))
+        ProgressModel::Single => last(|p| matches!(p, Progress::Finished)),
+        // the end of the last read or listen again (issue #11)
+        ProgressModel::Paged | ProgressModel::Timed => {
+            let run_end = runs(progress)
+                .iter()
+                .filter_map(|r| r.finished.map(|e| e.occurred_at))
+                .max();
+            last(|p| matches!(p, Progress::Finished)).max(run_end)
         }
         ProgressModel::Episodic => {
             let run_end = runs(progress)

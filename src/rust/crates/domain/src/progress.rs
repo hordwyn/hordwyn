@@ -34,8 +34,9 @@ pub enum Progress {
     Position { seconds: u64 },
     /// `Sessions`: a session was logged.
     Session { session_id: SessionId },
-    /// `Episodic`: a rewatch run starts here (DEC-587). A marker, not a view: it counts no
-    /// episode. Logged on a Completed entry it moves the status to In progress.
+    /// `Episodic`, `Paged`, `Timed`: a rewatch (read again, listen again, issue #11) run starts
+    /// here (DEC-587). A marker, not a view: it counts no episode. Logged on a Completed entry
+    /// it moves the status to In progress; the page and the position start again from 0.
     Rewatch,
     /// `Episodic`: the open rewatch run ends here, unfinished (DEC-590). A marker like the
     /// start: it counts no episode. Logged while the run is running it moves the status
@@ -73,7 +74,14 @@ impl Progress {
                 "undo is not progress; use the undo operation",
             ));
         };
-        if own != model {
+        // the start and the stop of a run: a rewatch of a show, and since issue #11 a read or a
+        // listen again of a book, comic, manga, audiobook or album
+        let marker = matches!(self, Self::Rewatch | Self::RewatchStop)
+            && matches!(
+                model,
+                ProgressModel::Episodic | ProgressModel::Paged | ProgressModel::Timed
+            );
+        if own != model && !marker {
             return Err(DomainError::ProgressModelMismatch {
                 model: model.as_str().into(),
                 got: own.as_str().into(),
@@ -257,6 +265,14 @@ impl ProgressSummary {
                 self.position = Some(seconds);
             }
             Progress::Session { .. } => self.sessions += 1,
+            // a read or listen again starts at the beginning; what it reads counts (issue #11)
+            Progress::Rewatch if crate::rewatch::starts_run(e) => {
+                self.page = None;
+                self.page_edition = None;
+                self.chapter = None;
+                self.volume = None;
+                self.position = None;
+            }
             Progress::Rewatch | Progress::RewatchStop | Progress::Undo { .. } => {}
         }
     }

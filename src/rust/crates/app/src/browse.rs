@@ -56,6 +56,9 @@ pub struct LibraryRow {
     /// The edition the entry names (issue #20); `item` is then as its reader sees it
     /// ([`crate::for_reader`]: the edition's page total and cover).
     pub edition: Option<Edition>,
+    /// The times the person went through the item as the history says ([`crate::times`];
+    /// earlier times not logged are the entry's own, issue #11).
+    pub times: u32,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -295,8 +298,10 @@ impl App {
         let status = &entry.status.value;
         let next_step = step_in(status, &kind, &item, events, &summary);
         let rewatch = rewatch(status, &kind, &item, events);
+        let times = crate::times(status.as_str() == Status::COMPLETED, &kind, &item, events);
         Ok(LibraryRow {
             rewatch,
+            times,
             edition,
             tags,
             group: kind.group,
@@ -363,6 +368,7 @@ impl App {
             let next_step = step_in(status, &kind, &item, events, &summary);
             out.push(LibraryRow {
                 rewatch: rewatch(status, &kind, &item, events),
+                times: crate::times(status.as_str() == Status::COMPLETED, &kind, &item, events),
                 edition,
                 tags: tags.remove(&h.entry.id).unwrap_or_default(),
                 group: kind.group,

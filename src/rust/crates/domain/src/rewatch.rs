@@ -11,6 +11,11 @@
 //! the run's. A status set to Completed by hand (the status select, an older client) leaves
 //! no event: the run then reads as stopped while the entry is Completed and runs again when
 //! the entry is set back to In progress.
+//!
+//! Since issue #11 (DEC-892) a book, comic, manga, audiobook or album has the same run: "Read
+//! again" or "Listen again" starts it on a Completed entry, its page or position starts at 0
+//! again, and the page or position that reaches the end (or Completed written while it runs)
+//! carries the move back to Completed: the run is finished and counts once more.
 
 use std::collections::BTreeSet;
 
@@ -81,7 +86,21 @@ pub fn runs(events: &[ProgressEvent]) -> Vec<Run<'_>> {
             run.stopped = Some(e);
             continue;
         }
+        let completes = e
+            .status_change
+            .as_ref()
+            .is_some_and(|c| c.to.as_str() == Status::COMPLETED);
         let Progress::Episode { season, episode } = &e.progress else {
+            // a read or listen again (issue #11) is finished by the page or position that
+            // gave Completed back
+            if completes
+                && matches!(
+                    e.progress,
+                    Progress::Paged { .. } | Progress::Position { .. }
+                )
+            {
+                run.finished = Some(e);
+            }
             continue;
         };
         if *season == 0 {
@@ -150,7 +169,11 @@ pub fn status_after(status: &Status, progress: &Progress, closes_run: bool) -> O
         Progress::Rewatch => (now == Status::COMPLETED).then(Status::in_progress),
         Progress::Undo { .. } => None,
         Progress::RewatchStop => (closes_run && now == Status::IN_PROGRESS).then(Status::completed),
-        Progress::Episode { .. } if closes_run && now == Status::IN_PROGRESS => {
+        // the episode that completes a rewatch, the page or position that ends a read or
+        // listen again (issue #11)
+        Progress::Episode { .. } | Progress::Paged { .. } | Progress::Position { .. }
+            if closes_run && now == Status::IN_PROGRESS =>
+        {
             Some(Status::completed())
         }
         _ => (now == Status::PLANNED).then(Status::in_progress),
@@ -256,18 +279,21 @@ mod tests {
     }
 
     #[test]
-    fn a_rewatch_start_is_progress_of_the_episodic_model_only() {
-        assert!(
-            Progress::Rewatch
-                .validate_for(ProgressModel::Episodic)
-                .is_ok()
-        );
-        for other in [
-            ProgressModel::Single,
+    /// Since issue #11 a book, comic, manga, audiobook or album is read or listened again by
+    /// the same run; a movie is watched again by another finish, a game played by a session.
+    fn a_rewatch_start_is_progress_of_the_episodic_paged_and_timed_models() {
+        for model in [
+            ProgressModel::Episodic,
             ProgressModel::Paged,
             ProgressModel::Timed,
-            ProgressModel::Sessions,
         ] {
+            assert!(Progress::Rewatch.validate_for(model).is_ok(), "{model:?}");
+            assert!(
+                Progress::RewatchStop.validate_for(model).is_ok(),
+                "{model:?}"
+            );
+        }
+        for other in [ProgressModel::Single, ProgressModel::Sessions] {
             assert!(Progress::Rewatch.validate_for(other).is_err(), "{other:?}");
         }
         let json = serde_json::to_value(Progress::Rewatch).unwrap();

@@ -16,6 +16,8 @@ use crate::{App, AppError, AppResult};
 
 /// How long after logging an event it can still be undone (hours).
 pub const UNDO_WINDOW_HOURS: i64 = 24;
+/// The most earlier times an entry takes (issue #14, migration 0003).
+pub const MAX_EARLIER_PASSES: u16 = 999;
 
 impl App {
     /// Add an item to the actor's library. Returns the existing entry if already present.
@@ -144,6 +146,14 @@ impl App {
     ) -> AppResult<LibraryEntry> {
         let mut entry = self.add_to_library(actor, item_id, None).await?;
         self.kind(&entry.kind)?.check_status(&status)?;
+        // Completed while a read or listen again is running finishes it with an event, so it
+        // counts once more (issue #11, DEC-892)
+        if status.as_str() == Status::COMPLETED
+            && entry.status.value.as_str() == Status::IN_PROGRESS
+            && let Some(finished) = self.finish_run(actor, &entry, stamp).await?
+        {
+            return Ok(finished);
+        }
         let dated = if entry.dates_completion(&status) {
             self.hand_completion(actor, item_id).await?
         } else {
@@ -155,6 +165,112 @@ impl App {
         Ok(entry)
     }
 
+    /// Finish the running read or listen again of a paged or timed entry (issue #11): one
+    /// event at the end (the page total or the duration, else the run's own last page or
+    /// position, else the highest one ever logged) that gives Completed back; the entry as it
+    /// is then. `None` when no such run is running or no end is known (the status is then
+    /// written by hand, as before).
+    async fn finish_run(
+        &self,
+        actor: Actor,
+        entry: &LibraryEntry,
+        stamp: Option<Hlc>,
+    ) -> AppResult<Option<LibraryEntry>> {
+        let item = self.catalog_item(entry.item_id).await?;
+        let model = self.kind(&item.kind)?.progress_model;
+        if !matches!(
+            model,
+            domain::kind::ProgressModel::Paged | domain::kind::ProgressModel::Timed
+        ) {
+            return Ok(None);
+        }
+        let history = self
+            .repos
+            .progress
+            .for_item(actor.user_id, entry.item_id)
+            .await?;
+        if !crate::next_step::run_open(&history) {
+            return Ok(None);
+        }
+        let (reader, _) = self.item_for_reader(item, Some(entry)).await?;
+        let summary = domain::progress::ProgressSummary::of(&history);
+        let live = effective(&history);
+        let attr = |name: &str| {
+            reader
+                .attributes
+                .get(name)
+                .and_then(serde_json::Value::as_u64)
+        };
+        let progress = if model == domain::kind::ProgressModel::Paged {
+            let highest = live
+                .iter()
+                .filter_map(|e| match e.progress {
+                    Progress::Paged { page, .. } => page,
+                    _ => None,
+                })
+                .max();
+            let page = attr("page_count")
+                .and_then(|p| u32::try_from(p).ok())
+                .or(summary.page)
+                .or(highest);
+            let Some(page) = page else {
+                return Ok(None);
+            };
+            Progress::Paged {
+                page: Some(page),
+                chapter: None,
+                volume: None,
+                edition: entry.edition,
+            }
+        } else {
+            let highest = live
+                .iter()
+                .filter_map(|e| match e.progress {
+                    Progress::Position { seconds } => Some(seconds),
+                    _ => None,
+                })
+                .max();
+            let Some(seconds) = attr("duration_seconds").or(summary.position).or(highest) else {
+                return Ok(None);
+            };
+            Progress::Position { seconds }
+        };
+        let now = self.now();
+        let mut entry = entry.clone();
+        let event = ProgressEvent {
+            id: EventId(self.uuid()),
+            user_id: actor.user_id,
+            item_id: entry.item_id,
+            occurred_at: live
+                .iter()
+                .map(|e| e.occurred_at)
+                .max()
+                .map_or(now, |t| now.max(t + chrono::Duration::milliseconds(1))),
+            progress,
+            client_op_id: None,
+            recorded_at: now,
+            status_change: Some(StatusChange {
+                from: entry.status.value.clone(),
+                to: Status::completed(),
+                stamp: self.stamp(stamp),
+                from_stamp: Some(entry.status.stamp),
+            }),
+        };
+        let stored = self.repos.progress.append(&event).await?;
+        if let Some(c) = &stored.status_change
+            && entry.status.set(c.to.clone(), c.stamp)
+        {
+            self.save_entry(&entry).await?;
+        }
+        self.publish(AppEvent::entity_updated(
+            "progress_event",
+            stored.id.0,
+            vec![actor.user_id],
+        ))
+        .await;
+        Ok(Some(entry))
+    }
+
     /// The completion a status write to Completed makes for the actor's entry of `item_id`
     /// right now ([`HandCompletion::from_history`]).
     pub(crate) async fn hand_completion(
@@ -164,6 +280,34 @@ impl App {
     ) -> AppResult<Option<HandCompletion>> {
         let history = self.repos.progress.for_item(actor.user_id, item_id).await?;
         Ok(HandCompletion::from_history(&effective(&history)))
+    }
+
+    /// The times the actor went through the item before they logged it (issue #14, design
+    /// Q8): 0 to 999, added to the shown count and never to stats, goals or the history.
+    ///
+    /// # Errors
+    /// `Invalid` above 999; unknown item.
+    pub async fn set_earlier_passes(
+        &self,
+        actor: Actor,
+        item_id: ItemId,
+        times: u32,
+    ) -> AppResult<LibraryEntry> {
+        let times = u16::try_from(times)
+            .ok()
+            .filter(|t| *t <= MAX_EARLIER_PASSES)
+            .ok_or_else(|| {
+                domain::DomainError::invalid(
+                    "earlier_passes",
+                    format!("use 0 to {MAX_EARLIER_PASSES}"),
+                )
+            })?;
+        let mut entry = self.add_to_library(actor, item_id, None).await?;
+        if entry.earlier_passes != times {
+            entry.earlier_passes = times;
+            self.save_entry(&entry).await?;
+        }
+        Ok(entry)
     }
 
     /// Set or clear the rating (LWW).
@@ -348,7 +492,11 @@ impl App {
             Self::stamp_edition(&entry, &mut progress);
         }
         let in_progress = entry.status.value.as_str() == Status::IN_PROGRESS;
-        if in_progress && matches!(progress, Progress::Episode { .. }) {
+        let positioned = matches!(
+            progress,
+            Progress::Episode { .. } | Progress::Paged { .. } | Progress::Position { .. }
+        );
+        if in_progress && positioned {
             history = self.repos.progress.for_item(user, item_id).await?;
             if let Some(done) = replayed(&history) {
                 return Ok(done);
@@ -374,6 +522,14 @@ impl App {
             Progress::RewatchStop => true,
             Progress::Episode { .. } => {
                 in_progress && crate::next_step::completes_run(&item, &history, &event)
+            }
+            // the page or position that reaches the end finishes a read or listen again
+            // (issue #11): in the reader's edition
+            Progress::Paged { .. } | Progress::Position { .. }
+                if in_progress && crate::next_step::run_open(&history) =>
+            {
+                let (reader, _) = self.item_for_reader(item.clone(), Some(&entry)).await?;
+                crate::next_step::reaches_end(&reader, &event.progress)
             }
             _ => false,
         };

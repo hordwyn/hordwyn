@@ -425,19 +425,26 @@ impl PgStore {
                  FROM library_entries e
                  JOIN catalog_items c ON c.id = e.item_id
                  WHERE e.user_id = $1 AND (e.completed_at IS NOT NULL OR e.completed_undated)
-               ), moves AS (
+               ), numbered AS (
+                 -- a read-again run (a rewatch start that reopened the entry) reads from page 0 again: its
+                 -- moves count from there (issue #11, app::month_amounts)
                  SELECT l.*,
-                        COALESCE(lag(page) OVER (PARTITION BY item_id, page IS NULL
+                        COUNT(*) FILTER (WHERE t = 'rewatch' AND status_change ->> 'to' = 'in_progress')
+                            OVER (PARTITION BY item_id ORDER BY occurred_at, id) AS run_no
+                 FROM live l
+           ), moves AS (
+                 SELECT l.*,
+                        COALESCE(lag(page) OVER (PARTITION BY item_id, run_no, page IS NULL
                                                  ORDER BY occurred_at, id), 0) AS prev_page,
                         -- a page in another edition than the one before carries the position over and
                         -- reads nothing (#20, app::month_amounts)
-                        (lag(page) OVER (PARTITION BY item_id, page IS NULL ORDER BY occurred_at, id)
+                        (lag(page) OVER (PARTITION BY item_id, run_no, page IS NULL ORDER BY occurred_at, id)
                              IS NOT NULL
-                         AND lag(page_ed) OVER (PARTITION BY item_id, page IS NULL ORDER BY occurred_at, id)
+                         AND lag(page_ed) OVER (PARTITION BY item_id, run_no, page IS NULL ORDER BY occurred_at, id)
                              IS DISTINCT FROM page_ed) AS carried,
-                        COALESCE(lag(pos) OVER (PARTITION BY item_id, pos IS NULL
+                        COALESCE(lag(pos) OVER (PARTITION BY item_id, run_no, pos IS NULL
                                                 ORDER BY occurred_at, id), 0) AS prev_pos
-                 FROM live l
+                 FROM numbered l
                )
                SELECT kind AS "kind!",
                       COALESCE(to_char(occurred_at AT TIME ZONE $2, 'YYYY-MM'), '') AS "month!",

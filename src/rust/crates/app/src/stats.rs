@@ -174,6 +174,13 @@ fn contributions<T: BuildHasher>(
                 a.plays = 1;
                 seconds = durations.get(&session_id).copied().unwrap_or(0) * 60;
             }
+            // a read or listen again starts at the beginning: its pages and positions count
+            // from there (issue #11)
+            Progress::Rewatch if domain::rewatch::starts_run(e) => {
+                page = 0;
+                page_edition = None;
+                position = 0;
+            }
             Progress::Paged { page: None, .. }
             | Progress::Rewatch
             | Progress::RewatchStop

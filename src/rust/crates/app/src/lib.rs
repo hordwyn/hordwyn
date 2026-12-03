@@ -56,11 +56,13 @@ pub use episodes::{
 pub use error::{AppError, AppResult};
 pub use game_groups::{GameGroupInput, GameGroupView};
 pub use goals::{ComparePair, GoalProgress, NewGoal, YearCompare, same_day_last_year};
-pub use library::UNDO_WINDOW_HOURS;
+pub use library::{MAX_EARLIER_PASSES, UNDO_WINDOW_HOURS};
 pub use manual::{
     ItemDetails, MAX_COVER_URL_CHARS, MAX_TITLED, MAX_YEARS_AHEAD, checked_cover_url,
 };
-pub use next_step::{NextStep, Rewatch, first_step, next_step, pass_at, rewatch, times};
+pub use next_step::{
+    NextStep, Rewatch, episode_view_counts, first_step, next_step, pass_at, rewatch, times,
+};
 pub use people::{CompanionStats, MergeSuggestion, MostPlayed, StatItem, suggest_merges};
 pub use plays::PlayTotals;
 pub use sessions::{NewSession, view_session_id};
