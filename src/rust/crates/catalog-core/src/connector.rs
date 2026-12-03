@@ -81,8 +81,8 @@ pub trait Details: Send + Sync {
     async fn details(&self, ctx: &Ctx, req: &DetailsRequest) -> Result<Snapshot, ConnectorError>;
 }
 
-/// Release data of the episodes of one season (WP4-7): number, air date, runtime; the
-/// connector keeps nothing else (no titles or overviews).
+/// The episodes of one season (WP4-7): number, air date, runtime and, when the request names
+/// a language, each name in it keyed by that language (issue #10); no overviews.
 #[async_trait]
 pub trait Episodes: Send + Sync {
     async fn season_episodes(

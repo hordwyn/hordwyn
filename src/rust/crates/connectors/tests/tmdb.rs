@@ -313,6 +313,7 @@ async fn season_episodes_keep_number_air_date_and_runtime() {
         kind: "show".into(),
         id: "1399".into(),
         season: 1,
+        language: None,
     };
     let eps = catalog_core::Episodes::season_episodes(&tmdb(), &ctx(http.clone()), &req)
         .await
@@ -345,6 +346,7 @@ async fn season_episodes_keep_number_air_date_and_runtime() {
         kind: "movie".into(),
         id: "11".into(),
         season: 1,
+        language: None,
     };
     assert!(matches!(
         catalog_core::Episodes::season_episodes(&tmdb(), &ctx(fixtures()), &movie).await,
@@ -449,4 +451,113 @@ async fn the_episode_refresh_fetches_each_season_once_and_skips_unchanged_ones()
         0,
         "nothing changed, nothing announced"
     );
+}
+
+/// Issue #10: the season details in an asked language give each episode's name keyed by that
+/// language (`name`, TV Seasons > Details); without a language no names are kept.
+#[tokio::test]
+async fn season_episodes_keep_the_names_of_the_asked_language() {
+    let http = fixtures();
+    let req = catalog_core::EpisodesRequest {
+        kind: "show".into(),
+        id: "1399".into(),
+        season: 1,
+        language: Some("de".into()),
+    };
+    let eps = catalog_core::Episodes::season_episodes(&tmdb(), &ctx(http.clone()), &req)
+        .await
+        .unwrap();
+    assert_eq!(
+        eps[0].titles.get("de").map(String::as_str),
+        Some("Testname 1")
+    );
+    // the made-up name comes through (the app drops it), the empty one does not
+    assert_eq!(
+        eps[2].titles.get("de").map(String::as_str),
+        Some("Episode 3")
+    );
+    assert_eq!(eps[3].titles.get("de"), None);
+    assert_eq!(
+        eps[0].air_date,
+        chrono::NaiveDate::from_ymd_opt(2011, 4, 17)
+    );
+    assert_eq!(
+        http.requests()[0].url,
+        "https://api.themoviedb.org/3/tv/1399/season/1?language=de"
+    );
+}
+
+/// Issue #10, DEC-887: the episode job asks each season once per language in use (the show's
+/// original language, and each member's title language: robin's app language, anna's German,
+/// ben's chosen Russian) and stores the names per language; a row then reads its viewer's
+/// language, else the original one.
+#[tokio::test]
+async fn the_episode_refresh_stores_the_names_of_every_language_in_use() {
+    let env = TestEnv::with_kinds(Arc::new(kinds::Registry::with_builtins()));
+    for (name, locale, content) in [
+        ("robin", Some("en"), None),
+        ("anna", Some("de"), None),
+        ("ben", Some("en"), Some("ru")),
+    ] {
+        let mut u = env
+            .app
+            .register_user(name, name, None, domain::user::Role::Member)
+            .await
+            .unwrap();
+        u.locale = locale.map(Into::into);
+        u.content_language = content.map(Into::into);
+        env.store.state().users.insert(u.id, u);
+    }
+    let item = show_stub(&env).await;
+    let mut registry = Registry::default();
+    registry.register(Arc::new(tmdb()));
+    let http = fixtures();
+    catalog_core::refresh::refresh_item(
+        &env.app,
+        &registry,
+        http.clone(),
+        Lane::Interactive,
+        item.id,
+    )
+    .await
+    .unwrap();
+    catalog_core::refresh::refresh_episodes(
+        &env.app,
+        &registry,
+        http.clone(),
+        Lane::BackgroundRefresh,
+        item.id,
+    )
+    .await
+    .unwrap();
+    let asked: Vec<String> = http
+        .requests()
+        .iter()
+        .filter(|r| r.url.contains("/3/tv/1399/season/1?"))
+        .map(|r| r.url.rsplit('=').next().unwrap_or_default().to_string())
+        .collect();
+    assert_eq!(asked, ["en", "de", "ru"]);
+    let eps = env.app.catalog_episodes(item.id).await.unwrap();
+    assert_eq!(eps.len(), 10);
+    assert_eq!(eps[0].title_in(&["de", "en"]), Some("Testname 1"));
+    assert_eq!(
+        eps[0].title_in(&["ru", "en"]),
+        Some("\u{422}\u{435}\u{441}\u{442} 1")
+    );
+    // German has no name for episodes 3 and 4: the original language
+    assert_eq!(eps[2].title_in(&["de", "en"]), Some("Test Name 3"));
+    assert_eq!(eps[3].title_in(&["de", "en"]), Some("Test Name 4"));
+    assert_eq!(eps[3].titles.get("de").map(String::as_str), Some(""));
+
+    // nothing new: no season 1 call again
+    catalog_core::refresh::refresh_episodes(
+        &env.app,
+        &registry,
+        http.clone(),
+        Lane::BackgroundRefresh,
+        item.id,
+    )
+    .await
+    .unwrap();
+    assert_eq!(season_calls(&http, 1), 3);
 }

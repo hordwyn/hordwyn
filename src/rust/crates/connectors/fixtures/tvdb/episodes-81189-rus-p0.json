@@ -1,0 +1,7 @@
+{
+  "fixture": "synthetic: the spec (4.9.0) lists 400 \"invalid language\" and 404 \"Series not found\" for this path; a 404 stands for a series without the list in that language (written for the test)",
+  "request": {"method": "GET", "url": "https://api4.thetvdb.com/v4/series/81189/episodes/official/rus?page=0"},
+  "status": 404,
+  "headers": [["content-type", "application/json"]],
+  "body": {"status": "failure", "message": "NotFoundException", "data": null}
+}

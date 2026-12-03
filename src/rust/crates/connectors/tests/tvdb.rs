@@ -239,6 +239,7 @@ async fn season_episodes_keep_number_aired_and_runtime() {
             kind: "show".into(),
             id: "81189".into(),
             season: 1,
+            language: None,
         },
     )
     .await
@@ -264,4 +265,60 @@ async fn season_episodes_keep_number_aired_and_runtime() {
         sent.url,
         "https://api4.thetvdb.com/v4/series/81189/episodes/official?page=0&season=1"
     );
+}
+
+/// Issue #10: names in a language come from the translated episode list
+/// (`GET /series/{id}/episodes/official/{lang}`, ISO 639-2/T code), which has no season
+/// filter: its pages are read until one lists a later season; a series without that
+/// translation (404) has no names in it.
+#[tokio::test]
+async fn season_names_come_from_the_translated_list_page_by_page() {
+    let http = Arc::new(ReplayHttp::from_dir(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/tvdb"),
+    ));
+    let ctx = Ctx::new(http.clone(), Lane::BackgroundRefresh);
+    let c = Tvdb::new(Some("key".into()));
+    let req = |language: &str| catalog_core::EpisodesRequest {
+        kind: "show".into(),
+        id: "81189".into(),
+        season: 1,
+        language: Some(language.into()),
+    };
+    let eps = catalog_core::Episodes::season_episodes(&c, &ctx, &req("de"))
+        .await
+        .unwrap();
+    assert_eq!(
+        eps.iter()
+            .map(|e| (e.number, e.titles.get("de").cloned()))
+            .collect::<Vec<_>>(),
+        vec![
+            (1, Some("Testfolge eins".to_string())),
+            (2, None),
+            (3, Some("Testfolge drei".to_string())),
+            (4, Some("Testfolge vier".to_string())),
+        ]
+    );
+    let names: Vec<String> = http
+        .requests()
+        .into_iter()
+        .filter(|r| r.op == "season-names")
+        .map(|r| r.url)
+        .collect();
+    assert_eq!(
+        names,
+        [
+            "https://api4.thetvdb.com/v4/series/81189/episodes/official/deu?page=0",
+            "https://api4.thetvdb.com/v4/series/81189/episodes/official/deu?page=1",
+        ]
+    );
+    // no Russian translation: no episodes, no error
+    let ru = catalog_core::Episodes::season_episodes(&c, &ctx, &req("ru"))
+        .await
+        .unwrap();
+    assert_eq!(ru.len(), 0);
+    // a language the list does not offer is not asked
+    assert!(matches!(
+        catalog_core::Episodes::season_episodes(&c, &ctx, &req("tlh")).await,
+        Err(catalog_core::ConnectorError::Unsupported(_))
+    ));
 }

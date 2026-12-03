@@ -86,13 +86,16 @@ pub struct DetailsRequest {
     pub language: Option<String>,
 }
 
-/// The episodes of one season of an item (WP4-7).
+/// The episodes of one season of an item (WP4-7), with their names in `language` (#10).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EpisodesRequest {
     pub kind: String,
     /// An id in this connector's namespace.
     pub id: String,
     pub season: u32,
+    /// The language of the names (ISO 639-1, DEC-887); `None`: dates only, no names.
+    #[serde(default)]
+    pub language: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]

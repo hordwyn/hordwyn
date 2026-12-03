@@ -179,7 +179,7 @@ struct Season {
 }
 
 /// `GET /3/tv/{series_id}/season/{season_number}` (TV Seasons > Details); only these fields
-/// are read (WP4-7, docs/connectors/tmdb.md).
+/// are read (WP4-7, issue #10, docs/connectors/tmdb.md).
 #[derive(Deserialize)]
 struct SeasonDetails {
     #[serde(default)]
@@ -191,6 +191,9 @@ struct SeasonEpisode {
     episode_number: u32,
     air_date: Option<String>,
     runtime: Option<u32>,
+    /// In the asked `language`; TMDB makes one up ("Episode 5") when it has none.
+    #[serde(default)]
+    name: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -369,7 +372,8 @@ impl catalog_core::Episodes for Tmdb {
             .map_err(|_| ConnectorError::Parse(format!("tmdb id `{}`", req.id)))?;
         let url = self.url(
             &format!("/3/tv/{id}/season/{}", req.season),
-            &[("language", "en-US")],
+            // names in the asked language (ISO 639-1 is a valid TMDB `language`)
+            &[("language", req.language.as_deref().unwrap_or("en-US"))],
         )?;
         let s: SeasonDetails = get_json(ctx, ID, "season", &url, self.headers()?).await?;
         Ok(s.episodes
@@ -379,7 +383,11 @@ impl catalog_core::Episodes for Tmdb {
                 number: e.episode_number,
                 air_date: date_of(e.air_date.as_deref()),
                 runtime_minutes: e.runtime.filter(|r| *r > 0),
-                titles: std::collections::BTreeMap::new(),
+                titles: req
+                    .language
+                    .iter()
+                    .filter_map(|l| Some((l.clone(), non_empty(e.name.clone())?)))
+                    .collect(),
             })
             .collect())
     }

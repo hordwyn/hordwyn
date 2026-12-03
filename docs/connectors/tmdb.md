@@ -5,7 +5,7 @@ Date checked: 2026-11-05
 | Item | Value |
 |---|---|
 | Kinds | movie, show |
-| Capabilities | search, details, images, episodes (WP4-7) |
+| Capabilities | search, details, images, episodes (WP4-7; names since 1.1.0, #10) |
 | API docs | https://developer.themoviedb.org/reference/intro/getting-started (API v3) |
 | Terms | https://www.themoviedb.org/api-terms-of-use ("last updated on: October 20, 2023") |
 | FAQ (pricing) | https://developer.themoviedb.org/docs/faq |
@@ -72,7 +72,7 @@ nobody opens is never refreshed, so a retention job enforces the limit (WP4-8, D
 | search show | `GET /3/search/tv?query=<q>&include_adult=false&language=en-US&page=1` |
 | movie details | `GET /3/movie/{id}?language=en-US` |
 | show details | `GET /3/tv/{id}?language=en-US` (also `seasons[].air_date`, WP4-7) |
-| season episodes (WP4-7) | `GET /3/tv/{series_id}/season/{season_number}?language=en-US`, see below |
+| season episodes (WP4-7, #10) | `GET /3/tv/{series_id}/season/{season_number}?language=<ISO 639-1>`, once per language in use, see below |
 | images | `https://image.tmdb.org/t/p/{size}{file_path}` (https://developer.themoviedb.org/docs/image-basics); we fetch `w780` posters and `w1280` backdrops and derive our own variants |
 
 ## Fixtures
@@ -100,7 +100,8 @@ top-level fields `_id`, `air_date`, `episodes`, `name`, `networks`, `overview`, 
 example has `null` values, so every field we read is optional in our parser.
 
 What we read and keep: `episodes[].episode_number`, `episodes[].air_date`,
-`episodes[].runtime` (table `catalog_episodes`, no names, overviews, stills or people), plus
+`episodes[].runtime` (table `catalog_episodes`; since 1.1.0 `name`, see "Episode names"; no
+overviews, stills or people), plus
 `seasons[].air_date` of `GET /3/tv/{id}` (the season list, `SeasonInfo.air_date`). One call per
 season, only in the `catalog.episodes` job on the `background_refresh` lane (queued by the
 detail refresh), through the governed HTTP client and its cache (op `season`); a season whose
@@ -125,3 +126,25 @@ and guest stars left out to keep it small). No key was set on 2026-11-08, so not
 recorded live; `cargo xtask record tmdb` re-records it from its `request.url` when
 `SOURCE_TMDB_API_KEY` is set. The e2e mock (`src/web/tests/tmdb-mock.mjs`) also serves one
 show of its own (id 990001), written for the tests, not TMDB data.
+
+## Episode names (issue #10, release 1.1.0, DEC-887)
+
+The same season call (`GET /3/tv/{series_id}/season/{season_number}`) now also gives each
+episode's `name`, in the language the `language` query asks for (an ISO 639-1 code such as
+`de` is a valid value, read 2026-11-30 on the reference page above). The `catalog.episodes`
+job asks a season once per language in use: the show's `original_language` and the "Language
+for titles and names" of every member (their choice, else their app language, else the
+instance language). The names are kept per language in `catalog_episode_titles`; a name TMDB
+makes up for an untranslated episode ("Episode 5", "Folge 5") is stored empty, so the row falls
+back to the original language, then to "Episode N" (DEC-888).
+
+The six-month rule of section 1.C applies to the names like to the dates: a season whose stored
+copy (dates or the names of a language) is older than five months is asked again, and the
+hourly `catalog.episode_names` job queues those of the shows in somebody's library (at most 50
+per run, the longest unfetched first; after the upgrade to 1.1.0 this also fills the names of
+every library show). Shows nobody has keep the retention job above, which refreshes or purges
+them before six months pass; a purge removes their names with the episodes.
+
+Fixtures: `fixtures/tmdb/tv-1399-season-1-{en,de,ru}.json` - **synthetic**, the shape of
+`tv-1399-season-1.json` plus a `name` per episode, written for the test (the German one has a
+made-up "Episode 3" and an empty name, as TMDB answers without a translation).

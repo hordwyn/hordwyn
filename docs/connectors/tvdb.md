@@ -5,7 +5,7 @@ Date checked: 2026-11-06
 | Item | Value |
 |---|---|
 | Kinds | show |
-| Capabilities | search, details, images, episodes (WP4-7) |
+| Capabilities | search, details, images, episodes (WP4-7; names since 1.1.0, #10) |
 | API docs | OpenAPI spec https://github.com/thetvdb/v4-api (`docs/swagger.yml`, no licence file; not GPL-family); overview https://thetvdb.com/api-information |
 | Terms | https://thetvdb.com/tos (API key and, if applicable, PIN tied to the product described when applying; usage is monitored) and https://thetvdb.com/api-information |
 | Licence / pricing | Proprietary. "Our API is available for both commercial projects and to individual developers"; pricing tiers with "significant discounts" for open-source projects. The exact free tier is not stated on the pages read: **unclear terms** (KICKOFF Q11) |
@@ -58,3 +58,28 @@ counts with `cli refresh-source tvdb --apply` (release notes of 1.0.1).
 Fixtures: `fixtures/tvdb/episodes-81189-s1.json` (one season), `episodes-81189-p0.json` and
 `episodes-81189-p1.json` (the whole list in two pages) - **synthetic**, shaped after the spec
 above; values written for the test.
+
+## Episode names (issue #10, release 1.1.0, DEC-887)
+
+Source: the official OpenAPI spec, https://thetvdb.github.io/v4-api/swagger.yml (`info.version`
+4.9.0, read 2026-12-03). `GET /series/{id}/episodes/{season-type}/{lang}` (operationId
+`getSeriesSeasonEpisodesTranslated`): path `id`, `season-type` and `lang` (no format stated;
+the spec's other language fields use three-letter codes such as `eng`), query `page`
+(required, default 0); no `season` filter. Errors: 400 "Invalid series id, invalid language.",
+404 "Series not found". The 200 schema declares `data.series` only (the description says it
+returns the episodes; the sibling list declares `data.episodes`), so both places are read.
+
+What we call and keep: `GET /v4/series/{id}/episodes/official/<lang>?page=<n>` from page 0 in
+the `catalog.episodes` job, once per season and language in use (the show's original language
+and every member's title language; ISO 639-1 mapped to TheTVDB's ISO 639-2/T code, `de` ->
+`deu`), pages read until one lists a later season or none follows (at most 10); only `number`,
+`seasonNumber`, `aired`, `runtime` and `name` of the asked season's episodes. A 404 or 400
+counts as "no names in that language" (stored as asked, empty, DEC-888); the row then shows the
+original language's name, else "Episode N". Not verified live (no key): the place of the
+episodes in the answer and whether an untranslated episode comes with an empty `name` or the
+original one; `cargo xtask record tvdb` checks it once a key exists.
+
+TheTVDB's terms (attribution with a link, no redistribution) are unchanged by names: they are
+shown to the members of the instance like the show's title and are not exported. Fixtures:
+`fixtures/tvdb/episodes-81189-deu-p{0,1}.json` (names written for the test, the second page with
+the episodes under `data.series`) and `episodes-81189-rus-p0.json` (a 404), all synthetic.

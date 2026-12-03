@@ -208,6 +208,72 @@ impl Tvdb {
         }
         Ok(season_counts(&episodes))
     }
+
+    /// The aired-order episodes of one season (`?season=N`, one page: a season fits the
+    /// first page; the spec documents no paging for this filter).
+    async fn season_records(
+        &self,
+        ctx: &Ctx,
+        id: u64,
+        season: u32,
+    ) -> Result<Vec<EpisodeRecord>, ConnectorError> {
+        let season = season.to_string();
+        let url = self.url(
+            &format!("/series/{id}/episodes/official"),
+            &[("page", "0"), ("season", &season)],
+        )?;
+        let headers = self.headers(ctx).await?;
+        let r: Envelope<SeriesEpisodes> = get_json(ctx, ID, "season", &url, headers).await?;
+        Ok(r.data.episodes)
+    }
+
+    /// The aired-order episodes of one season with their names in `code` (ISO 639-2/T):
+    /// `GET /series/{id}/episodes/official/{lang}` has no season filter, so its pages are read
+    /// until one lists a later season or none follows (at most [`MAX_EPISODE_PAGES`]). A
+    /// series without that translation answers 404: no names (issue #10).
+    async fn translated_records(
+        &self,
+        ctx: &Ctx,
+        id: u64,
+        season: u32,
+        code: &str,
+    ) -> Result<Vec<EpisodeRecord>, ConnectorError> {
+        let mut episodes = Vec::new();
+        for page in 0..MAX_EPISODE_PAGES {
+            let page = page.to_string();
+            let url = self.url(
+                &format!("/series/{id}/episodes/official/{code}"),
+                &[("page", &page)],
+            )?;
+            let headers = self.headers(ctx).await?;
+            let r: EpisodesPage = match get_json(ctx, ID, "season-names", &url, headers).await {
+                Ok(r) => r,
+                // 404 "Series not found", 400 "invalid language": no names in it
+                Err(ConnectorError::NotFound | ConnectorError::Status { status: 400 }) => {
+                    return Ok(Vec::new());
+                }
+                Err(e) => return Err(e),
+            };
+            // the spec (4.9.0) declares the episodes under `data.series`, the sibling list
+            // under `data`: read both
+            let mut answered = r.data.episodes;
+            answered.extend(r.data.series.map(|s| s.episodes).unwrap_or_default());
+            let later = answered
+                .iter()
+                .any(|e| e.season_number.is_some_and(|s| s > season));
+            let last =
+                answered.is_empty() || r.links.and_then(|l| l.next).is_none_or(|n| n.is_null());
+            episodes.extend(
+                answered
+                    .into_iter()
+                    .filter(|e| e.season_number == Some(season)),
+            );
+            if last || later {
+                break;
+            }
+        }
+        Ok(episodes)
+    }
 }
 
 fn cover(url: Option<String>) -> Vec<ImageRef> {
@@ -297,6 +363,16 @@ struct Series {
 struct SeriesEpisodes {
     #[serde(default)]
     episodes: Vec<EpisodeRecord>,
+    /// The translated list (`getSeriesSeasonEpisodesTranslated`) declares its episodes in
+    /// the series record.
+    #[serde(default)]
+    series: Option<SeriesWithEpisodes>,
+}
+
+#[derive(Deserialize)]
+struct SeriesWithEpisodes {
+    #[serde(default)]
+    episodes: Vec<EpisodeRecord>,
 }
 
 /// The answer of `GET /series/{id}/episodes/{season-type}`. `links` is not in the spec's
@@ -341,7 +417,7 @@ fn season_counts(episodes: &[EpisodeRecord]) -> Vec<SeasonInfo> {
         .collect()
 }
 
-/// The fields of `EpisodeBaseRecord` we keep (WP4-7: no names or overviews).
+/// The fields of `EpisodeBaseRecord` we keep (WP4-7; the name since issue #10; no overviews).
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct EpisodeRecord {
@@ -349,6 +425,9 @@ struct EpisodeRecord {
     season_number: Option<u32>,
     aired: Option<String>,
     runtime: Option<u32>,
+    /// In the series' original language, or in the asked one on the translated list.
+    #[serde(default)]
+    name: Option<String>,
 }
 
 fn snake(s: &str) -> String {
@@ -510,17 +589,15 @@ impl catalog_core::Episodes for Tvdb {
             .id
             .parse()
             .map_err(|_| ConnectorError::Parse(format!("tvdb id `{}`", req.id)))?;
-        // aired order ("official", as the season list of `details`), one season per call so a
-        // season fits the first page (the spec documents no paging for this endpoint)
-        let season = req.season.to_string();
-        let url = self.url(
-            &format!("/series/{id}/episodes/official"),
-            &[("page", "0"), ("season", &season)],
-        )?;
-        let headers = self.headers(ctx).await?;
-        let r: Envelope<SeriesEpisodes> = get_json(ctx, ID, "season", &url, headers).await?;
-        Ok(r.data
-            .episodes
+        let records = match req.language.as_deref() {
+            None => self.season_records(ctx, id, req.season).await?,
+            Some(language) => {
+                let code = domain::language::tvdb_code(language)
+                    .ok_or_else(|| ConnectorError::Unsupported(format!("language `{language}`")))?;
+                self.translated_records(ctx, id, req.season, code).await?
+            }
+        };
+        Ok(records
             .into_iter()
             .filter(|e| e.season_number == Some(req.season))
             .filter_map(|e| {
@@ -530,7 +607,11 @@ impl catalog_core::Episodes for Tvdb {
                     // the spec states no format; the first ten characters as YYYY-MM-DD
                     air_date: date_of(e.aired.as_deref().and_then(|d| d.get(..10))),
                     runtime_minutes: e.runtime.filter(|r| *r > 0),
-                    titles: std::collections::BTreeMap::new(),
+                    titles: req
+                        .language
+                        .iter()
+                        .filter_map(|l| Some((l.clone(), non_empty(e.name.clone())?)))
+                        .collect(),
                 })
             })
             .collect())

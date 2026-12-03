@@ -1,0 +1,48 @@
+{
+  "fixture": "synthetic: the second page of the list in episodes-81189-deu-p0.json, with the episodes inside data.series as the 4.9.0 spec declares for getSeriesSeasonEpisodesTranslated; it lists a later season, so no further page is read",
+  "request": {
+    "method": "GET",
+    "url": "https://api4.thetvdb.com/v4/series/81189/episodes/official/deu?page=1"
+  },
+  "status": 200,
+  "headers": [
+    [
+      "content-type",
+      "application/json"
+    ]
+  ],
+  "body": {
+    "status": "success",
+    "data": {
+      "series": {
+        "id": 81189,
+        "name": "Breaking Bad",
+        "episodes": [
+          {
+            "id": 104,
+            "seriesId": 81189,
+            "seasonNumber": 1,
+            "number": 4,
+            "aired": "2008-02-10",
+            "runtime": 48,
+            "name": "Testfolge vier"
+          },
+          {
+            "id": 201,
+            "seriesId": 81189,
+            "seasonNumber": 2,
+            "number": 1,
+            "aired": "2009-03-08",
+            "runtime": 47,
+            "name": "Zweite Staffel"
+          }
+        ]
+      }
+    },
+    "links": {
+      "prev": "page=0",
+      "self": "page=1",
+      "next": "page=2"
+    }
+  }
+}

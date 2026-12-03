@@ -116,6 +116,26 @@ impl Handler for Episodes {
     }
 }
 
+/// `catalog.episode_names` (hourly): queue `catalog.episodes` for the library shows whose
+/// names in a language in use are missing or older than five months (issue #10, DEC-887).
+struct EpisodeNames {
+    app: App,
+    registry: Registry,
+}
+
+#[async_trait]
+impl Handler for EpisodeNames {
+    async fn run(&self, _job: &Job) -> Result<(), String> {
+        let queued = catalog_core::refresh::queue_due_episode_names(&self.app, &self.registry)
+            .await
+            .map_err(|e| e.to_string())?;
+        if !queued.is_empty() {
+            tracing::info!(count = queued.len(), "episode names queued");
+        }
+        Ok(())
+    }
+}
+
 struct FetchAsset(Arc<assets::AssetService>);
 
 #[async_trait]
@@ -355,6 +375,11 @@ pub async fn schedule_admin_jobs(s: &Server) {
             "41 * * * *",
             catalog_core::retention::RETENTION_JOB,
         ),
+        (
+            "catalog.episode_names",
+            "23 * * * *",
+            catalog_core::refresh::EPISODE_NAMES_JOB,
+        ),
     ] {
         if let Err(e) = s
             .queue
@@ -411,6 +436,13 @@ pub fn worker(s: &Server) -> Worker {
             app: s.app.clone(),
             registry: s.registry.clone(),
             http: s.http.clone(),
+        }),
+    )
+    .handle(
+        catalog_core::refresh::EPISODE_NAMES_JOB,
+        Arc::new(EpisodeNames {
+            app: s.app.clone(),
+            registry: s.registry.clone(),
         }),
     )
     .handle(

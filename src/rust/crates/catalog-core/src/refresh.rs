@@ -138,10 +138,13 @@ fn episode_source(
     usable.into_iter().nth(pick)
 }
 
-/// `catalog.episodes`: ask the item's episode source once per season that needs it
-/// ([`App::seasons_to_fetch`]: new, changed, or with episodes still to air) and store the
-/// answers. A season that fails is logged and left as it was. Returns the number of seasons
-/// whose stored episodes changed.
+/// `catalog.episodes`: ask the item's episode source for every season that needs it
+/// ([`App::seasons_to_fetch`]: new, changed, with episodes still to air, without names in a
+/// language in use, or older than five months), once per language the names are asked in
+/// (the show's original language and every member's title language, DEC-887), and store the
+/// answers. The first answer gives the dates; a language that fails is asked again next time.
+/// A season every language fails for is logged and left as it was. Returns the number of
+/// seasons whose stored episodes changed.
 ///
 /// # Errors
 /// Unknown item or storage errors.
@@ -161,24 +164,72 @@ pub async fn refresh_episodes(
     };
     let ctx = Ctx::new(http, lane);
     let mut fetched = Vec::new();
-    let languages = app.title_languages(registry.language()).await?;
-    for key in app.seasons_to_fetch(id, &languages).await? {
-        let req = EpisodesRequest {
-            kind: item.kind.to_string(),
-            id: ext.clone(),
-            season: key.number,
-        };
-        match source.season_episodes(&ctx, &req).await {
-            Ok(episodes) => fetched.push(app::SeasonFetch {
-                key,
-                connector: connector.info().id.clone(),
-                episodes,
-                languages: Vec::new(),
-            }),
-            Err(e) => {
-                tracing::warn!(connector = %connector.info().id, item = %id, season = req.season, error = %e, "season episodes failed");
+    let members = app.title_languages(registry.language()).await?;
+    // without any language (no member, no instance or original language): the dates alone
+    let languages: Vec<Option<String>> = match app::episode_languages(&item, &members) {
+        l if l.is_empty() => vec![None],
+        l => l.into_iter().map(Some).collect(),
+    };
+    for key in app.seasons_to_fetch(id, &members).await? {
+        let mut answers: Vec<(Option<String>, Vec<domain::catalog::CatalogEpisode>)> = Vec::new();
+        for language in &languages {
+            let req = EpisodesRequest {
+                kind: item.kind.to_string(),
+                id: ext.clone(),
+                season: key.number,
+                language: language.clone(),
+            };
+            match source.season_episodes(&ctx, &req).await {
+                Ok(episodes) => answers.push((language.clone(), episodes)),
+                Err(e) => {
+                    tracing::warn!(connector = %connector.info().id, item = %id, season = req.season, language = ?language, error = %e, "season episodes failed");
+                }
             }
         }
+        // the dates of the first answer with episodes (a source without a translation in a
+        // language answers none: asked, no names)
+        let Some(base) = answers.iter().position(|(_, eps)| !eps.is_empty()) else {
+            continue;
+        };
+        let mut episodes = answers[base].1.clone();
+        for e in &mut episodes {
+            for (language, eps) in &answers {
+                let name = eps
+                    .iter()
+                    .find(|x| x.number == e.number)
+                    .zip(language.as_ref())
+                    .and_then(|(x, l)| Some((l, x.titles.get(l)?)));
+                if let Some((language, name)) = name {
+                    e.titles.insert(language.clone(), name.clone());
+                }
+            }
+        }
+        fetched.push(app::SeasonFetch {
+            key,
+            connector: connector.info().id.clone(),
+            episodes,
+            languages: answers.into_iter().filter_map(|(l, _)| l).collect(),
+        });
     }
     app.store_episodes(id, &fetched).await
+}
+
+/// Episode names sweep: library shows whose names are due are queued per run.
+pub const EPISODE_NAMES_JOB: &str = "catalog.episode_names";
+/// Shows queued per run of [`EPISODE_NAMES_JOB`] (hourly): the background lane and each
+/// source's rate limit pace the fetches (DEC-889).
+pub const EPISODE_NAMES_BATCH: u32 = 50;
+
+/// [`EPISODE_NAMES_JOB`]: queue `catalog.episodes` for the library shows whose names in a
+/// language in use are missing or older than five months (after the upgrade to 1.1.0: every
+/// library show, the longest unfetched first). Returns the items queued.
+///
+/// # Errors
+/// Storage errors.
+pub async fn queue_due_episode_names(
+    app: &App,
+    registry: &Registry,
+) -> Result<Vec<ItemId>, AppError> {
+    let languages = app.title_languages(registry.language()).await?;
+    app.episode_names_due(&languages, EPISODE_NAMES_BATCH).await
 }
