@@ -610,6 +610,14 @@ impl Importer {
             .map(Rating::new)
             .transpose()
             .map_err(AppError::from)?;
+        // checked before anything is written: a row is imported whole or not at all
+        if row.earlier_passes > u32::from(app::MAX_EARLIER_PASSES) {
+            return Err(AppError::from(domain::DomainError::invalid(
+                "earlier_passes",
+                format!("use 0 to {}", app::MAX_EARLIER_PASSES),
+            ))
+            .into());
+        }
         let external_ids: Vec<ExternalId> = row
             .external_ids
             .iter()
@@ -648,6 +656,12 @@ impl Importer {
         if row.notes.is_some() {
             self.app
                 .set_notes(actor, item_id, row.notes.clone(), None)
+                .await?;
+        }
+        // earlier times that were never logged (issue #14)
+        if row.earlier_passes > 0 {
+            self.app
+                .set_earlier_passes(actor, item_id, row.earlier_passes)
                 .await?;
         }
         for name in &row.lists {

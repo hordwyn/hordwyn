@@ -77,6 +77,20 @@ pub struct ImportRow {
     /// entry; paged history entries naming its `id` are read in it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub edition: Option<RowEdition>,
+    /// Earlier times that were never logged (optional, 0 to 999, issue #14; added in version 1
+    /// without a version bump, a 1.0 build refuses a row that has it): added to the shown
+    /// count, never to stats, goals or the history.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    #[schemars(range(max = 999))]
+    pub earlier_passes: u32,
+}
+
+#[allow(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde passes a reference"
+)]
+fn is_zero(n: &u32) -> bool {
+    *n == 0
 }
 
 /// The edition of a book on an export row (issue #20).

@@ -191,6 +191,7 @@ fn row(cover: Option<&str>) -> ImportRow {
         lists: Vec::new(),
         cover_url: cover.map(Into::into),
         edition: None,
+        earlier_passes: 0,
     }
 }
 
@@ -210,7 +211,7 @@ fn a_generic_row_with_cover_url_round_trips() {
     let csv = importers::generic::csv_text(std::slice::from_ref(&with));
     assert!(
         csv.starts_with(
-            "source_id,kind,title,year,status,rating,notes,external_ids,finished_dates,lists,cover_url\n"
+            "source_id,kind,title,year,status,rating,notes,external_ids,finished_dates,lists,cover_url,earlier_passes\n"
         ),
         "{csv}"
     );

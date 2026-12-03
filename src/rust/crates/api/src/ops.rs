@@ -829,6 +829,7 @@ async fn export_rows(s: &ApiState, a: Actor) -> ApiResult<Vec<importers::ImportR
         rows.push(importers::ImportRow {
             cover_url,
             edition,
+            earlier_passes: u32::from(e.earlier_passes),
             source_id: e.id.0.to_string(),
             kind: e.kind.to_string(),
             title: item.title,

@@ -442,6 +442,20 @@ somebody's library and hold an id of that source; search results nobody added ar
 works them off at the source's pace, and shows then fetch their episodes as after any
 refresh. Running it twice queues nothing twice (one job per item).
 
+== Episode names (1.1.0)
+
+Episodes have names since 1.1.0, per language: each person picks a "Language for titles and
+names" (Settings > Account; default their app language, a member whose app language is
+automatic reads the instance language), and the episode job asks TMDB or TheTVDB once per
+season and language in use (the show's original language and every member's choice). The
+hourly cron job `catalog.episode_names` (background lane, minute 23) queues the episode job
+for up to 50 shows in somebody's library whose names are missing in a language in use or
+older than five months (TMDB allows six months of caching); a person who changes their
+language queues it at once. After the upgrade it fills every library show within hours, at
+the sources' pace; nothing needs to be run by hand. Shows nobody has keep the retention
+sweep. With many library shows and several languages the first hours after the upgrade make
+more source requests than usual (one per season and language).
+
 == Sessions left behind by an undone view
 
 Before 1.0.1, Undo of a view logged "Watched with ..." took back the view but kept its

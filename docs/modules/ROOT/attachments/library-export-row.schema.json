@@ -99,6 +99,13 @@
         "null"
       ]
     },
+    "earlier_passes": {
+      "description": "Earlier times that were never logged (optional, 0 to 999, issue #14; added in version 1\nwithout a version bump, a 1.0 build refuses a row that has it): added to the shown\ncount, never to stats, goals or the history.",
+      "format": "uint32",
+      "maximum": 999,
+      "minimum": 0,
+      "type": "integer"
+    },
     "edition": {
       "anyOf": [
         {

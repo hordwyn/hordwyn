@@ -1,6 +1,7 @@
 = Release notes 1.1.0 (draft)
 
-// Draft written with package A (book editions, #20). The other packages of 1.1.0 add their
+// Draft written with package A (book editions, #20) and B (episode names and counts, #10,
+// #11, #14). The other packages of 1.1.0 add their
 // parts; at the release the date, the tag and the routine steps are filled in, "(draft)" and
 // this comment go, and the page is linked from releases/index.adoc and nav.adoc.
 
@@ -12,6 +13,15 @@ Released <YYYY-MM-DD>, tag `v1.1.0`. Changes in detail: `CHANGELOG.md`, section 
   the edition's last numbered page (no estimate), its cover is the edition's, and changing
   the edition while reading carries your page over ("Continue on page N"), which counts no
   pages read. An ISBN search finds the edition itself.
+* Episode names: every episode row, the log dialog, the History, the next step and the toasts
+  name the episode ("5 - The Fog Bell"), in each person's "Language for titles and names"
+  (Settings > Account, any of 41 languages the sources offer, default the app language),
+  else in the show's original language. "Find an episode" finds one by name or number
+  across the seasons.
+* Counts: "Read again" and "Listen again" for a finished book, comic, manga, audiobook or
+  album (its pages count in Stats, and it counts once more); "2x", "3x" on library cards,
+  list rows and episode rows; "Earlier times (not logged)" on the History tab adds the times
+  before you logged an item to its count, never to Stats.
 
 == Upgrade steps, routine
 
@@ -32,6 +42,13 @@ Database migrations of this release:
 is locked longer than the `ALTER TABLE` takes. Existing entries keep no edition and read the
 page total of their book as before. Going back without the dump: the new tables and the
 column can be dropped; editions chosen after the upgrade are lost then.
+
+|`0003_episode_names_and_counts`
+|Additive: one new table (`catalog_episode_titles`, the episode names per language) and two
+columns, `users.content_language` (nullable) and `library_entries.earlier_passes` (`NOT NULL
+DEFAULT 0` with a check 0..999: PostgreSQL adds such a column without rewriting the table).
+Quick on any size. Going back without the dump: the table and the columns can be dropped;
+names refetch, languages and earlier times chosen after the upgrade are lost then.
 |===
 
 Other steps, in the order they are needed:
@@ -40,6 +57,9 @@ Other steps, in the order they are needed:
   through an ISBN and the edition each would get (and the page totals a person set, which
   stay on the book); `cli editions match --apply` sets them
   (xref:operations.adoc[Operations], the catalogue commands).
+. Nothing to run for episode names: the hourly `catalog.episode_names` job fills them for
+  every library show within hours after the upgrade, one source request per season and
+  language in use (xref:operations.adoc#_episode_names_1_1_0[Operations, Episode names]).
 
 Skipping versions: from 1.0.0 the upgrade goes in one step.
 
@@ -48,6 +68,11 @@ Skipping versions: from 1.0.0 the upgrade goes in one step.
 * An export written by 1.1.0 that holds editions is refused by a 1.0 build (its rows have
   the new optional `edition` key); moving data back to an older version is not supported.
 * Audiobooks stay their own kind: an audio edition is not offered for a book.
+* An export written by 1.1.0 with earlier times (`earlier_passes`) is refused by a 1.0 build.
+* A member whose app language is automatic (the browser's) reads episode names in the
+  instance language until they choose a language for titles and names.
+* TheTVDB's translated episode list was read from its API description only (no key was at
+  hand): where it gives an untranslated episode the original name, that name shows.
 
 == Rollback
 

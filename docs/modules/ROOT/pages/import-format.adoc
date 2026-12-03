@@ -35,7 +35,8 @@ a year or a goal.
 `progress` in the API's tagged form (`{"type": "episode", "season": 1, "episode": 3}`);
 without `progress` a single-step kind (movie) records "finished"; optional `event_id`, the
 source's own id of the event (re-importing a newer file of the same source then adds only
-new events).
+new events). A read or listen again of a book, comic, manga, audiobook or album is the
+run marker `{"type": "rewatch"}` followed by its pages or positions (1.1.0), as for a show.
 |`lists` |list of strings |Names of the user's lists the entry is on; missing lists are
 created (private). Added in version 1 without a version bump: older files have none.
 |`cover_url` |string |Address of the picture a person typed for an item added by hand
@@ -57,6 +58,11 @@ the entry. A paged `history` entry may name the edition it was read in
 edition here; another edition id becomes none. Pages count forward only between two pages
 of the same edition, so a page carried over to a new edition reads nothing. A build before
 1.1.0 refuses a row with `edition`.
+|`earlier_passes` |integer 0..999 |Times the person went through the item before they logged
+it (1.1.0, added in version 1 without a version bump; written only when not 0). It adds to
+the count shown ("Watched 4 times: 1 logged, 3 earlier") and never to the statistics, goals
+or the history. A row with more than 999 is refused. A build before 1.1.0 refuses a row with
+`earlier_passes`.
 |===
 
 A row without `external_ids` comes back as an item added by hand: its title and year
@@ -71,8 +77,9 @@ generated from the code (a test keeps it current).
 == CSV (`generic-csv`)
 
 Header row
-`source_id,kind,title,year,status,rating,notes,external_ids,finished_dates,lists,cover_url`
-(the `lists` and `cover_url` columns are optional; files without them still read); `external_ids` as
+`source_id,kind,title,year,status,rating,notes,external_ids,finished_dates,lists,cover_url,earlier_passes`
+(the `lists`, `cover_url` and `earlier_passes` columns are optional; files without them still
+read); `external_ids` as
 `ns:value;ns:value`, `finished_dates` and `lists` as `a;b`. CSV keeps only the dates of
 finished views: episodes and positions need JSON Lines. A `;` in a list name is written as
 `,`.

@@ -193,10 +193,18 @@ async fn read_back(pool: &PgPool) -> String {
     let app = &env.app;
     let users = env.store.list().await.expect("users");
     assert!(users.len() >= 2, "the seed has two accounts");
-    let (mut entries, mut events, mut lists, mut people, mut plays) =
-        (0_usize, 0, 0_usize, 0, 0_usize);
+    let (mut entries, mut events, mut lists, mut people, mut plays, mut episodes) =
+        (0_usize, 0, 0_usize, 0, 0_usize, 0_usize);
     let (mut ratings, mut notes, mut scores, mut years) = (vec![], vec![], vec![], vec![]);
     for u in &users {
+        // a person's language for titles: none before 1.1.0, an offered one since
+        assert!(
+            u.content_language
+                .as_deref()
+                .is_none_or(|l| domain::language::content_language(l) == Some(l)),
+            "the language for titles of {}",
+            u.username
+        );
         let me = Actor {
             user_id: u.id,
             role: u.role,
@@ -210,6 +218,14 @@ async fn read_back(pool: &PgPool) -> String {
             // before 1.1.0: the migration sets none, #20 Q14)
             let edition = app.entry_edition(Some(&e)).await.expect("edition");
             assert_eq!(edition.map(|x| x.id), e.edition, "the edition of an entry");
+            // 1.1.0 (#10, #14): the episodes read with their names (none in a seed from before),
+            // the earlier times are within 0..=999 (0 before)
+            episodes += app
+                .catalog_episodes(e.item_id)
+                .await
+                .expect("episodes")
+                .len();
+            assert!(e.earlier_passes <= app::MAX_EARLIER_PASSES);
             entries += 1;
         }
         for l in app.lists(me).await.expect("lists") {
@@ -246,7 +262,7 @@ async fn read_back(pool: &PgPool) -> String {
     );
     format!(
         "{} accounts, {entries} library entries, {events} progress events, {lists} lists, \
-         {people} people, {plays} plays",
+         {people} people, {plays} plays, {episodes} episodes",
         users.len()
     )
 }

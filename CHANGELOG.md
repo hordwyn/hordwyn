@@ -60,6 +60,9 @@ Every change that is merged after v1 adds its line under "Unreleased" in the sam
 - REST: `PUT /library/{item_id}/earlier-passes`; optional `earlier_passes` on the entry,
   `times` on library rows, `episode_views` on the item page; `{"type": "rewatch"}` and
   `{"type": "rewatch_stop"}` are accepted for paged and timed items (#11, #14).
+- The export carries an entry's earlier times (an optional `earlier_passes` on a row and a last
+  CSV column, format version 1) and the import sets them (#14, DEC-894). A 1.0 build refuses
+  such a row.
 - Database migration 0002: the tables `book_editions` and `book_edition_ids` and the column
   `library_entries.edition_id` (additive; existing entries keep no edition, #20).
 

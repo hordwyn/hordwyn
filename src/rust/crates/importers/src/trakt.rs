@@ -75,6 +75,7 @@ impl Acc {
             lists: Vec::new(),
             cover_url: None,
             edition: None,
+            earlier_passes: 0,
         }
     }
 }

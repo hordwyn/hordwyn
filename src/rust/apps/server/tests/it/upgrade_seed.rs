@@ -17,6 +17,8 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use domain::ids::ItemId;
+use domain::kind::Status;
 use domain::list::Visibility;
 use domain::progress::Progress;
 use domain::session::Participant;
@@ -385,6 +387,31 @@ async fn editions(app: &app::App, alice: Actor) {
 /// The library of the seed of v1.0.0 (the upgrade test reads these values back), and what
 /// came after: tags, episodes, a watched show, a goal, a game group, a link request, an
 /// invite of a person, a title match.
+/// 1.1.0 (#11, #14): bob reads titles in German, alice watched "Heat" twice before she logged
+/// it, and read "The Dispossessed" to its end and is reading it again.
+async fn counts(app: &app::App, alice: Actor, bob: Actor, (movie, book): (ItemId, ItemId)) {
+    app.set_content_language(bob, Some("de")).await.unwrap();
+    app.set_earlier_passes(alice, movie, 2).await.unwrap();
+    let page = |p: u32| Progress::Paged {
+        page: Some(p),
+        chapter: None,
+        volume: None,
+        edition: None,
+    };
+    app.log_progress(alice, book, page(387), None, None)
+        .await
+        .unwrap();
+    app.set_status(alice, book, Status::new(Status::COMPLETED), None)
+        .await
+        .unwrap();
+    app.log_progress(alice, book, Progress::Rewatch, None, None)
+        .await
+        .unwrap();
+    app.log_progress(alice, book, page(120), None, None)
+        .await
+        .unwrap();
+}
+
 async fn library(t: &T, alice: Actor, bob: Actor) {
     let app = &t.srv.app;
     let movie = item(app, "movie", "Heat", json!({"genres": ["crime"]})).await;
@@ -414,6 +441,7 @@ async fn library(t: &T, alice: Actor, bob: Actor) {
     }
     app.add_to_library(bob, movie.id, None).await.unwrap();
     editions(app, alice).await;
+    counts(app, alice, bob, (movie.id, book.id)).await;
     app.log_progress(alice, movie.id, Progress::Finished, None, None)
         .await
         .unwrap();
@@ -489,14 +517,22 @@ async fn library(t: &T, alice: Actor, bob: Actor) {
                 air_date: None,
             },
             connector: "tmdb".into(),
-            languages: Vec::new(),
+            // 1.1.0 (#10): names per language, the second episode without a German one
+            languages: vec!["en".into(), "de".into()],
             episodes: (1..=2)
-                .map(|n| domain::catalog::CatalogEpisode {
-                    season: 1,
-                    number: n,
-                    air_date: None,
-                    runtime_minutes: Some(58),
-                    titles: std::collections::BTreeMap::default(),
+                .map(|n| {
+                    let mut titles = std::collections::BTreeMap::new();
+                    titles.insert("en".to_string(), format!("Episode name {n}"));
+                    if n == 1 {
+                        titles.insert("de".to_string(), "Folgenname 1".to_string());
+                    }
+                    domain::catalog::CatalogEpisode {
+                        season: 1,
+                        number: n,
+                        air_date: None,
+                        runtime_minutes: Some(58),
+                        titles,
+                    }
                 })
                 .collect(),
         }],

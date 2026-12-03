@@ -216,6 +216,7 @@ fn row(
         lists,
         cover_url: None,
         edition: None,
+        earlier_passes: 0,
     })
 }
 

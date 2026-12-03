@@ -502,6 +502,7 @@ mod tests {
             lists: vec!["L".into()],
             cover_url: None,
             edition: None,
+            earlier_passes: 0,
         };
         let parsed = super::Parsed {
             rows: ["a", "b", "c", "d", "e", "f"]

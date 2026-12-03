@@ -17,7 +17,8 @@ are recorded in `docs/connectors/<id>.md`.
 approved by TMDB." The terms also ask for the TMDB logo; it is not shown yet, because
 provider images must not be committed (rule 8) - an owner decision (see REPORT, known gaps).
 Non-commercial use only without an agreement; no caching longer than 6 months; no ML
-training. Details: `docs/connectors/tmdb.md`.
+training. Episode names (1.1.0) are asked once per language in use and fetched again
+within five months. Details: `docs/connectors/tmdb.md`.
 
 |`igdb` (IGDB)
 |video_game
@@ -60,7 +61,8 @@ at most, one at a time; no images (Wikimedia Commons is not used). Details:
 |API key, optional PIN, `<apikey>[:<pin>]` (`APP__CONNECTORS__TVDB__API_KEY`)
 |"Metadata provided by TheTVDB. Please consider adding missing information or
 subscribing." with a direct link (required). Pricing tiers not fully public (unclear terms,
-registered only with a key).
+registered only with a key). Episode names (1.1.0) come from its translated episode lists, one per
+language in use; they are shown to the members, never exported.
 |===
 
 == Not implemented

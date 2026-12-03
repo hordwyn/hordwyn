@@ -49,7 +49,7 @@ fn err(line: u64, source_id: Option<String>, message: String) -> RowError {
 }
 
 /// CSV columns of the generic format (header row required).
-pub const CSV_COLUMNS: [&str; 11] = [
+pub const CSV_COLUMNS: [&str; 12] = [
     "source_id",
     "kind",
     "title",
@@ -63,6 +63,8 @@ pub const CSV_COLUMNS: [&str; 11] = [
     "lists",
     // v1-manual, optional as well
     "cover_url",
+    // 1.1.0 (issue #14), optional: earlier times that were never logged, 0 to 999
+    "earlier_passes",
 ];
 
 /// Rows of a CSV file: `external_ids` as `ns:value;ns:value`, `finished_dates` and `lists`
@@ -98,6 +100,18 @@ pub fn csv<R: Read + 'static>(input: R) -> Box<dyn Iterator<Item = Parsed>> {
                 .transpose()
         };
         let year = parse_num("year")?.and_then(|y| i32::try_from(y).ok());
+        let earlier_passes = parse_num("earlier_passes")?
+            .map(|v| {
+                u32::try_from(v).ok().filter(|v| *v <= 999).ok_or_else(|| {
+                    err(
+                        n,
+                        Some(source_id.clone()),
+                        format!("earlier_passes {v} is not 0..999"),
+                    )
+                })
+            })
+            .transpose()?
+            .unwrap_or(0);
         let rating = parse_num("rating")?
             .map(|r| {
                 u8::try_from(r).ok().filter(|r| *r <= 100).ok_or_else(|| {
@@ -153,6 +167,7 @@ pub fn csv<R: Read + 'static>(input: R) -> Box<dyn Iterator<Item = Parsed>> {
                 .unwrap_or_default(),
             cover_url: get("cover_url"),
             edition: None,
+            earlier_passes,
         })
     }))
 }
@@ -191,6 +206,11 @@ pub fn csv_text(rows: &[ImportRow]) -> String {
             finished.join(";"),
             text(&lists.join(";")),
             text(r.cover_url.as_deref().unwrap_or_default()),
+            if r.earlier_passes > 0 {
+                r.earlier_passes.to_string()
+            } else {
+                String::new()
+            },
         ]);
     }
     w.into_inner()
@@ -297,10 +317,11 @@ mod tests {
             lists: vec!["Picks".into(), "A;B".into()],
             cover_url: Some("https://img.example/heat.jpg".into()),
             edition: None,
+            earlier_passes: 0,
         };
         let text = csv_text(std::slice::from_ref(&row));
         assert!(text.starts_with(
-            "source_id,kind,title,year,status,rating,notes,external_ids,finished_dates,lists,cover_url\n"
+            "source_id,kind,title,year,status,rating,notes,external_ids,finished_dates,lists,cover_url,earlier_passes\n"
         ));
         let back = rows(csv(std::io::Cursor::new(text)));
         let back = back[0].as_ref().unwrap();
@@ -329,6 +350,7 @@ mod tests {
             lists: vec!["@home".into(), "'=quoted".into()],
             cover_url: None,
             edition: None,
+            earlier_passes: 0,
         };
         let text = csv_text(std::slice::from_ref(&row));
         let line = text.lines().nth(1).unwrap();

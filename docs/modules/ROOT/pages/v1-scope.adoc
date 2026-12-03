@@ -24,7 +24,8 @@ what you pick to your library, with cover, year and description.
 
 |Show
 |TMDB; TheTVDB when the instance has a key for it
-|Episodes, bulk marks, rewatch runs. Anime that TMDB lists can be tracked as a show and
+|Episodes with their names in each person's language (1.1.0), "Find an episode", bulk
+marks, rewatch runs. Anime that TMDB lists can be tracked as a show and
 then counts as a show in the filters and the statistics.
 
 |Video game
@@ -39,7 +40,8 @@ timed.
 |Book
 |Open Library
 |Pages read count from the page total; the source gives the median over the editions, which
-the page calls an estimate and you can change.
+the page calls an estimate and you can change. "Read again" (1.1.0) reads a finished book once more:
+its pages count again and it counts as read twice.
 
 |Board game
 |Wikidata, once the admin has entered the operator contact (Admin > Data sources)
