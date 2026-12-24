@@ -37,6 +37,54 @@ pub struct Companion {
     #[serde(default)]
     pub removed_at: Option<Timestamp>,
     pub created_at: Timestamp,
+    /// How the owner receives the sessions of the linked account (issue #19, design Q4);
+    /// `None`: the owner's default ([`crate::user::User::receive_default`]).
+    #[serde(default)]
+    pub receive: Option<Receive>,
+}
+
+/// How a person receives the sessions a linked account logs with them (issue #19, design Q4).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Receive {
+    /// "Add to my log automatically": a copy with the full step lands in the log.
+    #[default]
+    Auto,
+    /// "Ask me": a shared row with "Copy to my log" (the behaviour before 1.1.0).
+    Ask,
+    /// "Don't show": no shared rows, no notifications.
+    Hide,
+}
+
+impl Receive {
+    /// The stored and sent word.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Auto => "auto",
+            Self::Ask => "ask",
+            Self::Hide => "hide",
+        }
+    }
+
+    /// The choice of a stored or sent word.
+    #[must_use]
+    pub fn parse(word: &str) -> Option<Self> {
+        [Self::Auto, Self::Ask, Self::Hide]
+            .into_iter()
+            .find(|r| r.as_str() == word)
+    }
+}
+
+/// The one-time offer of the sessions `sharer` logged with `receiver` before they could
+/// arrive automatically (design Q7): made when a link starts or the receiver switches to
+/// "Add automatically", kept until it is answered or dismissed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ShareOffer {
+    pub receiver: UserId,
+    pub sharer: UserId,
+    /// Sessions that started before this instant are offered (later ones arrived on their own).
+    pub created_at: Timestamp,
 }
 
 /// The record of a merge, kept on the merged-away companion (DEC-017): what moved to the
@@ -254,6 +302,7 @@ mod tests {
             merge: None,
             removed_at: None,
             created_at: DateTime::UNIX_EPOCH,
+            receive: None,
         }
     }
 

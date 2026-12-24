@@ -10,7 +10,7 @@ use app::ports::{
 };
 use async_trait::async_trait;
 use domain::catalog::{CatalogItem, EpisodeSeason, ExternalId};
-use domain::companion::{Companion, Invite, LinkRequest, RequestState};
+use domain::companion::{Companion, Invite, LinkRequest, RequestState, ShareOffer};
 use domain::edition::Edition;
 use domain::game_group::GameGroup;
 use domain::goal::Goal;
@@ -50,6 +50,8 @@ pub struct State {
     pub expired_at: HashMap<ItemId, domain::Timestamp>,
     /// Open item pages and until when they hear about their item (DEC-490).
     pub item_watchers: HashMap<(ItemId, UserId), domain::Timestamp>,
+    /// Open offers of earlier sessions (design Q7 of sharing), by receiver and sharer.
+    pub share_offers: HashMap<(UserId, UserId), ShareOffer>,
 }
 
 #[derive(Default)]
@@ -127,6 +129,7 @@ impl UserRepo for MemStore {
         s.lists.retain(|_, l| l.owner != id);
         s.sessions.retain(|_, x| x.owner != id);
         s.link_requests.retain(|_, r| r.from != id && r.to != id);
+        s.share_offers.retain(|(r, x), _| *r != id && *x != id);
         Ok(())
     }
 
@@ -158,6 +161,30 @@ impl UserRepo for MemStore {
 
     async fn delete_goal(&self, id: GoalId) -> RepoResult<()> {
         self.state().goals.remove(&id);
+        Ok(())
+    }
+
+    async fn share_offers(&self, receiver: UserId) -> RepoResult<Vec<ShareOffer>> {
+        let mut v: Vec<ShareOffer> = self
+            .state()
+            .share_offers
+            .values()
+            .filter(|o| o.receiver == receiver)
+            .cloned()
+            .collect();
+        v.sort_by_key(|o| (o.created_at, o.sharer.0));
+        Ok(v)
+    }
+
+    async fn put_share_offer(&self, offer: &ShareOffer) -> RepoResult<()> {
+        self.state()
+            .share_offers
+            .insert((offer.receiver, offer.sharer), offer.clone());
+        Ok(())
+    }
+
+    async fn drop_share_offer(&self, receiver: UserId, sharer: UserId) -> RepoResult<()> {
+        self.state().share_offers.remove(&(receiver, sharer));
         Ok(())
     }
 }
@@ -1203,6 +1230,25 @@ impl SessionRepo for MemStore {
     async fn delete(&self, id: SessionId) -> RepoResult<()> {
         self.state().sessions.remove(&id);
         Ok(())
+    }
+
+    async fn by_event(&self, event: domain::ids::EventId) -> RepoResult<Option<Session>> {
+        Ok(self
+            .state()
+            .sessions
+            .values()
+            .find(|s| s.event_id == Some(event))
+            .cloned())
+    }
+
+    async fn copies_of(&self, original: SessionId) -> RepoResult<Vec<Session>> {
+        Ok(self
+            .state()
+            .sessions
+            .values()
+            .filter(|s| s.copied_from == Some(original))
+            .cloned()
+            .collect())
     }
 
     async fn by_owner(&self, owner: UserId) -> RepoResult<Vec<Session>> {

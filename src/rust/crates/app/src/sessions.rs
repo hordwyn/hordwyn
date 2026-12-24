@@ -25,6 +25,9 @@ pub struct NewSession {
     pub client_op_id: Option<uuid::Uuid>,
     /// Logged as this game group of the actor (design.md 6.7).
     pub game_group: Option<domain::ids::GameGroupId>,
+    /// What was consumed (issue #19, design Q1): the step of the view the session goes with.
+    /// A play names itself; its progress is set by the log.
+    pub progress: Option<Progress>,
 }
 
 impl NewSession {
@@ -41,6 +44,7 @@ impl NewSession {
             incomplete: false,
             client_op_id: None,
             game_group: None,
+            progress: None,
         }
     }
 }
@@ -105,11 +109,19 @@ impl App {
         participants.extend(with.into_iter().map(Participant::new));
         let mut session = NewSession::new(item_id, participants);
         session.started_at = occurred_at;
+        session.progress = Some(progress.clone());
         // idempotency key of the session, derived from the event's (replays are no-ops)
         session.client_op_id = Some(view_session_op(op));
-        self.log_session(actor, session).await?;
-        self.log_progress(actor, item_id, progress, occurred_at, Some(op))
-            .await
+        let mut session = self.log_session(actor, session).await?;
+        let event = self
+            .log_progress(actor, item_id, progress, occurred_at, Some(op))
+            .await?;
+        // the session knows its view (Q1): it was written before the event existed
+        if session.event_id != Some(event.id) {
+            session.event_id = Some(event.id);
+            self.repos.sessions.update(&session).await?;
+        }
+        Ok(event)
     }
 
     /// The sessions of views "watched with" whose view was undone, which an Undo before
@@ -219,6 +231,14 @@ impl App {
             coop_outcome: new.coop_outcome,
             incomplete: new.incomplete,
             game_group_id: new.game_group,
+            progress: if kind.progress_model == ProgressModel::Sessions {
+                Some(Progress::Session { session_id: id })
+            } else {
+                new.progress
+            },
+            event_id: None,
+            copied_from: None,
+            copy_kept: false,
         };
         session.validate()?;
         let plays = kind.progress_model == ProgressModel::Sessions;
@@ -242,6 +262,7 @@ impl App {
             };
             return Ok((existing, event));
         }
+        let mut session = session;
         let event = if plays {
             // the event first: a replay of a play undone since (its session deleted) answers
             // the undone event and stores nothing
@@ -249,6 +270,7 @@ impl App {
             if op.is_some() && self.is_undone(actor, &e).await? {
                 return Ok((session, Some(e)));
             }
+            session.event_id = Some(e.id);
             Some(e)
         } else {
             self.add_to_library(actor, session.item_id, None).await?;
@@ -423,6 +445,10 @@ impl App {
             incomplete: s.incomplete,
             // the group is the owner's, not the copier's
             game_group_id: None,
+            progress: None,
+            event_id: None,
+            copied_from: Some(s.id),
+            copy_kept: true,
         };
         copy.validate()?;
         self.repos.sessions.insert(&copy).await?;

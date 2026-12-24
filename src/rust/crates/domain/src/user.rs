@@ -37,6 +37,10 @@ pub struct User {
     /// the sources offer ([`crate::language::CONTENT_LANGUAGES`]); `None` follows `locale`.
     #[serde(default)]
     pub content_language: Option<String>,
+    /// How sessions of linked accounts arrive unless chosen per person (issue #19, design
+    /// Q4): "Add automatically" by default.
+    #[serde(default)]
+    pub receive_default: crate::companion::Receive,
     pub created_at: Timestamp,
 }
 
@@ -104,6 +108,7 @@ mod tests {
             locale: locale.map(Into::into),
             time_zone: None,
             content_language: content.map(Into::into),
+            receive_default: crate::companion::Receive::Auto,
             created_at: chrono::DateTime::UNIX_EPOCH,
         }
     }

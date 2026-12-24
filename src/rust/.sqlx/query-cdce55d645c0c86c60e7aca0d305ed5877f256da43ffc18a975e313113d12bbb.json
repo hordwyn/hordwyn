@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO share_offers (receiver_id, sharer_id, created_at) VALUES ($1, $2, $3)\n             ON CONFLICT (receiver_id, sharer_id) DO UPDATE SET created_at = EXCLUDED.created_at",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "cdce55d645c0c86c60e7aca0d305ed5877f256da43ffc18a975e313113d12bbb"
+}

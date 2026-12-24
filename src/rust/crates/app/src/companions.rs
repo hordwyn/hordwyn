@@ -42,6 +42,7 @@ impl App {
             merge: None,
             removed_at: None,
             created_at: self.now(),
+            receive: None,
         };
         self.repos.companions.insert(&c).await?;
         self.publish_companion(&c).await;

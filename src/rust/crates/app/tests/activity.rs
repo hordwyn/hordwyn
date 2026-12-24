@@ -301,6 +301,18 @@ impl app::ports::SessionRepo for CountingSessions {
     async fn delete(&self, id: domain::ids::SessionId) -> app::ports::RepoResult<()> {
         app::ports::SessionRepo::delete(&*self.inner, id).await
     }
+    async fn by_event(
+        &self,
+        event: domain::ids::EventId,
+    ) -> app::ports::RepoResult<Option<domain::session::Session>> {
+        self.inner.by_event(event).await
+    }
+    async fn copies_of(
+        &self,
+        original: domain::ids::SessionId,
+    ) -> app::ports::RepoResult<Vec<domain::session::Session>> {
+        self.inner.copies_of(original).await
+    }
     async fn by_owner(
         &self,
         owner: domain::ids::UserId,

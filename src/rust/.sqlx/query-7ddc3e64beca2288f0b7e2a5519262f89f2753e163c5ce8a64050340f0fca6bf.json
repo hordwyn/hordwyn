@@ -1,0 +1,52 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT receiver_id, sharer_id, created_at FROM share_offers\n             WHERE receiver_id = $1 ORDER BY created_at, sharer_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "receiver_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "share_offers",
+            "name": "receiver_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "sharer_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "share_offers",
+            "name": "sharer_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "share_offers",
+            "name": "created_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "7ddc3e64beca2288f0b7e2a5519262f89f2753e163c5ce8a64050340f0fca6bf"
+}

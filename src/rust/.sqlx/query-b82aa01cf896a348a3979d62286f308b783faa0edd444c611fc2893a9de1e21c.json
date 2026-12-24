@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM share_offers WHERE receiver_id = $1 AND sharer_id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b82aa01cf896a348a3979d62286f308b783faa0edd444c611fc2893a9de1e21c"
+}

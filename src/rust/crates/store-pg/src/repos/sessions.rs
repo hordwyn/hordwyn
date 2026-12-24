@@ -2,11 +2,11 @@ use std::collections::HashMap;
 
 use app::ports::{HistorySpans, HistoryWindow, RepoError, SessionRepo};
 use async_trait::async_trait;
-use domain::ids::{CompanionId, GameGroupId, ItemId, SessionId, UserId};
+use domain::ids::{CompanionId, EventId, GameGroupId, ItemId, SessionId, UserId};
 use domain::session::{Participant, Session};
 use sqlx::{Postgres, Transaction};
 
-use crate::conv::{coop, coop_str, to_i32, to_u32};
+use crate::conv::{coop, coop_str, json, to_i32, to_json, to_u32};
 use crate::tx::{Op, record};
 use crate::{PgStore, Res, be};
 
@@ -21,6 +21,10 @@ struct SessionRow {
     coop_outcome: Option<String>,
     incomplete: bool,
     game_group_id: Option<uuid::Uuid>,
+    progress: Option<serde_json::Value>,
+    event_id: Option<uuid::Uuid>,
+    copied_from: Option<uuid::Uuid>,
+    copy_kept: bool,
 }
 
 impl PgStore {
@@ -61,6 +65,10 @@ impl PgStore {
                     coop_outcome: r.coop_outcome.as_deref().map(coop).transpose()?,
                     incomplete: r.incomplete,
                     game_group_id: r.game_group_id.map(GameGroupId),
+                    progress: r.progress.map(|p| json("progress", p)).transpose()?,
+                    event_id: r.event_id.map(EventId),
+                    copied_from: r.copied_from.map(SessionId),
+                    copy_kept: r.copy_kept,
                 })
             })
             .collect::<Result<_, RepoError>>()
@@ -80,14 +88,18 @@ impl PgStore {
 }
 
 async fn write_session(tx: &mut Transaction<'static, Postgres>, s: &Session) -> Res<()> {
+    let progress = s.progress.as_ref().map(to_json).transpose()?;
     sqlx::query!(
         "INSERT INTO sessions (id, owner_id, item_id, started_at, duration_minutes, location, notes,
-                               coop_outcome, incomplete, game_group_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+                               coop_outcome, incomplete, game_group_id, progress, event_id,
+                               copied_from, copy_kept)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
          ON CONFLICT (id) DO UPDATE SET item_id = EXCLUDED.item_id, started_at = EXCLUDED.started_at,
              duration_minutes = EXCLUDED.duration_minutes, location = EXCLUDED.location,
              notes = EXCLUDED.notes, coop_outcome = EXCLUDED.coop_outcome,
-             incomplete = EXCLUDED.incomplete, game_group_id = EXCLUDED.game_group_id",
+             incomplete = EXCLUDED.incomplete, game_group_id = EXCLUDED.game_group_id,
+             progress = EXCLUDED.progress, event_id = EXCLUDED.event_id,
+             copied_from = EXCLUDED.copied_from, copy_kept = EXCLUDED.copy_kept",
         s.id.0,
         s.owner.0,
         s.item_id.0,
@@ -97,7 +109,11 @@ async fn write_session(tx: &mut Transaction<'static, Postgres>, s: &Session) -> 
         s.notes,
         s.coop_outcome.map(coop_str),
         s.incomplete,
-        s.game_group_id.map(|g| g.0)
+        s.game_group_id.map(|g| g.0),
+        progress,
+        s.event_id.map(|e| e.0),
+        s.copied_from.map(|c| c.0),
+        s.copy_kept
     )
     .execute(&mut **tx)
     .await
@@ -184,6 +200,30 @@ impl SessionRepo for PgStore {
         self.load_sessions(rows).await
     }
 
+    async fn by_event(&self, event: EventId) -> Res<Option<Session>> {
+        let rows = sqlx::query_as!(
+            SessionRow,
+            "SELECT * FROM sessions WHERE event_id = $1 ORDER BY started_at DESC, id LIMIT 1",
+            event.0
+        )
+        .fetch_all(&self.pool)
+        .await
+        .map_err(be)?;
+        Ok(self.load_sessions(rows).await?.pop())
+    }
+
+    async fn copies_of(&self, original: SessionId) -> Res<Vec<Session>> {
+        let rows = sqlx::query_as!(
+            SessionRow,
+            "SELECT * FROM sessions WHERE copied_from = $1 ORDER BY started_at DESC, id",
+            original.0
+        )
+        .fetch_all(&self.pool)
+        .await
+        .map_err(be)?;
+        self.load_sessions(rows).await
+    }
+
     async fn with_participants(&self, companions: &[CompanionId]) -> Res<Vec<Session>> {
         let cids: Vec<uuid::Uuid> = companions.iter().map(|c| c.0).collect();
         let ids = sqlx::query_scalar!(
@@ -253,7 +293,8 @@ impl SessionRepo for PgStore {
         let rows = sqlx::query_as!(
             SessionRow,
             "SELECT s.id, s.owner_id, s.item_id, s.started_at, s.duration_minutes, s.location,
-                    s.notes, s.coop_outcome, s.incomplete, s.game_group_id
+                    s.notes, s.coop_outcome, s.incomplete, s.game_group_id, s.progress,
+                    s.event_id, s.copied_from, s.copy_kept
              FROM sessions s JOIN catalog_items c ON c.id = s.item_id
              WHERE s.owner_id = $1
                AND ($2::timestamptz IS NULL OR (s.started_at, s.id) < ($2, $3::uuid))
@@ -284,7 +325,8 @@ impl SessionRepo for PgStore {
         let rows = sqlx::query_as!(
             SessionRow,
             "SELECT s.id, s.owner_id, s.item_id, s.started_at, s.duration_minutes, s.location,
-                    s.notes, s.coop_outcome, s.incomplete, s.game_group_id
+                    s.notes, s.coop_outcome, s.incomplete, s.game_group_id, s.progress,
+                    s.event_id, s.copied_from, s.copy_kept
              FROM sessions s JOIN catalog_items c ON c.id = s.item_id
              WHERE EXISTS (SELECT 1 FROM session_participants p
                            WHERE p.session_id = s.id AND p.companion_id = ANY($1))
@@ -315,13 +357,15 @@ impl SessionRepo for PgStore {
             SessionRow,
             r#"WITH s AS MATERIALIZED (
                  SELECT s.id, s.owner_id, s.item_id, s.started_at, s.duration_minutes, s.location,
-                        s.notes, s.coop_outcome, s.incomplete, s.game_group_id
+                        s.notes, s.coop_outcome, s.incomplete, s.game_group_id, s.progress,
+                        s.event_id, s.copied_from, s.copy_kept
                  FROM unnest($2::timestamptz[], $3::timestamptz[]) AS sp(lo, hi)
                  JOIN sessions s ON s.owner_id = $1
                       AND s.started_at >= sp.lo AND s.started_at < sp.hi)
              SELECT s.id AS "id!", s.owner_id AS "owner_id!", s.item_id AS "item_id!",
                     s.started_at AS "started_at!", s.duration_minutes, s.location, s.notes,
-                    s.coop_outcome, s.incomplete AS "incomplete!", s.game_group_id
+                    s.coop_outcome, s.incomplete AS "incomplete!", s.game_group_id, s.progress,
+                    s.event_id, s.copied_from, s.copy_kept AS "copy_kept!"
              FROM s
              WHERE cardinality($4::text[]) = 0
                 OR (SELECT c.kind FROM catalog_items c WHERE c.id = s.item_id) = ANY($4)
@@ -350,7 +394,8 @@ impl SessionRepo for PgStore {
         let rows = sqlx::query_as!(
             SessionRow,
             "SELECT s.id, s.owner_id, s.item_id, s.started_at, s.duration_minutes, s.location,
-                    s.notes, s.coop_outcome, s.incomplete, s.game_group_id
+                    s.notes, s.coop_outcome, s.incomplete, s.game_group_id, s.progress,
+                    s.event_id, s.copied_from, s.copy_kept
              FROM sessions s JOIN catalog_items c ON c.id = s.item_id
              WHERE EXISTS (SELECT 1 FROM session_participants p
                            WHERE p.session_id = s.id AND p.companion_id = ANY($1))

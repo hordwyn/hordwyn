@@ -55,6 +55,7 @@ secrets_keys r
 session_participants r
 session_secrets r
 sessions r
+share_offers r
 signup_invites r
 source_licences r
 source_pace r
@@ -185,6 +186,7 @@ companions.merged_into uuid
 companions.created_at timestamp with time zone not null
 companions.merge_record jsonb
 companions.removed_at timestamp with time zone
+companions.receive text
 connector_credentials.id uuid not null
 connector_credentials.connector_id text not null
 connector_credentials.scope text not null
@@ -487,6 +489,13 @@ sessions.notes text
 sessions.coop_outcome text
 sessions.incomplete boolean not null default false
 sessions.game_group_id uuid
+sessions.progress jsonb
+sessions.event_id uuid
+sessions.copied_from uuid
+sessions.copy_kept boolean not null default false
+share_offers.receiver_id uuid not null
+share_offers.sharer_id uuid not null
+share_offers.created_at timestamp with time zone not null
 signup_invites.id uuid not null
 signup_invites.token_hash text not null
 signup_invites.email text
@@ -595,6 +604,7 @@ users.share_sessions boolean not null default true
 users.locale text
 users.time_zone text
 users.content_language text
+users.receive_default text not null default 'auto'::text
 == constraints
 admin_audit admin_audit_action_not_null NOT NULL action
 admin_audit admin_audit_actor_id_fkey FOREIGN KEY (actor_id) REFERENCES users(id) ON DELETE SET NULL
@@ -696,6 +706,7 @@ companions companions_name_not_null NOT NULL name
 companions companions_owner_id_fkey FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE CASCADE
 companions companions_owner_id_not_null NOT NULL owner_id
 companions companions_pkey PRIMARY KEY (id)
+companions companions_receive_check CHECK ((receive = ANY (ARRAY['auto'::text, 'ask'::text, 'hide'::text])))
 connector_credentials connector_credentials_check CHECK (((scope = 'user'::text) = (user_id IS NOT NULL)))
 connector_credentials connector_credentials_connector_id_not_null NOT NULL connector_id
 connector_credentials connector_credentials_created_at_not_null NOT NULL created_at
@@ -1028,6 +1039,8 @@ session_secrets session_secrets_token_hash_kind_key UNIQUE (token_hash, kind)
 session_secrets session_secrets_token_hash_not_null NOT NULL token_hash
 session_secrets session_secrets_value_not_null NOT NULL value
 sessions sessions_coop_outcome_check CHECK ((coop_outcome = ANY (ARRAY['won'::text, 'lost'::text, 'none'::text])))
+sessions sessions_copy_kept_not_null NOT NULL copy_kept
+sessions sessions_event_id_fkey FOREIGN KEY (event_id) REFERENCES progress_events(id) ON DELETE SET NULL
 sessions sessions_game_group_id_fkey FOREIGN KEY (game_group_id) REFERENCES game_groups(id) ON DELETE SET NULL
 sessions sessions_id_not_null NOT NULL id
 sessions sessions_incomplete_not_null NOT NULL incomplete
@@ -1037,6 +1050,12 @@ sessions sessions_owner_id_fkey FOREIGN KEY (owner_id) REFERENCES users(id) ON D
 sessions sessions_owner_id_not_null NOT NULL owner_id
 sessions sessions_pkey PRIMARY KEY (id)
 sessions sessions_started_at_not_null NOT NULL started_at
+share_offers share_offers_created_at_not_null NOT NULL created_at
+share_offers share_offers_pkey PRIMARY KEY (receiver_id, sharer_id)
+share_offers share_offers_receiver_id_fkey FOREIGN KEY (receiver_id) REFERENCES users(id) ON DELETE CASCADE
+share_offers share_offers_receiver_id_not_null NOT NULL receiver_id
+share_offers share_offers_sharer_id_fkey FOREIGN KEY (sharer_id) REFERENCES users(id) ON DELETE CASCADE
+share_offers share_offers_sharer_id_not_null NOT NULL sharer_id
 signup_invites signup_invites_created_at_not_null NOT NULL created_at
 signup_invites signup_invites_created_by_fkey FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL
 signup_invites signup_invites_expires_at_not_null NOT NULL expires_at
@@ -1151,6 +1170,8 @@ users users_created_at_not_null NOT NULL created_at
 users users_display_name_not_null NOT NULL display_name
 users users_id_not_null NOT NULL id
 users users_pkey PRIMARY KEY (id)
+users users_receive_default_check CHECK ((receive_default = ANY (ARRAY['auto'::text, 'ask'::text, 'hide'::text])))
+users users_receive_default_not_null NOT NULL receive_default
 users users_role_check CHECK ((role = ANY (ARRAY['admin'::text, 'member'::text])))
 users users_role_not_null NOT NULL role
 users users_self_companion_fk FOREIGN KEY (self_companion) REFERENCES companions(id) DEFERRABLE INITIALLY DEFERRED
@@ -1210,6 +1231,8 @@ CREATE INDEX search_docs_owner ON public.search_docs USING btree (index_name, ow
 CREATE INDEX search_docs_trgm ON public.search_docs USING gin (body gin_trgm_ops)
 CREATE INDEX search_docs_tsv ON public.search_docs USING gin (tsv)
 CREATE INDEX session_participants_companion ON public.session_participants USING btree (companion_id)
+CREATE INDEX sessions_copied_from ON public.sessions USING btree (copied_from) WHERE (copied_from IS NOT NULL)
+CREATE INDEX sessions_event ON public.sessions USING btree (event_id) WHERE (event_id IS NOT NULL)
 CREATE INDEX sessions_item ON public.sessions USING btree (item_id)
 CREATE INDEX sessions_owner_recent ON public.sessions USING btree (owner_id, started_at DESC, id DESC)
 CREATE INDEX stored_objects_asset ON public.stored_objects USING btree (asset_id) WHERE (asset_id IS NOT NULL)
@@ -1287,6 +1310,7 @@ CREATE UNIQUE INDEX session_participants_pkey ON public.session_participants USI
 CREATE UNIQUE INDEX session_secrets_pkey ON public.session_secrets USING btree (id)
 CREATE UNIQUE INDEX session_secrets_token_hash_kind_key ON public.session_secrets USING btree (token_hash, kind)
 CREATE UNIQUE INDEX sessions_pkey ON public.sessions USING btree (id)
+CREATE UNIQUE INDEX share_offers_pkey ON public.share_offers USING btree (receiver_id, sharer_id)
 CREATE UNIQUE INDEX signup_invites_pkey ON public.signup_invites USING btree (id)
 CREATE UNIQUE INDEX signup_invites_token_hash_key ON public.signup_invites USING btree (token_hash)
 CREATE UNIQUE INDEX source_licences_pkey ON public.source_licences USING btree (connector_id)
@@ -1543,6 +1567,7 @@ secrets_keys 0 d41d8cd98f00b204e9800998ecf8427e
 session_participants 0 d41d8cd98f00b204e9800998ecf8427e
 session_secrets 0 d41d8cd98f00b204e9800998ecf8427e
 sessions 0 d41d8cd98f00b204e9800998ecf8427e
+share_offers 0 d41d8cd98f00b204e9800998ecf8427e
 signup_invites 0 d41d8cd98f00b204e9800998ecf8427e
 source_licences 0 d41d8cd98f00b204e9800998ecf8427e
 source_pace 0 d41d8cd98f00b204e9800998ecf8427e

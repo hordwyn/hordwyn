@@ -123,6 +123,17 @@
             "name": "content_language"
           }
         }
+      },
+      {
+        "ordinal": 11,
+        "name": "receive_default",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "receive_default"
+          }
+        }
       }
     ],
     "parameters": {
@@ -141,7 +152,8 @@
       false,
       true,
       true,
-      true
+      true,
+      false
     ]
   },
   "hash": "606364c79e0990deb07dfbe6c32b3d302d083ec5333f3a5ce04113c38a041100"

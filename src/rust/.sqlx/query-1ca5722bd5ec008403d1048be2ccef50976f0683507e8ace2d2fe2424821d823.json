@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT s.id, s.owner_id, s.item_id, s.started_at, s.duration_minutes, s.location,\n                    s.notes, s.coop_outcome, s.incomplete, s.game_group_id\n             FROM sessions s JOIN catalog_items c ON c.id = s.item_id\n             WHERE s.owner_id = $1\n               AND ($2::timestamptz IS NULL OR (s.started_at, s.id) < ($2, $3::uuid))\n               AND ($4::timestamptz IS NULL OR s.started_at >= $4)\n               AND (cardinality($5::text[]) = 0 OR c.kind = ANY($5))\n             ORDER BY s.started_at DESC, s.id DESC\n             LIMIT $6",
+  "query": "SELECT s.id, s.owner_id, s.item_id, s.started_at, s.duration_minutes, s.location,\n                    s.notes, s.coop_outcome, s.incomplete, s.game_group_id, s.progress,\n                    s.event_id, s.copied_from, s.copy_kept\n             FROM sessions s JOIN catalog_items c ON c.id = s.item_id\n             WHERE EXISTS (SELECT 1 FROM session_participants p\n                           WHERE p.session_id = s.id AND p.companion_id = ANY($1))\n               AND EXISTS (SELECT 1 FROM unnest($2::timestamptz[], $3::timestamptz[]) AS sp(lo, hi)\n                           WHERE s.started_at >= sp.lo AND s.started_at < sp.hi)\n               AND (cardinality($4::text[]) = 0 OR c.kind = ANY($4))\n             ORDER BY s.started_at DESC, s.id DESC\n             LIMIT $5",
   "describe": {
     "columns": [
       {
@@ -112,14 +112,57 @@
             "name": "game_group_id"
           }
         }
+      },
+      {
+        "ordinal": 10,
+        "name": "progress",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "sessions",
+            "name": "progress"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "event_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "sessions",
+            "name": "event_id"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "copied_from",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "sessions",
+            "name": "copied_from"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "copy_kept",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "sessions",
+            "name": "copy_kept"
+          }
+        }
       }
     ],
     "parameters": {
       "Left": [
-        "Uuid",
-        "Timestamptz",
-        "Uuid",
-        "Timestamptz",
+        "UuidArray",
+        "TimestamptzArray",
+        "TimestamptzArray",
         "TextArray",
         "Int8"
       ]
@@ -134,8 +177,12 @@
       true,
       true,
       false,
-      true
+      true,
+      true,
+      true,
+      true,
+      false
     ]
   },
-  "hash": "74837533d16bc3813e3f56e9d5a3145a273c072e660202e8f1742fe4d570baeb"
+  "hash": "1ca5722bd5ec008403d1048be2ccef50976f0683507e8ace2d2fe2424821d823"
 }

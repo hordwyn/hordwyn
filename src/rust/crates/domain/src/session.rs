@@ -5,7 +5,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::DomainError;
 use crate::Timestamp;
-use crate::ids::{CompanionId, GameGroupId, ItemId, SessionId, UserId};
+use crate::ids::{CompanionId, EventId, GameGroupId, ItemId, SessionId, UserId};
+use crate::progress::Progress;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Participant {
@@ -83,6 +84,21 @@ pub struct Session {
     /// since, the session keeps it.
     #[serde(default)]
     pub game_group_id: Option<GameGroupId>,
+    /// What was consumed (issue #19, design Q1): the step a view "watched with" or a play
+    /// logged (an episode, a page, a position, a finish, the play). Sessions before 1.1.0
+    /// have none and pair with their view by time.
+    #[serde(default)]
+    pub progress: Option<Progress>,
+    /// The progress event this session was logged with (or added to afterwards, #13).
+    #[serde(default)]
+    pub event_id: Option<EventId>,
+    /// For a copy of somebody else's session (by hand or automatic, #19): the original.
+    #[serde(default)]
+    pub copied_from: Option<SessionId>,
+    /// The copy is the receiver's for good (design Q6): copied by hand, or changed by the
+    /// receiver since; it no longer follows an undo or delete of the original.
+    #[serde(default)]
+    pub copy_kept: bool,
 }
 
 impl Session {
@@ -167,6 +183,10 @@ mod tests {
             coop_outcome: coop,
             incomplete: false,
             game_group_id: None,
+            progress: None,
+            event_id: None,
+            copied_from: None,
+            copy_kept: false,
         }
     }
 

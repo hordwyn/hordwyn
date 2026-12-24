@@ -134,6 +134,17 @@
             "name": "removed_at"
           }
         }
+      },
+      {
+        "ordinal": 12,
+        "name": "receive",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "companions",
+            "name": "receive"
+          }
+        }
       }
     ],
     "parameters": {
@@ -152,6 +163,7 @@
       false,
       true,
       false,
+      true,
       true,
       true
     ]

@@ -38,6 +38,7 @@ impl App {
             merge: None,
             removed_at: None,
             created_at: now,
+            receive: None,
         };
         let user = User {
             id: user_id,
@@ -50,6 +51,7 @@ impl App {
             locale: None,
             content_language: None,
             time_zone: None,
+            receive_default: domain::companion::Receive::Auto,
             created_at: now,
         };
         self.repos

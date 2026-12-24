@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE users SET username = $2, display_name = $3, email = $4, role = $5,\n                              share_sessions = $6, locale = $7, time_zone = $8,\n                              content_language = $9, receive_default = $10 WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Bool",
+        "Text",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7bac9bc824ca9c67b81f9ce0916793a77e79c248d622d3d5cb13c5b761d6c192"
+}

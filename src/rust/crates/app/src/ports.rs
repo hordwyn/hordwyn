@@ -7,7 +7,7 @@
 use async_trait::async_trait;
 use domain::Timestamp;
 use domain::catalog::{CatalogItem, ExternalId};
-use domain::companion::{Companion, Invite, LinkRequest};
+use domain::companion::{Companion, Invite, LinkRequest, ShareOffer};
 use domain::edition::Edition;
 use domain::game_group::GameGroup;
 use domain::goal::Goal;
@@ -64,6 +64,12 @@ pub trait UserRepo: Send + Sync {
     /// [`RepoError::Duplicate`].
     async fn upsert_goal(&self, goal: &Goal) -> RepoResult<()>;
     async fn delete_goal(&self, id: GoalId) -> RepoResult<()>;
+    /// The receiver's open offers of earlier sessions (design Q7), oldest first.
+    async fn share_offers(&self, receiver: UserId) -> RepoResult<Vec<ShareOffer>>;
+    /// Make or renew the offer of `offer.sharer`'s earlier sessions to `offer.receiver`.
+    async fn put_share_offer(&self, offer: &ShareOffer) -> RepoResult<()>;
+    /// The offer was answered or dismissed.
+    async fn drop_share_offer(&self, receiver: UserId, sharer: UserId) -> RepoResult<()>;
 }
 
 #[async_trait]
@@ -584,6 +590,10 @@ pub trait SessionRepo: Send + Sync {
     async fn update(&self, s: &Session) -> RepoResult<()>;
     async fn delete(&self, id: SessionId) -> RepoResult<()>;
     async fn by_owner(&self, owner: UserId) -> RepoResult<Vec<Session>>;
+    /// The session logged with (or added to) the progress event `event` (#13, #19).
+    async fn by_event(&self, event: EventId) -> RepoResult<Option<Session>>;
+    /// The copies of the session `original` in other people's logs (#19, design Q6).
+    async fn copies_of(&self, original: SessionId) -> RepoResult<Vec<Session>>;
     /// Sessions in which any of `companions` participates.
     async fn with_participants(&self, companions: &[CompanionId]) -> RepoResult<Vec<Session>>;
     /// The owner's sessions in the window `w` (DEC-235): newest first by `(started_at, id)`,

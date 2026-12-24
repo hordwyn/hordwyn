@@ -2,7 +2,9 @@
 
 use app::ports::{CompanionRepo, InviteRepo, LinkRequestRepo, UserRepo};
 use async_trait::async_trait;
-use domain::companion::{Companion, Invite, LinkRequest, MergeRecord, UserSnapshot};
+use domain::companion::{
+    Companion, Invite, LinkRequest, MergeRecord, Receive, ShareOffer, UserSnapshot,
+};
 use domain::ids::{CompanionId, InviteId, LinkRequestId, UserId};
 use domain::user::User;
 use sqlx::{Postgres, Transaction};
@@ -23,6 +25,7 @@ struct UserRow {
     locale: Option<String>,
     time_zone: Option<String>,
     content_language: Option<String>,
+    receive_default: String,
 }
 
 impl TryFrom<UserRow> for User {
@@ -39,6 +42,7 @@ impl TryFrom<UserRow> for User {
             locale: r.locale,
             time_zone: r.time_zone,
             content_language: r.content_language,
+            receive_default: receive(&r.receive_default)?,
             created_at: r.created_at,
         })
     }
@@ -57,6 +61,11 @@ struct CompanionRow {
     created_at: chrono::DateTime<chrono::Utc>,
     merge_record: Option<serde_json::Value>,
     removed_at: Option<chrono::DateTime<chrono::Utc>>,
+    receive: Option<String>,
+}
+
+fn receive(word: &str) -> Result<Receive, app::ports::RepoError> {
+    Receive::parse(word).ok_or_else(|| crate::conv::corrupt("receive", word))
 }
 
 impl TryFrom<CompanionRow> for Companion {
@@ -81,6 +90,7 @@ impl TryFrom<CompanionRow> for Companion {
                 .transpose()?,
             removed_at: r.removed_at,
             created_at: r.created_at,
+            receive: r.receive.as_deref().map(receive).transpose()?,
         })
     }
 }
@@ -96,12 +106,14 @@ async fn upsert_companion(tx: &mut Transaction<'static, Postgres>, c: &Companion
     let merge = c.merge.as_ref().map(to_json).transpose()?;
     sqlx::query!(
         "INSERT INTO companions (id, owner_id, name, avatar_asset, notes, linked_user, snapshot,
-                                 is_self, merged_into, created_at, merge_record, removed_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+                                 is_self, merged_into, created_at, merge_record, removed_at,
+                                 receive)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
          ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, avatar_asset = EXCLUDED.avatar_asset,
              notes = EXCLUDED.notes, linked_user = EXCLUDED.linked_user,
              snapshot = EXCLUDED.snapshot, merged_into = EXCLUDED.merged_into,
-             merge_record = EXCLUDED.merge_record, removed_at = EXCLUDED.removed_at",
+             merge_record = EXCLUDED.merge_record, removed_at = EXCLUDED.removed_at,
+             receive = EXCLUDED.receive",
         c.id.0,
         c.owner.0,
         c.name,
@@ -113,7 +125,8 @@ async fn upsert_companion(tx: &mut Transaction<'static, Postgres>, c: &Companion
         c.merged_into.map(|m| m.0),
         c.created_at,
         merge,
-        c.removed_at
+        c.removed_at,
+        c.receive.map(Receive::as_str)
     )
     .execute(&mut **tx)
     .await
@@ -127,8 +140,9 @@ impl UserRepo for PgStore {
         let mut tx = self.begin().await?;
         sqlx::query!(
             "INSERT INTO users (id, username, display_name, email, role, self_companion, created_at,
-                                share_sessions, locale, time_zone, content_language)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
+                                share_sessions, locale, time_zone, content_language,
+                                receive_default)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)",
             user.id.0,
             user.username,
             user.display_name,
@@ -139,7 +153,8 @@ impl UserRepo for PgStore {
             user.share_sessions,
             user.locale,
             user.time_zone,
-            user.content_language
+            user.content_language,
+            user.receive_default.as_str()
         )
         .execute(&mut *tx)
         .await
@@ -190,7 +205,7 @@ impl UserRepo for PgStore {
         sqlx::query!(
             "UPDATE users SET username = $2, display_name = $3, email = $4, role = $5,
                               share_sessions = $6, locale = $7, time_zone = $8,
-                              content_language = $9 WHERE id = $1",
+                              content_language = $9, receive_default = $10 WHERE id = $1",
             user.id.0,
             user.username,
             user.display_name,
@@ -199,7 +214,8 @@ impl UserRepo for PgStore {
             user.share_sessions,
             user.locale,
             user.time_zone,
-            user.content_language
+            user.content_language,
+            user.receive_default.as_str()
         )
         .execute(&mut *tx)
         .await
@@ -240,6 +256,50 @@ impl UserRepo for PgStore {
 
     async fn delete_goal(&self, id: domain::ids::GoalId) -> Res<()> {
         self.pg_delete_goal(id).await
+    }
+
+    async fn share_offers(&self, receiver: UserId) -> Res<Vec<ShareOffer>> {
+        Ok(sqlx::query!(
+            "SELECT receiver_id, sharer_id, created_at FROM share_offers
+             WHERE receiver_id = $1 ORDER BY created_at, sharer_id",
+            receiver.0
+        )
+        .fetch_all(&self.pool)
+        .await
+        .map_err(be)?
+        .into_iter()
+        .map(|r| ShareOffer {
+            receiver: UserId(r.receiver_id),
+            sharer: UserId(r.sharer_id),
+            created_at: r.created_at,
+        })
+        .collect())
+    }
+
+    async fn put_share_offer(&self, offer: &ShareOffer) -> Res<()> {
+        sqlx::query!(
+            "INSERT INTO share_offers (receiver_id, sharer_id, created_at) VALUES ($1, $2, $3)
+             ON CONFLICT (receiver_id, sharer_id) DO UPDATE SET created_at = EXCLUDED.created_at",
+            offer.receiver.0,
+            offer.sharer.0,
+            offer.created_at
+        )
+        .execute(&self.pool)
+        .await
+        .map_err(be)?;
+        Ok(())
+    }
+
+    async fn drop_share_offer(&self, receiver: UserId, sharer: UserId) -> Res<()> {
+        sqlx::query!(
+            "DELETE FROM share_offers WHERE receiver_id = $1 AND sharer_id = $2",
+            receiver.0,
+            sharer.0
+        )
+        .execute(&self.pool)
+        .await
+        .map_err(be)?;
+        Ok(())
     }
 }
 

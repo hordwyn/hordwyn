@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO companions (id, owner_id, name, avatar_asset, notes, linked_user, snapshot,\n                                 is_self, merged_into, created_at, merge_record, removed_at,\n                                 receive)\n         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)\n         ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, avatar_asset = EXCLUDED.avatar_asset,\n             notes = EXCLUDED.notes, linked_user = EXCLUDED.linked_user,\n             snapshot = EXCLUDED.snapshot, merged_into = EXCLUDED.merged_into,\n             merge_record = EXCLUDED.merge_record, removed_at = EXCLUDED.removed_at,\n             receive = EXCLUDED.receive",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Uuid",
+        "Jsonb",
+        "Bool",
+        "Uuid",
+        "Timestamptz",
+        "Jsonb",
+        "Timestamptz",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "54ff19f22ac8db232002cd21ffc763479e723e3a3a24cd77d06b460280b94435"
+}

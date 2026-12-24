@@ -1,11 +1,11 @@
 {
   "db_name": "PostgreSQL",
-  "query": "WITH s AS MATERIALIZED (\n                 SELECT s.id, s.owner_id, s.item_id, s.started_at, s.duration_minutes, s.location,\n                        s.notes, s.coop_outcome, s.incomplete, s.game_group_id\n                 FROM unnest($2::timestamptz[], $3::timestamptz[]) AS sp(lo, hi)\n                 JOIN sessions s ON s.owner_id = $1\n                      AND s.started_at >= sp.lo AND s.started_at < sp.hi)\n             SELECT s.id AS \"id!\", s.owner_id AS \"owner_id!\", s.item_id AS \"item_id!\",\n                    s.started_at AS \"started_at!\", s.duration_minutes, s.location, s.notes,\n                    s.coop_outcome, s.incomplete AS \"incomplete!\", s.game_group_id\n             FROM s\n             WHERE cardinality($4::text[]) = 0\n                OR (SELECT c.kind FROM catalog_items c WHERE c.id = s.item_id) = ANY($4)\n             ORDER BY s.started_at DESC, s.id DESC\n             LIMIT $5",
+  "query": "SELECT * FROM sessions WHERE copied_from = $1 ORDER BY started_at DESC, id",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "id!",
+        "name": "id",
         "type_info": "Uuid",
         "origin": {
           "Table": {
@@ -16,7 +16,7 @@
       },
       {
         "ordinal": 1,
-        "name": "owner_id!",
+        "name": "owner_id",
         "type_info": "Uuid",
         "origin": {
           "Table": {
@@ -27,7 +27,7 @@
       },
       {
         "ordinal": 2,
-        "name": "item_id!",
+        "name": "item_id",
         "type_info": "Uuid",
         "origin": {
           "Table": {
@@ -38,7 +38,7 @@
       },
       {
         "ordinal": 3,
-        "name": "started_at!",
+        "name": "started_at",
         "type_info": "Timestamptz",
         "origin": {
           "Table": {
@@ -93,7 +93,7 @@
       },
       {
         "ordinal": 8,
-        "name": "incomplete!",
+        "name": "incomplete",
         "type_info": "Bool",
         "origin": {
           "Table": {
@@ -112,15 +112,55 @@
             "name": "game_group_id"
           }
         }
+      },
+      {
+        "ordinal": 10,
+        "name": "progress",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "sessions",
+            "name": "progress"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "event_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "sessions",
+            "name": "event_id"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "copied_from",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "sessions",
+            "name": "copied_from"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "copy_kept",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "sessions",
+            "name": "copy_kept"
+          }
+        }
       }
     ],
     "parameters": {
       "Left": [
-        "Uuid",
-        "TimestamptzArray",
-        "TimestamptzArray",
-        "TextArray",
-        "Int8"
+        "Uuid"
       ]
     },
     "nullable": [
@@ -133,8 +173,12 @@
       true,
       true,
       false,
-      true
+      true,
+      true,
+      true,
+      true,
+      false
     ]
   },
-  "hash": "b6ba071e37b024cf983149779e9068cc2f99cf4c6a08d6673dea87399cbab0c2"
+  "hash": "1e90885c600fc16e5558b916005b0072b274cf1ebafadcc6845dc89847dc98b3"
 }
