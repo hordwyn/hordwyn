@@ -1,0 +1,122 @@
+= Hosts on btrfs
+:description: Database storage without copy-on-write on btrfs, for the instance and a CI runner.
+
+Btrfs writes every change of a file to a new place (copy-on-write). A database rewrites small
+parts of large files all the time and forces each commit to the disk, so on btrfs, and above
+all on spinning disks, commits can take seconds. Postgres and Meilisearch run much better when
+their data directories have copy-on-write switched off (`nocow`, the file attribute `C`).
+
+What you give up on those directories: btrfs checksums and compression of the data. Postgres
+has its own page checksums (`data_checksums`), and the backup (dump plus secrets key,
+xref:operations.adoc#_backup[Backup]) stays the way back. Snapshots still work.
+
+The attribute only applies to files created after it is set. Existing data must be copied
+into a directory that already has it; the steps below do that.
+
+== Check first
+
+Run these on the host (root or `sudo`):
+
+[source,shell]
+----
+sudo btrfs balance status /       # "No balance found": no rebalance is running
+sudo btrfs scrub status /         # errors: 0
+sudo btrfs device stats /         # every counter 0
+docker info --format '{{.Driver}} {{.DockerRootDir}}'
+sudo lsattr -d "$(docker info --format '{{.DockerRootDir}}')/volumes"
+----
+
+A `C` in the `lsattr` line means new volumes are already `nocow`. If a balance or a device
+replacement is still running, wait for it to finish: it slows every write down by itself.
+
+== The instance: move the database volume to nocow
+
+Plan about 15 minutes of downtime; it grows with the database size. Run in the production
+checkout; the helper is the one of xref:operations.adoc#_the_admin_tool_in_a_container[Operations].
+
+. Back up (database dump and secrets key), as before every change:
++
+[source,shell]
+----
+dc() { docker compose --env-file config/.env -f src/docker/compose.yml "$@"; }
+mkdir -p backup && chmod 700 backup
+dc exec -T postgres pg_dump -Fc -U app app > backup/app-$(date +%F)-before-nocow.dump
+dc exec -T app cat /data/secrets.key > backup/secrets.key && chmod 600 backup/secrets.key
+ls -l backup/
+----
+. Mark the volume directory so every new volume is `nocow` from now on, then stop the stack:
++
+[source,shell]
+----
+VOLS="$(docker info --format '{{.DockerRootDir}}')/volumes"
+sudo chattr +C "$VOLS"
+dc down            # stops the containers; volumes are kept
+----
+. Copy the database volume into a `nocow` directory and swap it in. The project is named
+`tracker`, so the volume is `tracker_pg-data`; check with `docker volume ls`:
++
+[source,shell]
+----
+V="$VOLS/tracker_pg-data"
+sudo mkdir "$V/_data.nocow"
+sudo chattr +C "$V/_data.nocow"
+sudo cp -a --reflink=never "$V/_data/." "$V/_data.nocow/"
+sudo mv "$V/_data" "$V/_data.cow" && sudo mv "$V/_data.nocow" "$V/_data"
+sudo lsattr -d "$V/_data"                         # shows C
+sudo lsattr "$V/_data" | head -3                  # files show C too
+----
++
+`--reflink=never` matters: a reflink copy would share the old blocks and keep copy-on-write.
+. The same for the search index (it can also be rebuilt with `cli reindex` instead):
++
+[source,shell]
+----
+V="$VOLS/tracker_meili-data"
+sudo mkdir "$V/_data.nocow" && sudo chattr +C "$V/_data.nocow"
+sudo cp -a --reflink=never "$V/_data/." "$V/_data.nocow/"
+sudo mv "$V/_data" "$V/_data.cow" && sudo mv "$V/_data.nocow" "$V/_data"
+----
+. Start and check:
++
+[source,shell]
+----
+dc up -d --no-build
+dc logs -f app                                    # until "listening"; Ctrl+C
+dc exec app curl -fsS http://127.0.0.1:3000/healthz; echo
+----
++
+Sign in and open the library and a book once.
+. When everything works (a day later is fine), remove the old copies:
++
+[source,shell]
+----
+sudo rm -rf "$VOLS/tracker_pg-data/_data.cow" "$VOLS/tracker_meili-data/_data.cow"
+----
+
+The way back, while the old copies exist: `dc down`, swap `_data` and `_data.cow` back with
+`mv`, `dc up -d --no-build`. After they are removed: restore the dump
+(xref:operations.adoc#_restore[Restore]).
+
+== A CI runner on the same disks
+
+The test databases of CI are thrown away after each job. Since DEC-911 the CI file starts
+them without disk syncing, which removes most of the waiting. Two further options, either is
+enough:
+
+* Keep the service data in memory. In the runner's `config.toml`, in the `[runners.docker]`
+  section of the runner:
++
+[source,toml]
+----
+[runners.docker]
+  services_tmpfs = { "/var/lib/postgresql" = "rw,size=2g" }
+----
++
+Then restart the runner (`sudo gitlab-runner restart`, or `sudo systemctl restart
+gitlab-runner` where NixOS manages it; with the NixOS module, put the same setting into the
+runner's configuration there instead of editing the file by hand). Check: a pipeline's
+`upgrade-test` and `e2e` jobs log no `slow statement` lines for `COMMIT`.
+* Or mark Docker's whole data directory `nocow` before Docker creates its files: stop Docker,
+  move the directory aside, create it again with `chattr +C`, copy back with
+  `cp -a --reflink=never`, start Docker. On a host that also runs the instance, the volume
+  steps above are the smaller change.
