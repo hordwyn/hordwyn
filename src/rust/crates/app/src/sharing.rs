@@ -458,11 +458,30 @@ impl App {
             }
             return Ok(existing);
         }
-        let op = if self.op_state(actor.user_id, s.item_id, copy_id.0).await? == Some(true) {
-            uuid::Uuid::new_v5(&copy_id.0, b"claim")
-        } else {
-            copy_id.0
-        };
+        // the first op id of the series that was never undone (R3-06): a used one answers its
+        // stored event, which may be undone
+        let history = self
+            .repos
+            .progress
+            .for_item(actor.user_id, s.item_id)
+            .await?;
+        let undone: HashSet<domain::ids::EventId> = history
+            .iter()
+            .filter_map(|e| match e.progress {
+                Progress::Undo { event_id } => Some(event_id),
+                _ => None,
+            })
+            .collect();
+        let op = (0..MAX_CLAIMS)
+            .map(|n| Self::copy_op(copy_id, n))
+            .find(|op| {
+                !history
+                    .iter()
+                    .any(|e| e.client_op_id == Some(*op) && undone.contains(&e.id))
+            })
+            .ok_or_else(|| {
+                AppError::Conflict("the session was copied and undone too often".into())
+            })?;
         self.write_copy(actor, s, true, op).await
     }
 
@@ -603,6 +622,16 @@ impl App {
         Ok(out)
     }
 
+    /// Whether `receiver` may get sessions of `sharer` now: the sharer shares them and the
+    /// receiver did not choose "Don't show" (DEC-903).
+    async fn receives_from(&self, receiver: UserId, sharer: UserId) -> AppResult<bool> {
+        Ok(self
+            .user_opt(sharer)
+            .await?
+            .is_some_and(|u| u.share_sessions)
+            && self.receive_choice(receiver, sharer).await? != Receive::Hide)
+    }
+
     /// The actor's open offers of earlier sessions (Q7) with what can still be copied; an
     /// offer whose sessions are all gone, or whose sharer stopped sharing, is not shown.
     ///
@@ -614,9 +643,7 @@ impl App {
             let Some(sharer) = self.user_opt(o.sharer).await? else {
                 continue;
             };
-            if !sharer.share_sessions
-                || self.receive_choice(actor.user_id, o.sharer).await? == Receive::Hide
-            {
+            if !self.receives_from(actor.user_id, o.sharer).await? {
                 continue;
             }
             let sessions = self
@@ -657,6 +684,11 @@ impl App {
         else {
             return Ok(vec![]);
         };
+        // while the sharer does not share (or the actor hides them) the offer copies nothing
+        // and stays for later (R3-01, DEC-903)
+        if !self.receives_from(actor.user_id, sharer).await? {
+            return Ok(vec![]);
+        }
         let mut copies = Vec::new();
         if !sessions.is_empty() {
             let offered = self

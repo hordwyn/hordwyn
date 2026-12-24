@@ -964,3 +964,95 @@ async fn a_copied_page_counts_in_the_receivers_edition() {
         Progress::Paged { edition: Some(e), .. } if e == mine
     ));
 }
+
+// ------------------------------------------------------------------ code review round 3
+
+/// R3-01: an offer answered after the sharer switched "Share sessions" off copies nothing,
+/// and it is offered again when sharing is on again (DEC-903).
+#[tokio::test]
+async fn an_offer_answered_after_sharing_was_switched_off_copies_nothing() {
+    let env = TestEnv::new();
+    let p = linked(&env, true).await;
+    let movie = common::item(&env.app, "movie", "Paterson").await;
+    let entry = p.robin_entry.unwrap();
+    env.app
+        .set_receive(p.anna, entry, Some(Receive::Ask))
+        .await
+        .unwrap();
+    env.app
+        .log_view_with(
+            p.robin,
+            movie.id,
+            Progress::Finished,
+            None,
+            None,
+            vec![p.anna_entry],
+        )
+        .await
+        .unwrap();
+    env.app
+        .set_receive(p.anna, entry, Some(Receive::Auto))
+        .await
+        .unwrap();
+    let offers = env.app.share_offers(p.anna).await.unwrap();
+    let ids: Vec<_> = offers[0].sessions.iter().map(|s| s.id).collect();
+    env.app.set_privacy(p.robin, false).await.unwrap();
+    let copies = env
+        .app
+        .answer_share_offer(p.anna, p.robin.user_id, &ids)
+        .await
+        .unwrap();
+    assert_eq!(copies.len(), 0);
+    assert_eq!(env.app.my_sessions(p.anna).await.unwrap().len(), 0);
+    assert_eq!(views(&env, p.anna, movie.id).await.len(), 0);
+    env.app.set_privacy(p.robin, true).await.unwrap();
+    assert_eq!(env.app.share_offers(p.anna).await.unwrap().len(), 1);
+}
+
+/// R3-06: copy, undo, copy by hand, undo, copy by hand: one live view and one copy.
+#[tokio::test]
+async fn copying_again_after_two_undos_logs_a_live_step() {
+    let env = TestEnv::new();
+    let p = linked(&env, true).await;
+    let movie = common::item(&env.app, "movie", "Ikiru").await;
+    let e = env
+        .app
+        .log_view_with(
+            p.robin,
+            movie.id,
+            Progress::Finished,
+            None,
+            None,
+            vec![p.anna_entry],
+        )
+        .await
+        .unwrap();
+    let original = env
+        .app
+        .repos
+        .sessions
+        .by_event(e.id)
+        .await
+        .unwrap()
+        .unwrap();
+    let copy = env.app.my_sessions(p.anna).await.unwrap().remove(0);
+    env.app.undo_copy(p.anna, copy.id).await.unwrap();
+    for _ in 0..2 {
+        let mine = env.app.claim_session(p.anna, original.id).await.unwrap();
+        assert_eq!(
+            views(&env, p.anna, movie.id).await,
+            vec![Progress::Finished]
+        );
+        env.app.undo_copy(p.anna, mine.id).await.unwrap();
+        assert_eq!(views(&env, p.anna, movie.id).await.len(), 0);
+    }
+    let mine = env.app.claim_session(p.anna, original.id).await.unwrap();
+    assert_eq!(
+        views(&env, p.anna, movie.id).await,
+        vec![Progress::Finished]
+    );
+    let all = env.app.progress(p.anna, movie.id).await.unwrap();
+    let live = effective(&all);
+    assert_eq!(live.len(), 1);
+    assert_eq!(mine.event_id, Some(live[0].id));
+}
