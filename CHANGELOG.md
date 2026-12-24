@@ -95,6 +95,10 @@ Every change that is merged after v1 adds its line under "Unreleased" in the sam
 
 ### Fixed
 
+- Security updates of two libraries: `lettre` 0.11.26 (RUSTSEC-2026-0665..0669: header and SMTP
+  command injection through line breaks, a path traversal of its file transport, quadratic line
+  ending conversion, predictable MIME boundaries on wasm) and `serde_json` 1.0.157
+  (RUSTSEC-2026-0649, 0650, 0659); `serde` 1.0.230 and `ecdsa` 0.17.1 replace yanked versions.
 - The notifications page no longer stops with "This page did not start properly" for a member
   who has people in People (DEC-906).
 - Security updates of two libraries: `url` 2.5.9 (RUSTSEC-2026-0592, a stack overflow on nested
