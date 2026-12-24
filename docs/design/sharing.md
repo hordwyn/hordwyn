@@ -1,8 +1,7 @@
 # Design: sharing with linked people (1.1.0, package C: issues #13, #15, #19)
 
-Status: **draft for the owner's review** (2026-12-05). Nothing is built. Each question has one
-recommended option (marked **Recommended**) and the alternatives. The owner's rulings become
-DEC lines (next free DEC-896). #35 (Copy to my log feedback) is already on main (DEC-867).
+Status: **agreed by the owner on 2026-12-24 (DEC-896)**: every recommended option, Q1..Q9.
+Nothing is built yet. #35 (Copy to my log feedback) is already on main (DEC-867).
 
 ## 0. Where we start (code of main, 2026-12-05)
 
