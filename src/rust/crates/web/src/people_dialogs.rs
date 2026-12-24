@@ -122,10 +122,11 @@ impl Ui {
         self.merge.set(true);
     }
 
-    /// A change's outcome on the page (the error in words), then a refetch.
+    /// A change's outcome on the page (the error in words), then a refetch. It runs after an
+    /// answer: the page may be gone by then, and a disposed value is skipped (DEC-870, R3-09).
     pub fn report(self, r: Result<String, ServerFnError>) {
-        self.outcome.set(Some(r.map_err(|e| share_error(&e))));
-        self.refresh.run(());
+        let _ = self.outcome.try_set(Some(r.map_err(|e| share_error(&e))));
+        let _ = self.refresh.try_run(());
     }
 
     fn name_of(self, id: &str) -> (String, u32) {
@@ -554,5 +555,23 @@ fn Merge(ui: Ui) -> impl IntoView {
                 </form>
             </Dialog>
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// R3-09: an action's answer arrives after the People page is gone (another page was
+    /// opened meanwhile); reporting it must not panic on the disposed refresh (DEC-870).
+    #[test]
+    fn a_report_after_the_page_is_gone_is_no_panic() {
+        // the app lives on, the page under it is gone
+        let app = Owner::new();
+        let page = app.with(Owner::new);
+        let ui = page.with(|| Ui::new(Callback::new(|()| {})));
+        page.cleanup();
+        drop(page);
+        app.with(|| ui.report(Ok("done".into())));
     }
 }
