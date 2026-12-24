@@ -31,7 +31,8 @@ way *they* chose for you, on your page in their People (_Their sessions with you
 `PUT /api/v1/companions/{id}/receive`), or else by their default in _Settings > Privacy_
 (`PUT /api/v1/auth/me/receive`):
 
-Add to my log automatically (the default):: a copy lands in their log with the full step, as
+Add to my log automatically (the default for new links; a link from before 1.1.0 starts on
+  _Ask me_):: a copy lands in their log with the full step, as
   if they had logged it: the episode (an episode they watched already counts once more), the
   page or position, the finish, the play with their own score and result. The item lands in
   their library. The copy names you when they have you in their People. Your notes, location

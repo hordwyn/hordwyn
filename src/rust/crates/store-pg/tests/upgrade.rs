@@ -136,6 +136,7 @@ async fn the_previous_release_upgrades_to_this_one() {
         .execute(&db)
         .await
         .expect("the seed of the previous release on its own schema");
+    let before_sharing = link_before_sharing(&db).await;
     // the content of every table over the columns it has now, but what a release rewrites
     let mut columns = store_pg::schema::table_columns(&db).await.unwrap();
     columns.retain(|t, _| !REWRITTEN.contains(&t.as_str()));
@@ -182,6 +183,88 @@ async fn the_previous_release_upgrades_to_this_one() {
     if let Some(diff) = first_difference(&want, &got) {
         panic!("an upgraded database differs from a new one ({diff})");
     }
+    // last: it writes rows of its own
+    if before_sharing {
+        links_after_sharing(&db).await;
+    }
+}
+
+/// The id of alice's entry linked to bob that [`link_before_sharing`] adds.
+const LINKED_BEFORE: &str = "01a1d716-0000-7000-8000-0000000b1001";
+
+/// On a database from before 1.1.0 (no `companions.receive`): alice's entry for bob, linked
+/// to him, as a link accepted before the upgrade leaves it (the seeds before 1.1.0 have no
+/// link between two accounts). Whether the database is from before 1.1.0.
+async fn link_before_sharing(db: &PgPool) -> bool {
+    let columns = store_pg::schema::table_columns(db).await.unwrap();
+    if columns["companions"].iter().any(|c| c == "receive") {
+        return false;
+    }
+    sqlx::query(
+        "INSERT INTO companions (id, owner_id, name, linked_user, created_at) \
+         SELECT $1::uuid, a.id, 'Bob', b.id, now() FROM users a, users b \
+         WHERE a.username = 'alice' AND b.username = 'bob'",
+    )
+    .bind(LINKED_BEFORE)
+    .execute(db)
+    .await
+    .expect("alice's entry linked to bob");
+    true
+}
+
+/// Sharing after an upgrade from before 1.1.0 (B-1, DEC-912): a link from before keeps
+/// "Ask me" (sessions arrive as shared rows, as before), a link made after the upgrade
+/// follows the default "Add automatically" and copies a view by itself.
+async fn links_after_sharing(db: &PgPool) {
+    use domain::companion::Receive;
+    let env = common::env_on(db.clone());
+    let app = &env.app;
+    let users = env.store.list().await.expect("users");
+    let id = |name: &str| users.iter().find(|u| u.username == name).unwrap().id;
+    let (alice, bob) = (id("alice"), id("bob"));
+    assert_eq!(
+        app.receive_choice(alice, bob).await.unwrap(),
+        Receive::Ask,
+        "a link from before the upgrade keeps \"Ask me\""
+    );
+    let linked = common::count(
+        &env.store,
+        "SELECT count(*) FROM companions WHERE linked_user IS NOT NULL AND NOT is_self \
+         AND receive IS DISTINCT FROM 'ask'",
+    )
+    .await;
+    assert_eq!(linked, 0, "every link from before reads \"Ask me\"");
+    // a link made after the upgrade copies automatically
+    let (_, sharer) = common::user(app, "upgradesharer").await;
+    let (receiver_user, receiver) = common::user(app, "upgradereceiver").await;
+    let entry = app.create_companion(sharer, "Receiver").await.unwrap();
+    let req = app
+        .request_link(sharer, entry.id, receiver_user.id)
+        .await
+        .unwrap();
+    app.accept_link_adding(receiver, req.id, true)
+        .await
+        .unwrap();
+    assert_eq!(
+        app.receive_choice(receiver.user_id, sharer.user_id)
+            .await
+            .unwrap(),
+        Receive::Auto
+    );
+    let movie = common::item(app, "movie", "After the upgrade").await;
+    app.log_view_with(
+        sharer,
+        movie.id,
+        domain::progress::Progress::Finished,
+        None,
+        None,
+        vec![entry.id],
+    )
+    .await
+    .unwrap();
+    let copies = app.my_sessions(receiver).await.unwrap();
+    assert_eq!(copies.len(), 1, "the new link's view arrived by itself");
+    assert!(copies[0].copied_from.is_some());
 }
 
 /// Every account's library, items, progress, lists, people and plays through the use-cases
@@ -234,7 +317,7 @@ async fn read_back(pool: &PgPool) -> String {
             notes.extend(list.items.into_iter().filter_map(|i| i.note));
             lists += 1;
         }
-        // 1.1.0 (#19): the receive choices (none before: every one is the default "auto")
+        // 1.1.0 (#19): the receive choices (a link from before 1.1.0 reads "Ask me", DEC-912)
         // and the open offers read back; a session's step and origin decode
         for c in app.companions(me).await.expect("people") {
             if let Some(sharer) = c.linked_user.filter(|_| !c.is_self) {

@@ -20,9 +20,9 @@ Every change that is merged after v1 adds its line under "Unreleased" in the sam
   it consumed and its view (migration 0004).
 - How sessions of linked people reach you, per person on their page ("Their sessions with
   you": Add to my log automatically, Ask me, Don't show) and as a default in Settings >
-  Privacy (#19, DEC-903). The inbox notice of an automatic copy has Undo (DEC-901). After a
-  late link (or a switch to automatic) the People page offers the earlier sessions once, to
-  untick from (DEC-904).
+  Privacy (#19, DEC-903); links from before the upgrade start on Ask me (DEC-912). The
+  inbox notice of an automatic copy has Undo (DEC-901). After a late link (or a switch to
+  automatic) the People page offers the earlier sessions once, to untick from (DEC-904).
 - Accepting a link request adds the requester to your People, linked ("Add <name> to your
   people", ticked); links accepted one way show on People as "Linked with you, not in your
   people" with Add (#15, DEC-898).

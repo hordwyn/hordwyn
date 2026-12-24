@@ -16,6 +16,9 @@ ALTER TABLE companions ADD COLUMN receive text
   CHECK (receive IN ('auto', 'ask', 'hide'));
 ALTER TABLE users ADD COLUMN receive_default text NOT NULL DEFAULT 'auto'
   CHECK (receive_default IN ('auto', 'ask', 'hide'));
+-- Links that exist at the upgrade keep how they worked before, a shared row to copy ("Ask
+-- me"); links made from now on follow the default, "Add automatically" (Q4, DEC-912).
+UPDATE companions SET receive = 'ask' WHERE linked_user IS NOT NULL AND NOT is_self;
 
 -- The one-time offer of earlier sessions after a late link (Q7), until it is answered.
 CREATE TABLE share_offers (
