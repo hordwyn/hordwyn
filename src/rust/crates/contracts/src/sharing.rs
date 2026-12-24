@@ -47,6 +47,87 @@ pub struct PersonDto {
     pub decided: u32,
     pub last: Option<StatItemDto>,
     pub most_played: Option<MostPlayedDto>,
+    /// For a linked person: how their sessions reach the caller (`auto`, `ask`, `hide`,
+    /// issue #19); `null` follows the caller's default (`receive_default` of the account).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub receive: Option<String>,
+}
+
+/// An account linked to the caller that is not in the caller's People ("Linked with you,
+/// not in your people", issue #15).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
+pub struct OneWayLinkDto {
+    pub user_id: String,
+    pub name: String,
+}
+
+/// A session offered in a [`ShareOfferDto`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
+pub struct OfferedSessionDto {
+    pub id: String,
+    pub item_id: String,
+    pub title: String,
+    pub kind: String,
+    pub started_at: String,
+    /// `started_at` as a day in the reader's time zone (DEC-306).
+    pub local_day: String,
+}
+
+/// The one-time offer of the sessions a linked person logged with the caller before they
+/// arrived automatically (issue #19, design Q7).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
+pub struct ShareOfferDto {
+    pub sharer_id: String,
+    pub sharer_name: String,
+    /// Newest first.
+    pub sessions: Vec<OfferedSessionDto>,
+}
+
+/// Body of `POST /sharing/offers/{sharer_id}`: the offered sessions to copy; empty
+/// dismisses the offer.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
+pub struct OfferAnswerDto {
+    pub sessions: Vec<String>,
+}
+
+/// Body of `PUT /companions/{id}/receive` (issue #19): `auto`, `ask`, `hide`, or `null` for
+/// the caller's default.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
+pub struct ReceiveDto {
+    pub receive: Option<String>,
+}
+
+/// Body of `PUT /auth/me/receive` (issue #19): `auto`, `ask` or `hide`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
+pub struct ReceiveDefaultDto {
+    pub receive_default: String,
+}
+
+/// Body of `POST /link-requests/{id}/accept` (optional): `add_to_people` adds the requester
+/// to the caller's People, linked (issue #15); it defaults to true.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
+pub struct AcceptLinkDto {
+    #[serde(default = "crate::sharing::yes")]
+    pub add_to_people: bool,
+}
+
+pub(crate) const fn yes() -> bool {
+    true
+}
+
+/// Body of `POST /progress/{event_id}/people` (issue #13): the caller's people who join the
+/// view.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
+pub struct AddPeopleDto {
+    pub companions: Vec<String>,
 }
 
 /// Two entries whose names are equal after normalising: "Merge Lee and lee.".
@@ -72,6 +153,12 @@ pub struct PeoplePageDto {
     /// The caller's game groups (the "Game groups" tab, design.md 6.7).
     #[serde(default)]
     pub groups: Vec<crate::GameGroupDto>,
+    /// Accounts linked to the caller that are not in their People (issue #15).
+    #[serde(default)]
+    pub one_way: Vec<OneWayLinkDto>,
+    /// Open offers of earlier sessions (issue #19).
+    #[serde(default)]
+    pub offers: Vec<ShareOfferDto>,
 }
 
 /// An entry merged into another one; the merge can be undone from its record.

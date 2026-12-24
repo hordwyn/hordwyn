@@ -152,6 +152,7 @@ pub fn ItemPage() -> impl IntoView {
         refresh: Callback::new(move |()| refetch()),
     };
     reset_on_other_item(id, &ui);
+    let people = crate::add_people::AddPeopleState::provide();
     // before the first item is there (and for the ids of the panel) the plain name
     let plain = use_i18n().t("next-step-log-play");
     let play_title = Signal::derive(move || {
@@ -188,6 +189,7 @@ pub fn ItemPage() -> impl IntoView {
         // mounted once, outside the keyed view: a refetch renders the page afresh under an
         // open dialog and leaves its focus, its scroll position and its fields alone
         <WatchedSheet state=ui.watched info=ui.info companions=ui.companions/>
+        <crate::add_people::AddPeopleDialog state=people done=ui.refresh/>
         <PlaySheet state=ui.play info=ui.info title=play_title/>
         <crate::editions::EditionDialog ui=ui.edition refresh=ui.refresh/>
     }

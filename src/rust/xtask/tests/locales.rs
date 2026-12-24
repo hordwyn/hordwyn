@@ -108,6 +108,8 @@ const WEB_FAMILIES: &[&str] = &[
     "edition-lang-",
     // #10: the languages a person can read titles and names in (contracts::CONTENT_LANGUAGES)
     "names-lang-",
+    // #19: how sessions of linked people arrive (`auto`, `ask`, `hide`)
+    "sharing-receive-",
 ];
 
 #[test]

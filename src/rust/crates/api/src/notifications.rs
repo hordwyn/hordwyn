@@ -75,7 +75,25 @@ fn inbox_dto(i: &InboxItem, zone: app::time_zone::Tz) -> InboxItemDto {
         local_day: app::time_zone::local_day(i.created_at, zone),
         local_time: app::time_zone::local_time(i.created_at, zone),
         read: i.read_at.is_some(),
+        undo_copy: None,
     }
+}
+
+/// The session id of an automatic copy an inbox item announces (`copy:<id>`), when the
+/// copy is still in the reader's log: the inbox offers its Undo (issue #19).
+async fn undo_copy(s: &ApiState, a: Actor, i: &InboxItem) -> ApiResult<Option<String>> {
+    if i.event != "social.session_copied" {
+        return Ok(None);
+    }
+    let Some(id) = i
+        .dedupe_key
+        .strip_prefix("copy:")
+        .and_then(|k| Uuid::parse_str(k).ok())
+    else {
+        return Ok(None);
+    };
+    let exists = s.app.copy_exists(a, domain::ids::SessionId(id)).await?;
+    Ok(exists.then(|| id.to_string()))
 }
 
 /// Unread inbox items: one count query, for the bell on every page (design.md 3.2).
@@ -96,15 +114,19 @@ pub async fn unread_count(s: &ApiState, a: Actor) -> ApiResult<u32> {
 pub async fn inbox(s: &ApiState, a: Actor) -> ApiResult<Vec<InboxItemDto>> {
     let na = api(s)?;
     let zone = s.app.user_zone(a.user_id).await?;
-    Ok(na
+    let items = na
         .engine
         .store()
         .inbox(a.user_id, INBOX_LIMIT)
         .await
-        .map_err(ApiError::from)?
-        .iter()
-        .map(|i| inbox_dto(i, zone))
-        .collect())
+        .map_err(ApiError::from)?;
+    let mut out = Vec::with_capacity(items.len());
+    for i in &items {
+        let mut dto = inbox_dto(i, zone);
+        dto.undo_copy = undo_copy(s, a, i).await?;
+        out.push(dto);
+    }
+    Ok(out)
 }
 
 /// # Errors

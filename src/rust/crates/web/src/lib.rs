@@ -11,6 +11,7 @@
 
 mod about;
 mod account;
+mod add_people;
 mod admin;
 pub mod admin_api;
 #[cfg(feature = "ssr")]

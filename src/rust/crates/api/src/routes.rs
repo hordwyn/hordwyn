@@ -82,6 +82,13 @@ pub fn router(state: ApiState) -> axum::Router {
         .routes(routes!(request_link))
         .routes(routes!(link_requests))
         .routes(routes!(accept_link))
+        .routes(routes!(add_linked_person))
+        .routes(routes!(add_people))
+        .routes(routes!(set_receive))
+        .routes(routes!(set_receive_default))
+        .routes(routes!(undo_copy))
+        .routes(routes!(share_offers))
+        .routes(routes!(answer_offer))
         .routes(routes!(decline_link))
         .routes(routes!(unlink_companion))
         .routes(routes!(merge_companions))
@@ -540,14 +547,114 @@ async fn link_requests(
     Ok(Json(sharing::link_requests(&s, a).await?))
 }
 
+/// Accept a link request. The optional body's `add_to_people` (default true) adds the
+/// requester to the caller's People, linked (issue #15).
 #[utoipa::path(post, path = "/link-requests/{id}/accept", tag = "sharing",
-    params(("id" = String, Path)), responses((status = 200, body = CompanionDto)))]
+    request_body(content = Option<contracts::AcceptLinkDto>), params(("id" = String, Path)),
+    responses((status = 200, body = CompanionDto)))]
 async fn accept_link(
     State(s): State<ApiState>,
     Authed(a): Authed,
     Path(id): Path<String>,
+    body: axum::body::Bytes,
 ) -> ApiResult<Json<CompanionDto>> {
-    Ok(Json(sharing::accept_link(&s, a, &id).await?))
+    let add = if body.iter().all(u8::is_ascii_whitespace) {
+        true
+    } else {
+        serde_json::from_slice::<contracts::AcceptLinkDto>(&body)
+            .map_err(|e| ApiError::bad_request(e.to_string()))?
+            .add_to_people
+    };
+    Ok(Json(sharing::accept_link(&s, a, &id, add).await?))
+}
+
+/// Add an account linked to the caller ("Linked with you, not in your people") to the
+/// caller's People, linked (issue #15).
+#[utoipa::path(post, path = "/people/linked/{user_id}", tag = "sharing",
+    params(("user_id" = String, Path)),
+    responses((status = 200, body = CompanionDto), (status = 403, body = contracts::ErrorDto)))]
+async fn add_linked_person(
+    State(s): State<ApiState>,
+    Authed(a): Authed,
+    Path(user_id): Path<String>,
+) -> ApiResult<Json<CompanionDto>> {
+    Ok(Json(sharing::add_linked_person(&s, a, &user_id).await?))
+}
+
+/// "Add people" on a logged view (issue #13): they join the view's session; no second view
+/// is logged.
+#[utoipa::path(post, path = "/progress/{event_id}/people", tag = "sharing",
+    request_body = contracts::AddPeopleDto, params(("event_id" = String, Path)),
+    responses((status = 200, body = LoggedSessionDto), (status = 409, body = contracts::ErrorDto)))]
+async fn add_people(
+    State(s): State<ApiState>,
+    Authed(a): Authed,
+    Path(event_id): Path<String>,
+    Json(b): Json<contracts::AddPeopleDto>,
+) -> ApiResult<Json<LoggedSessionDto>> {
+    Ok(Json(sharing::add_people(&s, a, &event_id, b).await?))
+}
+
+/// How the sessions of the linked person of this entry reach the caller (issue #19).
+#[utoipa::path(put, path = "/companions/{id}/receive", tag = "sharing",
+    request_body = contracts::ReceiveDto, params(("id" = String, Path)),
+    responses((status = 200, body = CompanionDto), (status = 409, body = contracts::ErrorDto)))]
+async fn set_receive(
+    State(s): State<ApiState>,
+    Authed(a): Authed,
+    Path(id): Path<String>,
+    Json(b): Json<contracts::ReceiveDto>,
+) -> ApiResult<Json<CompanionDto>> {
+    Ok(Json(sharing::set_receive(&s, a, &id, b).await?))
+}
+
+/// The caller's default for sessions of linked people (Settings > Privacy, issue #19).
+#[utoipa::path(put, path = "/auth/me/receive", tag = "sharing",
+    request_body = contracts::ReceiveDefaultDto,
+    responses((status = 200, body = UserDto), (status = 422, body = contracts::ErrorDto)))]
+async fn set_receive_default(
+    State(s): State<ApiState>,
+    Authed(a): Authed,
+    Json(b): Json<contracts::ReceiveDefaultDto>,
+) -> ApiResult<Json<UserDto>> {
+    Ok(Json(sharing::set_receive_default(&s, a, b).await?))
+}
+
+/// Take back an automatic copy in the caller's log (the inbox Undo, issue #19); a copy
+/// already gone is fine.
+#[utoipa::path(post, path = "/sessions/{id}/undo-copy", tag = "sharing",
+    params(("id" = String, Path)), responses((status = 204)))]
+async fn undo_copy(
+    State(s): State<ApiState>,
+    Authed(a): Authed,
+    Path(id): Path<String>,
+) -> ApiResult<StatusCode> {
+    sharing::undo_copy(&s, a, &id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// The caller's open offers of earlier sessions (issue #19).
+#[utoipa::path(get, path = "/sharing/offers", tag = "sharing",
+    responses((status = 200, body = Vec<contracts::ShareOfferDto>)))]
+async fn share_offers(
+    State(s): State<ApiState>,
+    Authed(a): Authed,
+) -> ApiResult<Json<Vec<contracts::ShareOfferDto>>> {
+    Ok(Json(sharing::offers(&s, a).await?))
+}
+
+/// Answer an offer: the listed sessions are copied to the caller's log; an empty list
+/// dismisses it (issue #19).
+#[utoipa::path(post, path = "/sharing/offers/{sharer_id}", tag = "sharing",
+    request_body = contracts::OfferAnswerDto, params(("sharer_id" = String, Path)),
+    responses((status = 200, body = Vec<LoggedSessionDto>)))]
+async fn answer_offer(
+    State(s): State<ApiState>,
+    Authed(a): Authed,
+    Path(sharer_id): Path<String>,
+    Json(b): Json<contracts::OfferAnswerDto>,
+) -> ApiResult<Json<Vec<LoggedSessionDto>>> {
+    Ok(Json(sharing::answer_offer(&s, a, &sharer_id, b).await?))
 }
 
 #[utoipa::path(post, path = "/link-requests/{id}/decline", tag = "sharing",

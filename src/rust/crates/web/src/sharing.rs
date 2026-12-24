@@ -70,3 +70,113 @@ pub(crate) fn Privacy() -> impl IntoView {
         </section>
     }
 }
+
+/// The choices of how sessions of linked people arrive (#19, design Q4); with `default`, a
+/// first choice that follows Settings > Privacy (its label names what that is now).
+pub(crate) fn receive_options(
+    i18n: &crate::i18n::I18n,
+    default: Option<&str>,
+) -> Vec<ui::SelectOption> {
+    let word = |w: &str| i18n.t(&format!("sharing-receive-{w}"));
+    let mut out = Vec::new();
+    if let Some(d) = default {
+        out.push(ui::SelectOption {
+            value: String::new(),
+            label: i18n.t_args("sharing-receive-default", &[("choice", word(d).into())]),
+        });
+    }
+    out.extend(
+        ["auto", "ask", "hide"]
+            .into_iter()
+            .map(|w| ui::SelectOption {
+                value: w.into(),
+                label: word(w),
+            }),
+    );
+    out
+}
+
+/// Settings > Privacy: how sessions of linked people arrive unless chosen per person (#19).
+#[component]
+pub(crate) fn ReceiveDefault() -> impl IntoView {
+    let user = expect_context::<crate::app::UserResource>();
+    let value = RwSignal::new("auto".to_string());
+    Effect::new(move |_| {
+        if let Some(Ok(Some(u))) = user.get() {
+            value.set(u.receive_default.clone());
+        }
+    });
+    let message = RwSignal::new(None::<Result<String, String>>);
+    let options = receive_options(&crate::i18n::use_i18n(), None);
+    let save = Action::new(move |v: &String| {
+        let body = serde_json::json!({ "receive_default": v });
+        let i18n = crate::i18n::use_i18n();
+        async move {
+            match crate::rest::send("PUT", "/auth/me/receive", Some(body)).await {
+                Ok(()) => message.set(Some(Ok(i18n.t("privacy-saved")))),
+                Err(_) => message.set(Some(Err(i18n.t("privacy-save-failed")))),
+            }
+        }
+    });
+    view! {
+        <section class="mt-6 grid max-w-md gap-3" aria-labelledby="receive-title">
+            <h2 id="receive-title" class="font-medium">{t("sharing-receive-default-title")}</h2>
+            <form class="grid gap-3" on:submit=move |ev| { ev.prevent_default(); message.set(None); save.dispatch(value.get_untracked()); }>
+                <ui::FormField id="receive-default" label=t("sharing-receive-default-field") description=t("sharing-receive-default-hint")>
+                    <ui::Select id="receive-default" value=value options=Signal::derive(move || options.clone())/>
+                </ui::FormField>
+                <crate::settings::Outcome message=message/>
+                <div><ui::Button r#type="submit" loading=save.pending()>{t("sharing-receive-save")}</ui::Button></div>
+            </form>
+        </section>
+    }
+}
+
+/// A linked person's page: how their sessions with you arrive (#19); "As in Settings"
+/// follows the default. The outcome is the page's (`message`): the page renders this form
+/// again when its data comes back after the save, and a message of the form would go with it.
+#[component]
+pub(crate) fn PersonReceive(
+    id: String,
+    name: String,
+    receive: Option<String>,
+    message: RwSignal<Option<Result<String, String>>>,
+) -> impl IntoView {
+    let i18n = crate::i18n::use_i18n();
+    let user = expect_context::<crate::app::UserResource>();
+    let default = user
+        .get_untracked()
+        .and_then(Result::ok)
+        .flatten()
+        .map_or_else(|| "auto".to_string(), |u| u.receive_default);
+    let options = receive_options(&i18n, Some(&default));
+    let value = RwSignal::new(receive.unwrap_or_default());
+    let path = format!("/companions/{id}/receive");
+    let save = Action::new(move |v: &String| {
+        let body = serde_json::json!({ "receive": (!v.is_empty()).then(|| v.clone()) });
+        let path = path.clone();
+        let i18n = crate::i18n::use_i18n();
+        async move {
+            match crate::rest::send("PUT", &path, Some(body)).await {
+                Ok(()) => {
+                    let _ = message.try_set(Some(Ok(i18n.t("privacy-saved"))));
+                }
+                Err(e) => {
+                    let _ = message.try_set(Some(Err(share_error(&e))));
+                }
+            }
+        }
+    });
+    let hint = i18n.t_args("sharing-receive-hint", &[("name", name.into())]);
+    view! {
+        <section class="grid gap-3 rounded-xl border border-border bg-card p-4" aria-labelledby="pp-receive-h">
+            <h2 id="pp-receive-h" class="text-lg font-semibold">{t("sharing-receive")}</h2>
+            <form class="grid gap-3" on:submit=move |ev| { ev.prevent_default(); message.set(None); save.dispatch(value.get_untracked()); }>
+                <ui::FormField id="pp-receive" label=t("sharing-receive-field") description=hint>
+                    <ui::Select id="pp-receive" value=value options=Signal::derive(move || options.clone())/>
+                </ui::FormField>
+                <div><ui::Button r#type="submit" loading=save.pending()>{t("sharing-receive-save")}</ui::Button></div>
+            </form>
+        </section>
+    }
+}

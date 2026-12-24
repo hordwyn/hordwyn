@@ -372,6 +372,16 @@ fn Inbox(state: NotifyState) -> impl IntoView {
             state.refresh();
         }
     });
+    // the Undo of an automatic copy (#19, DEC-901): the copy leaves the log; the row stays
+    // and loses its button with the next read
+    let undo = Action::new(move |session: &String| {
+        let path = format!("/sessions/{session}/undo-copy");
+        async move {
+            let r = rest::send("POST", &path, None).await;
+            failed.set(r.is_err());
+            state.refresh();
+        }
+    });
     let days: Memo<Days> = Memo::new(move |_| {
         state
             .page
@@ -401,7 +411,7 @@ fn Inbox(state: NotifyState) -> impl IntoView {
                                 on:click=move |_| { all_read.dispatch(()); }>{t("notify-mark-all-read")}</Button>
                         </div>
                     })}
-                    <InboxDays days=days read=read/>
+                    <InboxDays days=days read=read undo=undo/>
                 </div>
             }
             .into_any()
@@ -412,7 +422,11 @@ fn Inbox(state: NotifyState) -> impl IntoView {
 /// The days of the inbox and their rows, each keyed: a row that arrives or is marked read
 /// changes that row only, the others keep their nodes (and the focus on one of them).
 #[component]
-fn InboxDays(days: Memo<Days>, read: Action<String, ()>) -> impl IntoView {
+fn InboxDays(
+    days: Memo<Days>,
+    read: Action<String, ()>,
+    undo: Action<String, ()>,
+) -> impl IntoView {
     let i18n = use_i18n();
     view! {
         <For each=move || days.get()
@@ -432,8 +446,8 @@ fn InboxDays(days: Memo<Days>, read: Action<String, ()>) -> impl IntoView {
                     <section aria-labelledby=id.clone()>
                         <h2 id=id.clone() class="mb-2 text-sm font-medium text-muted-foreground">{heading}</h2>
                         <ul class="grid gap-1" aria-labelledby=id.clone()>
-                            <For each=move || rows.get() key=|i| (i.id.clone(), i.read)
-                                children=move |i| view! { <InboxRow i=i read=read/> }/>
+                            <For each=move || rows.get() key=|i| (i.id.clone(), i.read, i.undo_copy.clone())
+                                children=move |i| view! { <InboxRow i=i read=read undo=undo/> }/>
                         </ul>
                     </section>
                 }
@@ -442,7 +456,7 @@ fn InboxDays(days: Memo<Days>, read: Action<String, ()>) -> impl IntoView {
 }
 
 #[component]
-fn InboxRow(i: InboxItemDto, read: Action<String, ()>) -> impl IntoView {
+fn InboxRow(i: InboxItemDto, read: Action<String, ()>, undo: Action<String, ()>) -> impl IntoView {
     let i18n = use_i18n();
     let time = clock(&i18n, &i.local_time).unwrap_or_default();
     let id = i.id.clone();
@@ -468,6 +482,14 @@ fn InboxRow(i: InboxItemDto, read: Action<String, ()>) -> impl IntoView {
                 <p class="text-sm">{i.body.clone()}</p>
                 <p class="text-xs text-muted-foreground">{time}</p>
             </div>
+            {i.undo_copy.clone().map(|session| {
+                let label = i18n.t_args("notify-undo-copy-named", &[("title", i.title.clone().into())]);
+                view! {
+                    <Button size=ButtonSize::Sm variant=ButtonVariant::Outline attr:aria-label=label
+                        attr:data-testid="nf-undo-copy"
+                        on:click=move |_| { undo.dispatch(session.clone()); }>{t("notify-undo-copy")}</Button>
+                }
+            })}
             {(!i.read).then(|| view! {
                 <Button size=ButtonSize::Sm variant=ButtonVariant::Ghost attr:aria-label=mark
                     on:click=move |_| { read.dispatch(id.clone()); }>{t("notify-mark-read")}</Button>
@@ -587,6 +609,7 @@ mod tests {
             local_day: day.into(),
             local_time: "23:30".into(),
             read: false,
+            undo_copy: None,
         }
     }
 

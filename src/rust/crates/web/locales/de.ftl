@@ -794,6 +794,46 @@ notify-event-social-link_accepted = Verknüpfung angenommen
 notify-event-social-session_shared = Sitzung mit dir geteilt
 notify-event-social-session_copied = Sitzung in dein Protokoll übernommen
 notify-event-social-share_offer = Frühere Sitzungen angeboten
+notify-undo-copy = Rückgängig
+notify-undo-copy-named = Rückgängig: { $title }
+add-people = Personen hinzufügen
+add-people-named = Personen zu { $title } hinzufügen
+add-people-title = Personen hinzufügen
+add-people-legend = Wer war dabei
+add-people-hint = Sie kommen zu diesem Eintrag dazu; er wird nicht noch einmal erfasst.
+add-people-save = Hinzufügen
+add-people-none = Wähle mindestens eine Person.
+add-people-done = Personen hinzugefügt.
+companions-accept-add = { $from } zu deinen Personen hinzufügen
+companions-one-way = Mit dir verknüpft, nicht bei deinen Personen
+companions-one-way-row = { $name } hat dich bei den eigenen Personen; du hast { $name } nicht bei deinen.
+companions-one-way-add = Hinzufügen
+companions-one-way-add-named = { $name } zu deinen Personen hinzufügen
+companions-one-way-added = { $name } ist jetzt bei deinen Personen.
+sharing-offers = Frühere Sitzungen
+sharing-offer-title = { $name } hat schon { $count ->
+    [one] eine Sitzung
+   *[other] { $count } Sitzungen
+} mit dir erfasst. In dein Protokoll übernehmen?
+sharing-offer-list = Zu übernehmende Sitzungen
+sharing-offer-add = In mein Protokoll
+sharing-offer-dismiss = Jetzt nicht
+sharing-offer-added = { $count ->
+    [one] Eine Sitzung wurde
+   *[other] { $count } Sitzungen wurden
+} in dein Protokoll übernommen.
+sharing-offer-dismissed = Nichts wurde übernommen.
+sharing-receive = Ihre Sitzungen mit dir
+sharing-receive-field = Wenn etwas mit dir erfasst wird
+sharing-receive-hint = Wie Sitzungen, die { $name } mit dir erfasst, zu dir kommen. "Automatisch in mein Protokoll" bietet auch an, was { $name } schon früher mit dir erfasst hat.
+sharing-receive-default = Wie in den Einstellungen ({ $choice })
+sharing-receive-auto = Automatisch in mein Protokoll
+sharing-receive-ask = Mich fragen
+sharing-receive-hide = Nicht anzeigen
+sharing-receive-save = Speichern
+sharing-receive-default-title = Sitzungen mit dir
+sharing-receive-default-field = Wenn eine verknüpfte Person etwas mit dir erfasst
+sharing-receive-default-hint = Für jede Person kannst du auf ihrer Seite anders wählen.
 notify-event-social-list_shared = Liste mit dir geteilt
 notify-event-boardgame-loan_due = Verliehenes Spiel bald fällig
 notify-event-boardgame-loan_overdue = Verliehenes Spiel überfällig

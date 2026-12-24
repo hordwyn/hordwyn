@@ -95,6 +95,8 @@ fn PeopleBody(page: PeoplePageDto) -> impl IntoView {
     let linked = StoredValue::new(linked);
     view! {
         {(!page.requests.is_empty()).then(|| view! { <Requests requests=page.requests.clone()/> })}
+        {(!page.offers.is_empty()).then(|| view! { <Offers offers=page.offers.clone()/> })}
+        {(!page.one_way.is_empty()).then(|| view! { <OneWay links=page.one_way.clone()/> })}
         {(!page.suggestions.is_empty()).then(|| view! { <Suggestions list=page.suggestions.clone()/> })}
         <Tabs id="pp-tabs" active=tab>
             <TabsList label=t("companions-tabs") class="w-fit">
@@ -120,12 +122,16 @@ fn PeopleBody(page: PeoplePageDto) -> impl IntoView {
 fn Requests(requests: Vec<LinkRequestDto>) -> impl IntoView {
     let i18n = use_i18n();
     let ui = expect_context::<Ui>();
+    // "Add <name> to your people", ticked (#15, DEC-898), per request
+    let add_back = RwSignal::new(std::collections::HashSet::<String>::new());
     let answer = Action::new(move |(id, from, accept): &(String, String, bool)| {
         let (id, from, accept) = (id.clone(), from.clone(), *accept);
         let i18n = use_i18n();
+        let add = !add_back.with_untracked(|s| s.contains(&id));
         async move {
             let verb = if accept { "accept" } else { "decline" };
-            let r = rest::send("POST", &format!("/link-requests/{id}/{verb}"), None).await;
+            let body = accept.then(|| serde_json::json!({ "add_to_people": add }));
+            let r = rest::send("POST", &format!("/link-requests/{id}/{verb}"), body).await;
             ui.report(r.map(|()| {
                 if accept {
                     i18n.t_args("companions-accepted", &[("from", from.into())])
@@ -153,9 +159,31 @@ fn Requests(requests: Vec<LinkRequestDto>) -> impl IntoView {
                 (r.id.clone(), r.from_name.clone(), true),
                 (r.id.clone(), r.from_name.clone(), false),
             );
+            let tick = format!("pp-add-back-{}", r.id);
+            let add_label = i18n.t_args("companions-accept-add", &from);
+            let rid = r.id.clone();
             view! {
                 <li class="grid gap-3 rounded-xl border border-info/40 bg-info-soft p-4" data-testid="pp-request">
                     <p>{text}</p>
+                    // ticked: removing the tick keeps the link one way (stored as "unticked")
+                    <div class="flex items-center gap-2">
+                        <input id=tick.clone() type="checkbox" class="size-4 rounded border-input accent-primary"
+                            prop:checked=move || !add_back.with(|s| s.contains(&rid))
+                            on:change={
+                                let rid = r.id.clone();
+                                move |ev| {
+                                    let on = event_target_checked(&ev);
+                                    add_back.update(|s| {
+                                        if on {
+                                            s.remove(&rid);
+                                        } else {
+                                            s.insert(rid.clone());
+                                        }
+                                    });
+                                }
+                            }/>
+                        <ui::Label r#for=tick>{add_label}</ui::Label>
+                    </div>
                     <div class="flex flex-wrap gap-2">
                         <Button size=ButtonSize::Sm attr:aria-label=accept_label on:click=move |_| { answer.dispatch(a.clone()); }>{t("companions-accept")}</Button>
                         <Button size=ButtonSize::Sm variant=ButtonVariant::Outline attr:aria-label=decline_label on:click=move |_| { answer.dispatch(d.clone()); }>{t("companions-decline")}</Button>
@@ -169,6 +197,134 @@ fn Requests(requests: Vec<LinkRequestDto>) -> impl IntoView {
             <h2 id="pp-requests-h" class="text-lg font-semibold">{t("companions-requests")}</h2>
             <ul class="grid gap-2">{cards}</ul>
         </section>
+    }
+}
+
+/// Accounts linked to you that are not in your People (#15, DEC-898): one line each, "Add".
+#[component]
+fn OneWay(links: Vec<contracts::OneWayLinkDto>) -> impl IntoView {
+    let i18n = use_i18n();
+    let ui = expect_context::<Ui>();
+    let add = Action::new(move |(user, name): &(String, String)| {
+        let (path, name) = (format!("/people/linked/{user}"), name.clone());
+        let i18n = use_i18n();
+        async move {
+            let r = rest::send("POST", &path, None).await;
+            ui.report(
+                r.map(|()| i18n.t_args("companions-one-way-added", &[("name", name.into())])),
+            );
+        }
+    });
+    let rows = links
+        .into_iter()
+        .map(|l| {
+            let text = i18n.t_args("companions-one-way-row", &[("name", l.name.clone().into())]);
+            let label = i18n.t_args("companions-one-way-add-named", &[("name", l.name.clone().into())]);
+            let pair = (l.user_id, l.name);
+            view! {
+                <li class="flex flex-wrap items-center gap-3 rounded-xl border border-dashed border-border p-4" data-testid="pp-one-way">
+                    <p class="min-w-0 flex-1">{text}</p>
+                    <Button size=ButtonSize::Sm variant=ButtonVariant::Outline attr:aria-label=label
+                        on:click=move |_| { add.dispatch(pair.clone()); }>{t("companions-one-way-add")}</Button>
+                </li>
+            }
+        })
+        .collect_view();
+    view! {
+        <section aria-labelledby="pp-one-way-h" class="grid max-w-4xl gap-2">
+            <h2 id="pp-one-way-h" class="text-lg font-semibold">{t("companions-one-way")}</h2>
+            <ul class="grid gap-2">{rows}</ul>
+        </section>
+    }
+}
+
+/// The one-time offers of earlier sessions (#19, design Q7, DEC-904): each lists the
+/// sessions, all ticked; "Add to my log" copies the ticked ones, "Not now" none. It stays
+/// until answered (a reload shows it again).
+#[component]
+fn Offers(offers: Vec<contracts::ShareOfferDto>) -> impl IntoView {
+    view! {
+        <section aria-label=t("sharing-offers") class="grid max-w-4xl gap-2">
+            {offers.into_iter().map(|o| view! { <Offer offer=o/> }).collect_view()}
+        </section>
+    }
+}
+
+#[component]
+fn Offer(offer: contracts::ShareOfferDto) -> impl IntoView {
+    let i18n = use_i18n();
+    let ui = expect_context::<Ui>();
+    let unticked = RwSignal::new(std::collections::HashSet::<String>::new());
+    let all: Vec<String> = offer.sessions.iter().map(|s| s.id.clone()).collect();
+    let path = format!("/sharing/offers/{}", offer.sharer_id);
+    let answer = Action::new(move |copy: &bool| {
+        let chosen: Vec<String> = if *copy {
+            all.iter()
+                .filter(|id| !unticked.with_untracked(|u| u.contains(*id)))
+                .cloned()
+                .collect()
+        } else {
+            Vec::new()
+        };
+        let (path, n) = (path.clone(), chosen.len());
+        let i18n = use_i18n();
+        async move {
+            let body = serde_json::json!({ "sessions": chosen });
+            let r = rest::send("POST", &path, Some(body)).await;
+            ui.report(r.map(|()| {
+                if n == 0 {
+                    i18n.t("sharing-offer-dismissed")
+                } else {
+                    i18n.t_args("sharing-offer-added", &[("count", n.into())])
+                }
+            }));
+        }
+    });
+    let heading = i18n.t_args(
+        "sharing-offer-title",
+        &[
+            ("name", offer.sharer_name.clone().into()),
+            ("count", offer.sessions.len().into()),
+        ],
+    );
+    let hid = format!("pp-offer-{}", offer.sharer_id);
+    let labelled_by = hid.clone();
+    let rows = offer
+        .sessions
+        .into_iter()
+        .map(|s| {
+            let box_id = format!("pp-offer-s-{}", s.id);
+            let label = format!("{} - {}", s.title, day_words(&i18n, &s.local_day));
+            let sid = s.id.clone();
+            let sid2 = s.id;
+            view! {
+                <li class="flex items-center gap-2">
+                    <input id=box_id.clone() type="checkbox" class="size-4 rounded border-input accent-primary"
+                        prop:checked=move || !unticked.with(|u| u.contains(&sid))
+                        on:change=move |ev| {
+                            let on = event_target_checked(&ev);
+                            unticked.update(|u| {
+                                if on {
+                                    u.remove(&sid2);
+                                } else {
+                                    u.insert(sid2.clone());
+                                }
+                            });
+                        }/>
+                    <ui::Label r#for=box_id>{label}</ui::Label>
+                </li>
+            }
+        })
+        .collect_view();
+    view! {
+        <div class="grid gap-3 rounded-xl border border-info/40 bg-info-soft p-4" data-testid="pp-offer" role="group" aria-labelledby=labelled_by>
+            <h2 id=hid class="font-semibold">{heading}</h2>
+            <ul class="grid gap-1" aria-label=t("sharing-offer-list")>{rows}</ul>
+            <div class="flex flex-wrap gap-2">
+                <Button size=ButtonSize::Sm loading=answer.pending() on:click=move |_| { answer.dispatch(true); }>{t("sharing-offer-add")}</Button>
+                <Button size=ButtonSize::Sm variant=ButtonVariant::Outline on:click=move |_| { answer.dispatch(false); }>{t("sharing-offer-dismiss")}</Button>
+            </div>
+        </div>
     }
 }
 
@@ -432,6 +588,7 @@ pub fn PersonPage() -> impl IntoView {
     let mut ui = Ui::new(own.wrap(Callback::new(move |()| refresh())));
     ui.leave_on_delete = true;
     provide_context(ui);
+    let people = crate::add_people::AddPeopleState::provide();
     view! {
         <p class="mb-2 text-sm"><a href="/people" class="text-primary underline">{t("companions-person-back")}</a></p>
         <div class="grid max-w-4xl gap-4">
@@ -445,6 +602,7 @@ pub fn PersonPage() -> impl IntoView {
             })}
         </div>
         <PersonDialogs ui=ui/>
+        <crate::add_people::AddPeopleDialog state=people done=ui.refresh/>
     }
 }
 
@@ -486,6 +644,10 @@ fn PersonBody(
             {most.map(|m| view! { <p class="text-sm text-muted-foreground">{m}</p> })}
             <div class="flex flex-wrap gap-2">{invite}</div>
         </header>
+        {(p.link_state == "linked").then(|| view! {
+            <crate::sharing::PersonReceive id=p.id.clone() name=name.clone() receive=p.receive.clone()
+                message=ui.outcome/>
+        })}
         <PersonHistory id=p.id.clone() name=name.clone() history=history/>
         <PersonLists name=name linked=p.link_state == "linked" lists=page.lists/>
         {(!page.merged.is_empty()).then(|| view! { <Merged merged=page.merged/> })}

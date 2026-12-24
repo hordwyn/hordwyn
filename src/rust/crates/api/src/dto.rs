@@ -31,6 +31,7 @@ pub fn user(u: &User) -> UserDto {
         locale: u.locale.clone(),
         time_zone: u.time_zone.clone(),
         content_language: u.content_language.clone(),
+        receive_default: u.receive_default.as_str().into(),
     }
 }
 
@@ -186,5 +187,6 @@ pub fn companion(c: &Companion) -> CompanionDto {
         is_self: c.is_self,
         linked_user: c.linked_user.map(|u| u.0.to_string()),
         merged_into: c.merged_into.map(|m| m.0.to_string()),
+        receive: c.receive.map(|r| r.as_str().into()),
     }
 }

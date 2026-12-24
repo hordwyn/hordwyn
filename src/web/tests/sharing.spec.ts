@@ -102,6 +102,9 @@ test("promote, accept, see history, unlink, merge and undo the merge", async ({ 
   const carlContext = await browser.newContext();
   const carl = await carlContext.newPage();
   await signUp(carl, inviteUrl, `carl${stamp}`, "Carl C.");
+  // Carl copies by hand ("Ask me", 1.1.0 #19): the shared row stays beside his copy (#35);
+  // with "Add automatically" the copy is the row (sharing-linked.spec.ts)
+  expect((await carl.request.put("/api/v1/auth/me/receive", { data: { receive_default: "ask" } })).status()).toBe(200);
   await carl.goto("/history");
   await hydrated(carl);
   const shared = carl.getByTestId("activity-row").filter({ hasText: "by Olive" }).first();

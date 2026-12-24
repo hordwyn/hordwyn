@@ -279,6 +279,7 @@ fn blank() -> PersonDto {
         decided: 0,
         last: None,
         most_played: None,
+        receive: None,
     }
 }
 

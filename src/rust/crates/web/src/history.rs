@@ -266,6 +266,7 @@ pub fn ActivityRow(
             }
         }
     });
+    let add_people = add_people_button(&i18n, &row);
     let look = if row.shared {
         "flex flex-wrap items-start gap-3 rounded-md border border-info/40 bg-info-soft px-3 py-2"
     } else {
@@ -291,9 +292,32 @@ pub fn ActivityRow(
             </span>
             {row.shared.then(|| view! { <Badge variant=BadgeVariant::Info>{t("history-shared")}</Badge> })}
             {copy}
+            {add_people}
             {undo}
         </li>
     }
+}
+
+/// "Add people" on an own view (#13): opens the page's dialog, when the page has one.
+fn add_people_button(i18n: &I18n, row: &ActivityRowDto) -> Option<impl IntoView + use<>> {
+    use_context::<crate::add_people::AddPeopleState>()
+        .zip(row.event_id.clone())
+        .filter(|_| !row.shared && crate::add_people::takes_people(row.progress.as_ref()))
+        .map(|(state, id)| {
+            let title = crate::i18n::title_text(&row.title);
+            let label = i18n.t_args("add-people-named", &[("title", title.clone().into())]);
+            let target = crate::add_people::AddPeopleTarget {
+                event_id: id,
+                label: format!("{title} - {}", what(i18n, row)),
+            };
+            view! {
+                <Button variant=ButtonVariant::Ghost size=ButtonSize::Sm attr:aria-label=label
+                    attr:data-testid="activity-add-people"
+                    on:click=move |_| state.open(target.clone())>
+                    {t("add-people")}
+                </Button>
+            }
+        })
 }
 
 fn copy_to_log(
@@ -472,6 +496,7 @@ pub fn History() -> impl IntoView {
     // change on a row) tell the same pace (LR-5)
     let own = crate::events::refresh_on_updates(crate::offline::refresh_when_online(refetch));
     let refresh = own.wrap(refetch);
+    let people = crate::add_people::AddPeopleState::provide();
     let h = Hist {
         state,
         go: go_cb,
@@ -495,6 +520,7 @@ pub fn History() -> impl IntoView {
             <Stream h=h/>
             <Side h=h/>
         </div>
+        <crate::add_people::AddPeopleDialog state=people done=refresh/>
     }
 }
 

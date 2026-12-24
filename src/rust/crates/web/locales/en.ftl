@@ -795,6 +795,46 @@ notify-event-social-link_accepted = Link accepted
 notify-event-social-session_shared = Session shared with you
 notify-event-social-session_copied = Session added to your log
 notify-event-social-share_offer = Earlier sessions offered
+notify-undo-copy = Undo
+notify-undo-copy-named = Undo: { $title }
+add-people = Add people
+add-people-named = Add people to { $title }
+add-people-title = Add people
+add-people-legend = Who was there
+add-people-hint = They join this view; it is not logged a second time.
+add-people-save = Add
+add-people-none = Choose at least one person.
+add-people-done = People added.
+companions-accept-add = Add { $from } to your people
+companions-one-way = Linked with you, not in your people
+companions-one-way-row = { $name } has you in their people; you do not have { $name } in yours.
+companions-one-way-add = Add
+companions-one-way-add-named = Add { $name } to your people
+companions-one-way-added = { $name } is in your people now.
+sharing-offers = Earlier sessions
+sharing-offer-title = { $name } logged { $count ->
+    [one] a session
+   *[other] { $count } sessions
+} with you before. Add them to your log?
+sharing-offer-list = Sessions to add
+sharing-offer-add = Add to my log
+sharing-offer-dismiss = Not now
+sharing-offer-added = { $count ->
+    [one] One session was
+   *[other] { $count } sessions were
+} added to your log.
+sharing-offer-dismissed = Nothing was added.
+sharing-receive = Their sessions with you
+sharing-receive-field = When they log something with you
+sharing-receive-hint = How sessions { $name } logs with you reach you. "Add to my log automatically" also offers what { $name } logged with you before.
+sharing-receive-default = As in Settings ({ $choice })
+sharing-receive-auto = Add to my log automatically
+sharing-receive-ask = Ask me
+sharing-receive-hide = Don't show
+sharing-receive-save = Save
+sharing-receive-default-title = Sessions with you
+sharing-receive-default-field = When a linked person logs something with you
+sharing-receive-default-hint = You can choose differently for each person on their page.
 notify-event-social-list_shared = List shared with you
 notify-event-boardgame-loan_due = Lent game due back
 notify-event-boardgame-loan_overdue = Lent game overdue

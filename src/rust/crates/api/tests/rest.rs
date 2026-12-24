@@ -2841,3 +2841,205 @@ async fn undo_of_a_view_with_a_person_removes_its_session() {
     assert_eq!(st, StatusCode::OK, "{undone}");
     assert_eq!(sessions(app).await, 0, "the undo leaves no session");
 }
+
+/// Package C of 1.1.0 over REST (#13, #15, #19): accepting without the way back and adding
+/// it later, an automatic copy with its step and the inbox Undo, people added to a view, the
+/// receive choices and the offers.
+#[allow(clippy::too_many_lines)]
+#[tokio::test]
+async fn sharing_with_linked_people_over_rest() {
+    let (s, t) = state();
+    let item = a_movie(&t, "Heat").await;
+    let id = item.id.0.to_string();
+    let app = api::router(s);
+    let anna = signed_up(&app).await;
+    let (status, _, robin) = call(
+        &app,
+        "POST",
+        "/api/v1/auth/sign-up",
+        None,
+        Some(serde_json::json!({
+            "username": "robin", "display_name": "Robin", "password": "correct horse battery"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{robin}");
+    let robin_id = robin["user"]["id"].as_str().unwrap().to_string();
+    let robin = robin["token"].as_str().unwrap().to_string();
+    let (_, _, me) = call(&app, "GET", "/api/v1/auth/me", Some(&anna), None).await;
+    let anna_id = me["id"].as_str().unwrap().to_string();
+    assert_eq!(me["receive_default"], "auto");
+    let (_, _, entry) = call(
+        &app,
+        "POST",
+        "/api/v1/companions",
+        Some(&anna),
+        Some(serde_json::json!({"name": "Robin"})),
+    )
+    .await;
+    let entry_id = entry["id"].as_str().unwrap().to_string();
+    call(
+        &app,
+        "POST",
+        &format!("/api/v1/companions/{entry_id}/link-requests"),
+        Some(&anna),
+        Some(serde_json::json!({"username": "robin"})),
+    )
+    .await;
+    let (_, _, reqs) = call(&app, "GET", "/api/v1/link-requests", Some(&robin), None).await;
+    let req = reqs[0]["id"].as_str().unwrap();
+    let (status, _, _) = call(
+        &app,
+        "POST",
+        &format!("/api/v1/link-requests/{req}/accept"),
+        Some(&robin),
+        Some(serde_json::json!({"add_to_people": false})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (_, _, page) = call(&app, "GET", "/api/v1/people", Some(&robin), None).await;
+    assert_eq!(page["one_way"][0]["user_id"], anna_id.as_str());
+    assert_eq!(page["one_way"][0]["name"], "Anna");
+    let (status, _, back) = call(
+        &app,
+        "POST",
+        &format!("/api/v1/people/linked/{anna_id}"),
+        Some(&robin),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{back}");
+    assert_eq!(back["linked_user"], anna_id.as_str());
+    let back_id = back["id"].as_str().unwrap().to_string();
+    let (_, _, page) = call(&app, "GET", "/api/v1/people", Some(&robin), None).await;
+    assert_eq!(page["one_way"], serde_json::json!([]));
+
+    // anna watches Heat with robin: it is in robin's log, with an Undo in his inbox
+    let (_, _, view) = call(
+        &app,
+        "POST",
+        &format!("/api/v1/items/{id}/progress"),
+        Some(&anna),
+        Some(serde_json::json!({"progress": {"type": "finished"}, "with": [entry_id]})),
+    )
+    .await;
+    let (_, _, his) = call(&app, "GET", "/api/v1/sessions", Some(&robin), None).await;
+    assert_eq!(his.as_array().unwrap().len(), 1, "{his}");
+    assert_eq!(his[0]["automatic"], true);
+    assert_eq!(his[0]["progress"]["type"], "finished");
+    let copy = his[0]["id"].as_str().unwrap().to_string();
+    let (_, _, hers) = call(&app, "GET", "/api/v1/sessions", Some(&anna), None).await;
+    assert_eq!(his[0]["copied_from"], hers[0]["id"]);
+    assert_eq!(hers[0]["event_id"], view["id"]);
+    let (_, _, inbox) = call(
+        &app,
+        "GET",
+        "/api/v1/notifications/inbox",
+        Some(&robin),
+        None,
+    )
+    .await;
+    let notice = inbox
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|i| i["event"] == "social.session_copied")
+        .unwrap();
+    assert_eq!(notice["undo_copy"], copy.as_str());
+    let (status, _, _) = call(
+        &app,
+        "POST",
+        &format!("/api/v1/sessions/{copy}/undo-copy"),
+        Some(&robin),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (_, _, his) = call(&app, "GET", "/api/v1/sessions", Some(&robin), None).await;
+    assert_eq!(his, serde_json::json!([]));
+    let (_, _, inbox) = call(
+        &app,
+        "GET",
+        "/api/v1/notifications/inbox",
+        Some(&robin),
+        None,
+    )
+    .await;
+    assert!(
+        inbox
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|i| i.get("undo_copy").is_none())
+    );
+
+    // people join a view afterwards
+    let (_, _, alone) = call(
+        &app,
+        "POST",
+        &format!("/api/v1/items/{id}/progress"),
+        Some(&robin),
+        Some(serde_json::json!({"progress": {"type": "finished"}})),
+    )
+    .await;
+    let eid = alone["id"].as_str().unwrap();
+    let (status, _, joined) = call(
+        &app,
+        "POST",
+        &format!("/api/v1/progress/{eid}/people"),
+        Some(&robin),
+        Some(serde_json::json!({"companions": [back_id]})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{joined}");
+    assert_eq!(joined["participants"].as_array().unwrap().len(), 2);
+    let (_, _, hers) = call(&app, "GET", "/api/v1/sessions", Some(&anna), None).await;
+    assert_eq!(
+        hers.as_array().unwrap().len(),
+        2,
+        "her copy of robin's view"
+    );
+
+    // the receive choices
+    let (status, _, c) = call(
+        &app,
+        "PUT",
+        &format!("/api/v1/companions/{back_id}/receive"),
+        Some(&robin),
+        Some(serde_json::json!({"receive": "ask"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{c}");
+    assert_eq!(c["receive"], "ask");
+    let (status, _, _) = call(
+        &app,
+        "PUT",
+        &format!("/api/v1/companions/{back_id}/receive"),
+        Some(&robin),
+        Some(serde_json::json!({"receive": "maybe"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    let (status, _, me) = call(
+        &app,
+        "PUT",
+        "/api/v1/auth/me/receive",
+        Some(&robin),
+        Some(serde_json::json!({"receive_default": "hide"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(me["receive_default"], "hide");
+    let (_, _, offers) = call(&app, "GET", "/api/v1/sharing/offers", Some(&robin), None).await;
+    assert_eq!(offers, serde_json::json!([]));
+    let (status, _, answered) = call(
+        &app,
+        "POST",
+        &format!("/api/v1/sharing/offers/{robin_id}"),
+        Some(&anna),
+        Some(serde_json::json!({"sessions": []})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(answered, serde_json::json!([]));
+}

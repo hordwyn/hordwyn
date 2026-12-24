@@ -3,9 +3,11 @@
 //! Shared by the REST handlers and the web app's server functions.
 
 use contracts::{
-    CompanionDto, InviteDto, LinkRequestDto, LocaleDto, LoggedSessionDto, ParticipantDto,
-    PrivacyDto, ShareLinkDto, SharedListDto, UserDto,
+    AddPeopleDto, CompanionDto, InviteDto, LinkRequestDto, LocaleDto, LoggedSessionDto,
+    OfferAnswerDto, OfferedSessionDto, ParticipantDto, PrivacyDto, ReceiveDefaultDto, ReceiveDto,
+    ShareLinkDto, ShareOfferDto, SharedListDto, UserDto,
 };
+use domain::companion::Receive;
 use domain::ids::{CompanionId, LinkRequestId, ListId, SessionId};
 use domain::session::Session;
 use domain::user::Actor;
@@ -80,9 +82,155 @@ pub async fn link_requests(s: &ApiState, a: Actor) -> ApiResult<Vec<LinkRequestD
 
 /// # Errors
 /// Not addressed to the caller or no longer pending.
-pub async fn accept_link(s: &ApiState, a: Actor, id: &str) -> ApiResult<CompanionDto> {
-    let c = s.app.accept_link(a, parse_id(id, LinkRequestId)?).await?;
+pub async fn accept_link(
+    s: &ApiState,
+    a: Actor,
+    id: &str,
+    add_to_people: bool,
+) -> ApiResult<CompanionDto> {
+    let c = s
+        .app
+        .accept_link_adding(a, parse_id(id, LinkRequestId)?, add_to_people)
+        .await?;
     Ok(dto::companion(&c))
+}
+
+/// Add an account linked to the caller to the caller's People, linked (issue #15).
+///
+/// # Errors
+/// `forbidden` when the account has no entry linked to the caller.
+pub async fn add_linked_person(s: &ApiState, a: Actor, user: &str) -> ApiResult<CompanionDto> {
+    let c = s
+        .app
+        .add_linked_person(a, parse_id(user, domain::ids::UserId)?)
+        .await?;
+    Ok(dto::companion(&c))
+}
+
+/// Add people to one of the caller's logged views (issue #13).
+///
+/// # Errors
+/// Not the caller's view, or people who are not the caller's.
+pub async fn add_people(
+    s: &ApiState,
+    a: Actor,
+    event: &str,
+    b: AddPeopleDto,
+) -> ApiResult<LoggedSessionDto> {
+    let with = b
+        .companions
+        .iter()
+        .map(|c| parse_id(c, CompanionId))
+        .collect::<Result<Vec<_>, _>>()?;
+    let session = s
+        .app
+        .add_people_to_view(a, parse_id(event, domain::ids::EventId)?, with)
+        .await?;
+    session_dto(s, a, &session).await
+}
+
+fn receive_word(w: &str) -> ApiResult<Receive> {
+    Receive::parse(w).ok_or_else(|| {
+        crate::ApiError::new(
+            axum::http::StatusCode::UNPROCESSABLE_ENTITY,
+            "invalid",
+            "receive must be auto, ask or hide",
+        )
+    })
+}
+
+/// How a linked person's sessions reach the caller (issue #19); `null`: the default.
+///
+/// # Errors
+/// Not the caller's entry, not linked, or an unknown word.
+pub async fn set_receive(
+    s: &ApiState,
+    a: Actor,
+    id: &str,
+    b: ReceiveDto,
+) -> ApiResult<CompanionDto> {
+    let choice = b.receive.as_deref().map(receive_word).transpose()?;
+    let c = s
+        .app
+        .set_receive(a, parse_id(id, CompanionId)?, choice)
+        .await?;
+    Ok(dto::companion(&c))
+}
+
+/// The caller's default for sessions of linked people (issue #19).
+///
+/// # Errors
+/// An unknown word.
+pub async fn set_receive_default(
+    s: &ApiState,
+    a: Actor,
+    b: ReceiveDefaultDto,
+) -> ApiResult<UserDto> {
+    let choice = receive_word(&b.receive_default)?;
+    Ok(dto::user(&s.app.set_receive_default(a, choice).await?))
+}
+
+/// Take back an automatic copy in the caller's log (the inbox Undo, issue #19).
+///
+/// # Errors
+/// Another person's session, or not a copy.
+pub async fn undo_copy(s: &ApiState, a: Actor, id: &str) -> ApiResult<()> {
+    Ok(s.app.undo_copy(a, parse_id(id, SessionId)?).await?)
+}
+
+/// The caller's open offers of earlier sessions (issue #19).
+///
+/// # Errors
+/// Storage errors.
+pub async fn offers(s: &ApiState, a: Actor) -> ApiResult<Vec<ShareOfferDto>> {
+    let zone = app::time_zone::zone_of(&s.app.user(a.user_id).await?);
+    let mut out = Vec::new();
+    for o in s.app.share_offers(a).await? {
+        let mut sessions = Vec::with_capacity(o.sessions.len());
+        for x in &o.sessions {
+            let item = s.app.catalog_item(x.item_id).await?;
+            sessions.push(OfferedSessionDto {
+                id: x.id.0.to_string(),
+                item_id: x.item_id.0.to_string(),
+                title: item.title,
+                kind: item.kind.to_string(),
+                started_at: x.started_at.to_rfc3339(),
+                local_day: app::time_zone::local_day(x.started_at, zone),
+            });
+        }
+        out.push(ShareOfferDto {
+            sharer_id: o.sharer.0.to_string(),
+            sharer_name: o.name,
+            sessions,
+        });
+    }
+    Ok(out)
+}
+
+/// Answer an offer: copy the listed sessions (empty: dismiss it).
+///
+/// # Errors
+/// Bad ids, storage errors.
+pub async fn answer_offer(
+    s: &ApiState,
+    a: Actor,
+    sharer: &str,
+    b: OfferAnswerDto,
+) -> ApiResult<Vec<LoggedSessionDto>> {
+    let ids = b
+        .sessions
+        .iter()
+        .map(|x| parse_id(x, SessionId))
+        .collect::<Result<Vec<_>, _>>()?;
+    let copies = s
+        .app
+        .answer_share_offer(a, parse_id(sharer, domain::ids::UserId)?, &ids)
+        .await?;
+    let mut out = Vec::with_capacity(copies.len());
+    for c in &copies {
+        out.push(session_dto(s, a, c).await?);
+    }
+    Ok(out)
 }
 
 /// # Errors
@@ -167,6 +315,13 @@ async fn session_dto(s: &ApiState, a: Actor, session: &Session) -> ApiResult<Log
                 winner: p.winner,
             })
             .collect(),
+        progress: session
+            .progress
+            .as_ref()
+            .and_then(|p| serde_json::to_value(p).ok()),
+        event_id: session.event_id.map(|e| e.0.to_string()),
+        copied_from: session.copied_from.map(|c| c.0.to_string()),
+        automatic: session.copied_from.is_some() && !session.copy_kept,
     })
 }
 

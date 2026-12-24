@@ -284,7 +284,7 @@ impl Backend for WebBackend {
     async fn answer_link(&self, token: &str, id: &str, accept: bool) -> BResult<()> {
         let a = self.actor(token).await?;
         if accept {
-            sharing::accept_link(&self.0, a, id).await.map(|_| ())
+            sharing::accept_link(&self.0, a, id, true).await.map(|_| ())
         } else {
             sharing::decline_link(&self.0, a, id).await
         }

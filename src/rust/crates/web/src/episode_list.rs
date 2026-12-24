@@ -473,6 +473,8 @@ pub fn EpisodeList(
                 .map_or(0, |x| x.views)
         })
     };
+    let latest = StoredValue::new(latest_views(&progress));
+    let newest_view = move |ep: Ep| latest.with_value(|l| l.get(&ep).cloned());
     let rows = crate::episode_plan::season_rows_in(&attributes, &progress, run.as_deref());
     if rows.is_empty() {
         return view! { <p class="py-4 text-sm text-muted-foreground">{t("episodes-none")}</p> }
@@ -520,7 +522,8 @@ pub fn EpisodeList(
                             {(1..=season.count).map(|e| view! {
                                 <EpisodeRow season=season.number episode=e watched=season.watched.contains(&e)
                                     next=next == Some((season.number, e)) mark=mark open_sheet=open_sheet ui=ui verb=verb
-                                    title=title_of((season.number, e)) with_season=false views=views_of((season.number, e))/>
+                                    title=title_of((season.number, e)) with_season=false views=views_of((season.number, e))
+                                    view_event=newest_view((season.number, e))/>
                             }).collect_view()}
                         </ul>
                     }.into_any());
@@ -535,7 +538,8 @@ pub fn EpisodeList(
                         {hits.into_iter().map(|(s, e)| view! {
                             <EpisodeRow season=s episode=e watched=watched((s, e))
                                 next=next == Some((s, e)) mark=mark open_sheet=open_sheet ui=ui verb=verb
-                                title=title_of((s, e)) with_season=true views=views_of((s, e))/>
+                                title=title_of((s, e)) with_season=true views=views_of((s, e))
+                                view_event=newest_view((s, e))/>
                         }).collect_view()}
                     </ul>
                 }.into_any())
@@ -636,6 +640,30 @@ fn DateChoice(bulk: BulkCtx, shown: Memo<u32>, has_dates: bool) -> impl IntoView
             <BulkDates ui=ui offered=offered missing=missing has_dates=has_dates words=words/>
         </Show>
     }
+}
+
+/// The newest view of each episode in `progress` (by `occurred_at`): its event id.
+fn latest_views(progress: &[ProgressEventDto]) -> std::collections::HashMap<Ep, String> {
+    let mut out: std::collections::HashMap<Ep, (String, String)> = std::collections::HashMap::new();
+    for e in progress {
+        if e.progress.get("type").and_then(|t| t.as_str()) != Some("episode") {
+            continue;
+        }
+        let n = |k: &str| {
+            e.progress
+                .get(k)
+                .and_then(serde_json::Value::as_u64)
+                .and_then(|v| u32::try_from(v).ok())
+        };
+        let (Some(s), Some(ep)) = (n("season"), n("episode")) else {
+            continue;
+        };
+        let newer = out.get(&(s, ep)).is_none_or(|(at, _)| e.occurred_at >= *at);
+        if newer {
+            out.insert((s, ep), (e.occurred_at.clone(), e.id.clone()));
+        }
+    }
+    out.into_iter().map(|(k, (_, id))| (k, id)).collect()
 }
 
 /// Once the list is back after "Log N again" (the refetch rebuilt it), the focus goes to the
@@ -855,6 +883,8 @@ fn EpisodeRow(
     with_season: bool,
     /// How often the episode was seen: "2x" from 2 on (issue #11).
     views: u32,
+    /// The newest view of the episode: "Watched with..." adds people to it (#13).
+    view_event: Option<String>,
 ) -> impl IntoView {
     let i18n = use_i18n();
     let busy = ui.busy;
@@ -899,11 +929,22 @@ fn EpisodeRow(
             label: i18n.t(with_button_key(verb)),
             on_select: {
                 let label = label.clone();
+                // a watched episode: the people join its newest view, nothing counts twice
+                // (#13, DEC-899); else the sheet logs the view with them
+                let add = use_context::<crate::add_people::AddPeopleState>()
+                    .zip(view_event.filter(|_| watched));
                 Callback::new(move |()| {
-                    open_sheet.run(SheetTarget {
-                        progress: serde_json::json!({"type": "episode", "season": season, "episode": episode}),
-                        label: label.clone(),
-                    });
+                    if let Some((state, id)) = add.clone() {
+                        state.open(crate::add_people::AddPeopleTarget {
+                            event_id: id,
+                            label: label.clone(),
+                        });
+                    } else {
+                        open_sheet.run(SheetTarget {
+                            progress: serde_json::json!({"type": "episode", "season": season, "episode": episode}),
+                            label: label.clone(),
+                        });
+                    }
                 })
             },
             destructive: false,
@@ -939,5 +980,33 @@ fn EpisodeRow(
                 id=crate::episode_plan::row_menu_id(here) open=open trigger_class="size-8 px-0"
                 trigger=Box::new(|| view! { <Icon name=IconName::More/> }.into_any())/>
         </li>
+    }
+}
+
+#[cfg(test)]
+mod view_tests {
+    use super::*;
+
+    fn ev(id: &str, at: &str, s: u32, e: u32) -> ProgressEventDto {
+        ProgressEventDto {
+            id: id.into(),
+            item_id: "i".into(),
+            occurred_at: at.into(),
+            progress: serde_json::json!({"type": "episode", "season": s, "episode": e}),
+            status: None,
+        }
+    }
+
+    /// #13: "Watched with..." on a watched episode adds people to its newest view.
+    #[test]
+    fn the_newest_view_of_each_episode_is_found() {
+        let found = latest_views(&[
+            ev("a", "2026-01-01T10:00:00Z", 1, 1),
+            ev("b", "2026-01-03T10:00:00Z", 1, 1),
+            ev("c", "2026-01-02T10:00:00Z", 1, 2),
+        ]);
+        assert_eq!(found.get(&(1, 1)).map(String::as_str), Some("b"));
+        assert_eq!(found.get(&(1, 2)).map(String::as_str), Some("c"));
+        assert_eq!(found.get(&(2, 1)), None);
     }
 }

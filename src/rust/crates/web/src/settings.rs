@@ -342,6 +342,7 @@ pub fn SettingsPrivacy() -> impl IntoView {
             <PageTitle text=t("privacy-title")/>
             <Lead text=t("settings-privacy-lead")/>
             <crate::sharing::Privacy/>
+            <crate::sharing::ReceiveDefault/>
             <p class="mt-6 max-w-2xl text-sm text-muted-foreground" data-testid="usage-line">{usage}</p>
         </SettingsLayout>
     }

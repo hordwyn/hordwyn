@@ -65,6 +65,7 @@ impl CardCtx {
             name: c.name.clone(),
             notes: c.notes.clone(),
             link_state: link_state.into(),
+            receive: c.linked_user.and(c.receive).map(|r| r.as_str().to_string()),
             linked_username: c.linked_user.and_then(|u| self.usernames.get(&u).cloned()),
             together: st.map_or(0, |s| s.together),
             plays: st.map_or(0, |s| s.plays),
@@ -141,6 +142,17 @@ pub async fn people_page(s: &ApiState, a: Actor) -> ApiResult<PeoplePageDto> {
             .collect(),
         suggestions,
         groups: crate::goals::game_groups(s, a).await?,
+        one_way: s
+            .app
+            .one_way_links(a)
+            .await?
+            .into_iter()
+            .map(|(u, name)| contracts::OneWayLinkDto {
+                user_id: u.0.to_string(),
+                name,
+            })
+            .collect(),
+        offers: crate::sharing::offers(s, a).await?,
     })
 }
 

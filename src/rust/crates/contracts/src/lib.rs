@@ -46,6 +46,14 @@ pub struct UserDto {
     /// `locale`, then the instance language.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub content_language: Option<String>,
+    /// How sessions of linked people arrive unless chosen per person (`auto`, `ask`,
+    /// `hide`; issue #19).
+    #[serde(default = "auto_word")]
+    pub receive_default: String,
+}
+
+fn auto_word() -> String {
+    "auto".into()
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -250,6 +258,10 @@ pub struct CompanionDto {
     pub is_self: bool,
     pub linked_user: Option<String>,
     pub merged_into: Option<String>,
+    /// For a linked entry: how that account's sessions reach the caller (`auto`, `ask`,
+    /// `hide`); `null` follows the caller's default (issue #19).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub receive: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -525,6 +537,21 @@ pub struct LoggedSessionDto {
     pub mine: bool,
     pub started_at: String,
     pub participants: Vec<ParticipantDto>,
+    /// What was consumed, in the tagged form of a progress event (issue #19); absent for a
+    /// session logged before 1.1.0.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "openapi", schema(value_type = Option<Object>))]
+    pub progress: Option<serde_json::Value>,
+    /// The progress event the session was logged with.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub event_id: Option<String>,
+    /// For a copy of somebody else's session: the original.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub copied_from: Option<String>,
+    /// An automatic copy that still follows its original (it goes when the original is
+    /// undone or deleted).
+    #[serde(default)]
+    pub automatic: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -833,6 +860,10 @@ pub struct InboxItemDto {
     #[serde(default)]
     pub local_time: String,
     pub read: bool,
+    /// For a notice of an automatic copy that is still in the reader's log: the copy's
+    /// session id, for its Undo (`POST /sessions/{id}/undo-copy`, issue #19).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub undo_copy: Option<String>,
 }
 
 /// A notification channel. `config` is tagged by `kind` (`email`, `ntfy`, `gotify`,
