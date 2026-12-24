@@ -183,7 +183,11 @@ fn with_session(state: &ApiState, token: &str, body: impl IntoResponse) -> Respo
 
 #[utoipa::path(post, path = "/auth/sign-up", tag = "auth", request_body = SignUpDto,
     responses((status = 201, body = SessionDto), (status = 403, body = contracts::ErrorDto)))]
-async fn sign_up(State(s): State<ApiState>, Json(b): Json<SignUpDto>) -> ApiResult<Response> {
+async fn sign_up(
+    State(s): State<ApiState>,
+    headers: HeaderMap,
+    Json(b): Json<SignUpDto>,
+) -> ApiResult<Response> {
     let (user, token) = s
         .auth
         .sign_up(auth::SignUp {
@@ -194,6 +198,8 @@ async fn sign_up(State(s): State<ApiState>, Json(b): Json<SignUpDto>) -> ApiResu
             invite: b.invite,
         })
         .await?;
+    crate::adopt_browser_language(&s, user.id, crate::accept_language_header(&headers)).await;
+    let user = s.app.user(user.id).await?;
     let body = SessionDto {
         token: token.0.clone(),
         user: dto::user(&user),
@@ -207,7 +213,11 @@ async fn sign_up(State(s): State<ApiState>, Json(b): Json<SignUpDto>) -> ApiResu
 
 #[utoipa::path(post, path = "/auth/sign-in", tag = "auth", request_body = SignInDto,
     responses((status = 200, body = SessionDto), (status = 401, body = contracts::ErrorDto)))]
-async fn sign_in(State(s): State<ApiState>, Json(b): Json<SignInDto>) -> ApiResult<Response> {
+async fn sign_in(
+    State(s): State<ApiState>,
+    headers: HeaderMap,
+    Json(b): Json<SignInDto>,
+) -> ApiResult<Response> {
     // `auto` mode: 403 `sso_only` (the break-glass path is `/auth/sign-in/local`)
     let token = crate::password_sign_in(&s, &b, false).await?;
     let actor = s
@@ -215,6 +225,7 @@ async fn sign_in(State(s): State<ApiState>, Json(b): Json<SignInDto>) -> ApiResu
         .session(&token.0)
         .await?
         .ok_or_else(ApiError::unauthorized)?;
+    crate::adopt_browser_language(&s, actor.user_id, crate::accept_language_header(&headers)).await;
     let user = s.app.user(actor.user_id).await?;
     let body = SessionDto {
         token: token.0.clone(),

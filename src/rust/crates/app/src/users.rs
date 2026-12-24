@@ -97,6 +97,31 @@ impl App {
         Ok(user)
     }
 
+    /// The browser's language for a member without a language for titles (sharing design
+    /// Q9): at sign-up, an accepted invite, a sign-in through the identity provider and the
+    /// next sign-in, the first language of `accept` (the `Accept-Language` header) that the
+    /// title languages offer becomes theirs. A language already chosen stays; the app
+    /// language stays automatic. Answers the language set, if one was.
+    ///
+    /// # Errors
+    /// Unknown user, storage errors.
+    pub async fn adopt_title_language(
+        &self,
+        user: UserId,
+        accept: Option<&str>,
+    ) -> AppResult<Option<&'static str>> {
+        let mut u = self.user(user).await?;
+        if u.content_language.is_some() {
+            return Ok(None);
+        }
+        let Some(lang) = accept.and_then(domain::language::from_accept_language) else {
+            return Ok(None);
+        };
+        u.content_language = Some(lang.to_string());
+        self.repos.users.update(&u).await?;
+        Ok(Some(lang))
+    }
+
     /// The language the actor reads titles and names in (issue #10, DEC-887): any language of
     /// [`domain::language::CONTENT_LANGUAGES`], stored as its ISO 639-1 code; `None` follows
     /// their app language. The episode job asks the sources in it from its next run.

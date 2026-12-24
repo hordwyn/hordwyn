@@ -4,7 +4,8 @@ import { hydrated, importDone, PASSWORD, signUp } from "./helpers";
 // Sharing with linked people (1.1.0, package C, docs/design/sharing.md): accepting a link
 // adds the requester both ways (#15), people join a logged view without a second view (#13),
 // sessions arrive in the linked person's log as they chose, with the inbox Undo, follow the
-// sharer's undo, and earlier ones are offered once (#19). Every test has accounts and items of its own.
+// sharer's undo, and earlier ones are offered once (#19); a new member's browser language
+// becomes their language for titles (Q9). Every test has accounts and items of its own.
 
 type Member = { page: Page; id: string; close: () => Promise<void> };
 
@@ -261,3 +262,13 @@ test("a late link offers the earlier sessions once, until answered", async ({ pa
   await anna.close();
 });
 
+test("a new member's browser language becomes the language for titles", async ({ browser }) => {
+  const context = await browser.newContext({ locale: "ru-RU" });
+  const page = await context.newPage();
+  await signUp(page, `ru${Date.now()}`, "Rus");
+  const me = await (await page.request.get("/api/v1/auth/me")).json();
+  expect(me.content_language).toBe("ru");
+  // the app language stays automatic
+  expect(me.locale ?? null).toBeNull();
+  await context.close();
+});

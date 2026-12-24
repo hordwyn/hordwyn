@@ -47,6 +47,27 @@ pub const CONTENT_LANGUAGES: &[(&str, &str)] = &[
     ("zh", "zho"),
 ];
 
+/// The first language of a browser's `Accept-Language` header (highest weight first, then the
+/// order given) that [`CONTENT_LANGUAGES`] offers; weight 0 is refused (sharing design Q9).
+#[must_use]
+pub fn from_accept_language(header: &str) -> Option<&'static str> {
+    let mut tags: Vec<(f32, usize, &str)> = header
+        .split(',')
+        .enumerate()
+        .filter_map(|(i, part)| {
+            let mut it = part.trim().split(';');
+            let tag = it.next()?.trim();
+            let q: f32 = it
+                .find_map(|p| p.trim().strip_prefix("q=").and_then(|q| q.parse().ok()))
+                .unwrap_or(1.0);
+            (q > 0.0 && !tag.is_empty()).then_some((q, i, tag))
+        })
+        .collect();
+    tags.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
+    tags.into_iter()
+        .find_map(|(_, _, tag)| content_language(tag))
+}
+
 /// The offered ISO 639-1 code of a language tag (`de`, `de-DE`, `deu`, `ger`, any case);
 /// `None` for a language not offered.
 #[must_use]
@@ -127,6 +148,23 @@ pub fn placeholder_episode_name(name: &str, number: u32) -> bool {
                 && PLACEHOLDER_WORDS.contains(&word.to_lowercase().as_str())
         }
         _ => false,
+    }
+}
+
+#[cfg(test)]
+mod accept_tests {
+    use super::*;
+
+    /// Q9 of sharing: the first browser language the list offers, by weight then order.
+    #[test]
+    fn the_first_offered_browser_language_is_taken() {
+        assert_eq!(from_accept_language("ru-RU,ru;q=0.9,en;q=0.8"), Some("ru"));
+        assert_eq!(from_accept_language("en;q=0.5, de-AT"), Some("de"));
+        // a language the sources do not offer is passed over
+        assert_eq!(from_accept_language("xx, eo;q=0.9, uk;q=0.8"), Some("uk"));
+        assert_eq!(from_accept_language("*"), None);
+        assert_eq!(from_accept_language(""), None);
+        assert_eq!(from_accept_language("de;q=0"), None);
     }
 }
 

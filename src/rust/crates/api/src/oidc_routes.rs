@@ -249,6 +249,11 @@ async fn oidc_callback(
             hint,
         }) => {
             audit_provider_sign_in(&s, &token.0, "oidc").await;
+            // the browser's language for a member without a language for titles (Q9)
+            if let Ok(Some(actor)) = s.auth.session(&token.0).await {
+                let accept = crate::accept_language_header(&parts.headers);
+                crate::adopt_browser_language(&s, actor.user_id, accept).await;
+            }
             let mut resp = redirect(&s, &return_to);
             let headers = resp.headers_mut();
             headers.append(

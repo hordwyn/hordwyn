@@ -616,6 +616,51 @@ async fn a_person_added_to_a_view_afterwards_gets_it_automatically() {
     assert_eq!(views(&env, p.anna, show.id).await, vec![episode(2, 1)]);
 }
 
+// ------------------------------------------------------------------ Q9 browser language
+
+#[tokio::test]
+async fn the_browser_language_becomes_the_title_language_once() {
+    let env = TestEnv::new();
+    let (robin, actor) = common::user(&env, "robin").await;
+    assert_eq!(robin.content_language, None);
+    let set = env
+        .app
+        .adopt_title_language(robin.id, Some("ru-RU,ru;q=0.9,en;q=0.8"))
+        .await
+        .unwrap();
+    assert_eq!(set, Some("ru"));
+    let u = env.app.user(robin.id).await.unwrap();
+    assert_eq!(u.content_language.as_deref(), Some("ru"));
+    assert_eq!(u.locale, None, "the app language stays automatic");
+    // a chosen language stays
+    env.app
+        .set_content_language(actor, Some("de"))
+        .await
+        .unwrap();
+    assert_eq!(
+        env.app
+            .adopt_title_language(robin.id, Some("fr"))
+            .await
+            .unwrap(),
+        None
+    );
+    let u = env.app.user(robin.id).await.unwrap();
+    assert_eq!(u.content_language.as_deref(), Some("de"));
+    // nothing offered, nothing set
+    let (ben, _) = common::user(&env, "ben").await;
+    assert_eq!(
+        env.app
+            .adopt_title_language(ben.id, Some("xx"))
+            .await
+            .unwrap(),
+        None
+    );
+    assert_eq!(
+        env.app.adopt_title_language(ben.id, None).await.unwrap(),
+        None
+    );
+}
+
 // ------------------------------------------------------------------ #19 earlier sessions
 
 #[tokio::test]

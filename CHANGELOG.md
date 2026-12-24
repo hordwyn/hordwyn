@@ -35,6 +35,10 @@ Every change that is merged after v1 adds its line under "Unreleased" in the sam
   takes an optional `{"add_to_people": bool}`; sessions carry `progress`, `event_id`,
   `copied_from` and `automatic`, the user `receive_default`, companions and people cards
   `receive`, inbox items `undo_copy`, the people page `one_way` and `offers` (DEC-907).
+- A new member's "Language for titles and names" is the first browser language the sources
+  offer: at sign-up, an accepted invite and the first sign-in through the identity provider;
+  members without one get it at their next sign-in. The app language stays automatic
+  (DEC-908).
 - The running version is shown under the account menu and on the You page, and a new About
   page (account menu) shows version and commit, source, release
   notes, documentation, how to report a security problem, the licence, the third-party

@@ -130,6 +130,12 @@ impl Backend for WebBackend {
         self.session(t.0).await
     }
 
+    async fn adopt_language(&self, token: &str, accept: Option<String>) {
+        if let Ok(Some(actor)) = self.0.auth.session(token).await {
+            api::adopt_browser_language(&self.0, actor.user_id, accept.as_deref()).await;
+        }
+    }
+
     async fn sign_out(&self, token: &str) {
         let _ = self.0.auth.sign_out(token).await;
     }

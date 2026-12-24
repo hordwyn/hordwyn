@@ -361,6 +361,8 @@ async fn env_provider_full_code_exchange_and_read_only_row() {
         (u["username"].as_str(), u["role"].as_str()),
         (Some("anna.admin"), Some("admin"))
     );
+    // the browser's language (the request says `en`) is her language for titles (sharing Q9)
+    assert_eq!(u["content_language"], "en");
     // PKCE: the token request carried the verifier (the issuer checked it against S256)
     let token =
         t.a.requests()

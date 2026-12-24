@@ -46,6 +46,24 @@ pub use sso_routes::{
     AutoRedirect, SIGNED_OUT_PATH, auto_redirect, password_sign_in, sign_out_location, with_body,
 };
 
+/// The browser's language becomes the language for titles of a member who has none (sharing
+/// design Q9): after a sign-up (with or without an invite) and a sign-in (by password or
+/// through the identity provider). `accept` is the request's `Accept-Language`. A failure is
+/// logged; the sign-in stands. Also used by the web backend.
+pub async fn adopt_browser_language(s: &ApiState, user: domain::ids::UserId, accept: Option<&str>) {
+    if let Err(e) = s.app.adopt_title_language(user, accept).await {
+        tracing::warn!(error = %e, "taking the browser's language failed");
+    }
+}
+
+/// The `Accept-Language` header of a request, if readable.
+#[must_use]
+pub fn accept_language_header(headers: &axum::http::HeaderMap) -> Option<&str> {
+    headers
+        .get(axum::http::header::ACCEPT_LANGUAGE)
+        .and_then(|v| v.to_str().ok())
+}
+
 /// User DTO (also used by the web backend).
 #[must_use]
 pub fn dto_user(u: &domain::user::User) -> contracts::UserDto {

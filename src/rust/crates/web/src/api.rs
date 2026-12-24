@@ -43,6 +43,15 @@ pub(crate) mod server {
         crate::i18n::negotiated(accept)
     }
 
+    /// The request's `Accept-Language` as sent (for the language for titles, Q9 of sharing).
+    pub async fn accept_language() -> Option<String> {
+        let headers: HeaderMap = leptos_axum::extract().await.ok()?;
+        headers
+            .get(axum::http::header::ACCEPT_LANGUAGE)
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_string)
+    }
+
     pub async fn require_token(b: &dyn Backend) -> Result<String, ServerFnError> {
         token(b)
             .await
@@ -97,6 +106,8 @@ pub async fn sign_in(
         })
         .await
         .map_err(server::code)?;
+    b.adopt_language(&s.token, server::accept_language().await)
+        .await;
     server::set_session(b.as_ref(), &s.token, i64::from(b.session_days()) * 86_400);
     Ok(s.user)
 }
@@ -120,6 +131,8 @@ pub async fn sign_up(
         })
         .await
         .map_err(server::code)?;
+    b.adopt_language(&s.token, server::accept_language().await)
+        .await;
     server::set_session(b.as_ref(), &s.token, i64::from(b.session_days()) * 86_400);
     Ok(s.user)
 }

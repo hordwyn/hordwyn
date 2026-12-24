@@ -159,13 +159,18 @@ fn session_response(s: &ApiState, token: &SessionToken, user: contracts::UserDto
 #[utoipa::path(post, path = "/auth/sign-in/local", tag = "auth", request_body = SignInDto,
     responses((status = 200, body = SessionDto), (status = 401, body = ErrorDto),
               (status = 403, body = ErrorDto), (status = 429, body = ErrorDto)))]
-async fn local_sign_in(State(s): State<ApiState>, Json(b): Json<SignInDto>) -> ApiResult<Response> {
+async fn local_sign_in(
+    State(s): State<ApiState>,
+    headers: axum::http::HeaderMap,
+    Json(b): Json<SignInDto>,
+) -> ApiResult<Response> {
     let token = password_sign_in(&s, &b, true).await?;
     let actor = s
         .auth
         .session(&token.0)
         .await?
         .ok_or_else(ApiError::unauthorized)?;
+    crate::adopt_browser_language(&s, actor.user_id, crate::accept_language_header(&headers)).await;
     let user = crate::dto::user(&s.app.user(actor.user_id).await?);
     Ok(session_response(&s, &token, user))
 }

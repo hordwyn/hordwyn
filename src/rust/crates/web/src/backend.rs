@@ -107,6 +107,9 @@ pub trait Backend: Send + Sync {
     async fn setup_gate(&self) -> (bool, bool);
     async fn sign_in(&self, b: SignInDto) -> BResult<SessionDto>;
     async fn sign_up(&self, b: SignUpDto) -> BResult<SessionDto>;
+    /// After a sign-up or sign-in: the browser's language (`accept`, the `Accept-Language`
+    /// header) for a member without a language for titles (sharing design Q9).
+    async fn adopt_language(&self, token: &str, accept: Option<String>);
     async fn sign_out(&self, token: &str);
     /// Username availability (normalised like sign-up, rate limited, DEC-184).
     async fn username_available(

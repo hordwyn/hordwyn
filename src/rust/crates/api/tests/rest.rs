@@ -3043,3 +3043,51 @@ async fn sharing_with_linked_people_over_rest() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(answered, serde_json::json!([]));
 }
+
+/// Sharing design Q9: the browser's first language the title languages offer becomes the
+/// language for titles at sign-up, and at the next sign-in of a member without one; the app
+/// language stays automatic.
+#[tokio::test]
+async fn the_browser_language_is_the_language_for_titles_of_a_new_member() {
+    let (s, _t) = state();
+    let app = api::router(s);
+    let _admin = signed_up(&app).await;
+    let send = |uri: &str, body: serde_json::Value, lang: &str| {
+        Request::builder()
+            .method("POST")
+            .uri(uri)
+            .header(header::CONTENT_TYPE, "application/json")
+            .header(header::ACCEPT_LANGUAGE, lang)
+            .body(Body::from(body.to_string()))
+            .unwrap()
+    };
+    let read = |resp: axum::response::Response| async move {
+        let bytes = resp.into_body().collect().await.unwrap().to_bytes();
+        serde_json::from_slice::<serde_json::Value>(&bytes).unwrap()
+    };
+    let resp = app
+        .clone()
+        .oneshot(send(
+            "/api/v1/auth/sign-up",
+            serde_json::json!({"username": "robin", "display_name": "Robin",
+                "password": "correct horse battery"}),
+            "ru-RU,ru;q=0.9,en;q=0.8",
+        ))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::CREATED);
+    let body = read(resp).await;
+    assert_eq!(body["user"]["content_language"], "ru");
+    assert_eq!(body["user"]["locale"], serde_json::Value::Null);
+    // a later sign-in with another browser keeps the language
+    let resp = app
+        .clone()
+        .oneshot(send(
+            "/api/v1/auth/sign-in",
+            serde_json::json!({"username": "robin", "password": "correct horse battery"}),
+            "de",
+        ))
+        .await
+        .unwrap();
+    assert_eq!(read(resp).await["user"]["content_language"], "ru");
+}
