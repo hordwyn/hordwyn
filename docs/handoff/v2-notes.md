@@ -230,3 +230,17 @@ maintenance is on.
   apply, progress and outcome of queued work, audit rows, what stays shell-only (secrets,
   admin escape hatches). Tracked as a GitLab issue in milestone 1.1.0; design before code.
 - Owner, 2026-11-20: #11 and #14 apply to every kind (movies, books, games, ...), not only episodes. 1.1.0 scope: DEC-866, docs/handoff/1.1.0-plan.md.
+
+## Addition (owner, 2026-12-24): audiobooks from Audiobookshelf and gPodder
+
+A user of the owner's instance asked for (owner relayed, in German: "Support fuer Audiobooks
+via Gpodder", "Support fuer Audiobookshelf (Audiobooks, Ebooks)"):
+
+- **Audiobookshelf** (self-hosted server for audiobooks and ebooks): what a person listens to
+  or reads there arrives in Hordwyn with its progress and finish, possibly an import of the
+  library and history. Issue #36, milestone Later 1.x.
+- **gPodder sync** (the protocol of gpodder.net / Nextcloud gpodder-sync, used by AntennaPod and
+  others): subscriptions and play positions of podcasts and audiobooks. gPodder itself is GPL:
+  API docs only, no code (DEC-169). Issue #37, milestone Later 1.x.
+- To check before a design: what the user runs exactly, the APIs and their terms, matching to
+  our sources, audiobooks staying their own kind (DEC-871).
