@@ -44,10 +44,12 @@ Ask me:: the session shows in their _History_ as a shared row; _Copy to my log_
   (`POST /api/v1/sessions/{id}/claim`) copies it once.
 Don't show:: nothing shows and nothing is announced.
 
-An automatic copy follows the original: when you undo your log or delete the session, the
-copy goes too, unless the other person changed it meanwhile (added people to it, or copied it
-by hand). A copy made by hand always stays. Changes you make later do not travel; people you
-add to a view afterwards get it as they chose.
+An automatic copy follows the original: when you undo your log (within the 24 hours of Undo),
+the copy goes too, unless the other person changed it meanwhile (added people to it, or copied
+it by hand). A copy made by hand always stays. Changes you make later do not travel; people
+you add to a view afterwards get it as they chose. A session cannot be deleted in 1.1.0 (no
+page, no REST route): after the 24 hours of Undo a mistaken session stays, and each linked
+person takes their copy back with the _Undo_ of their inbox notice.
 
 When a link starts, or someone switches you to _Add to my log automatically_, they are offered
 once the sessions you logged with them before (_People_ page, and an inbox notice; the list

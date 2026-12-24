@@ -29,7 +29,8 @@ Released <YYYY-MM-DD>, tag `v1.1.0`. Changes in detail: `CHANGELOG.md`, section 
   Settings > Privacy: "Add to my log automatically" (the default for new links), "Ask me" (a
   shared row to copy, as before; links from before the upgrade keep it) or "Don't show". A
   step they logged themselves within 3 hours is not counted twice: the copy joins their view.
-  A copy goes when you undo or delete the original, unless the other person changed it.
+  A copy goes when you undo the original (within the 24 hours of Undo), unless the other
+  person changed it.
   After a late link the sessions from before are offered once.
 * Accepting a link request adds the requester to your People ("Add <name> to your people",
   ticked); "Add people" adds people to a view you logged without logging it again.
@@ -106,7 +107,10 @@ Skipping versions: from 1.0.0 the upgrade goes in one step.
   after a late link) adds a show or a book to the library without the episode or the page,
   as in 1.0.
 * A change of a session after it was shared (people added by the sharer) does not travel to
-  copies that exist; only an undo or a delete does.
+  copies that exist; only an undo does.
+* A session cannot be deleted (no page, no REST route): after the 24 hours of Undo a
+  mistaken session stays in your log, and each linked person takes their copy back with the
+  Undo of their inbox notice. A delete action is planned for 1.2.0.
 
 == Rollback
 
