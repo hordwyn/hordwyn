@@ -862,3 +862,105 @@ async fn a_step_both_logged_the_same_evening_counts_once() {
         env.clock.advance(chrono::Duration::days(1));
     }
 }
+
+// ------------------------------------------------------------------ copied pages (DEC-914)
+
+fn hardcover(pages: u32) -> app::EditionChoice {
+    app::EditionChoice::Manual(app::ManualEdition {
+        format: Some(domain::edition::EditionFormat::Hardcover),
+        publisher: None,
+        year: None,
+        pages: Some(pages),
+        isbn: None,
+    })
+}
+
+async fn pages_read(env: &TestEnv, who: Actor, item: ItemId) -> u64 {
+    env.app
+        .library_row(who, item)
+        .await
+        .unwrap()
+        .summary
+        .pages_read
+}
+
+/// Robin reads his own edition; the pages he reads with anna count for her: in no edition
+/// while her entry names none, in her edition once it names one.
+#[tokio::test]
+async fn a_copied_page_counts_in_the_receivers_edition() {
+    let env = TestEnv::new();
+    let p = linked(&env, true).await;
+    let book = common::item(&env.app, "book", "Middlemarch").await;
+    env.app
+        .set_edition(p.robin, book.id, hardcover(800), None)
+        .await
+        .unwrap();
+    let with_anna = |pg: u32| {
+        let env = &env;
+        let p = &p;
+        async move {
+            env.clock.advance(chrono::Duration::hours(4));
+            let e = env
+                .app
+                .log_progress(p.robin, book.id, page(pg), None, None)
+                .await
+                .unwrap();
+            env.app
+                .add_people_to_view(p.robin, e.id, vec![p.anna_entry])
+                .await
+                .unwrap();
+        }
+    };
+    let own = |pg: u32| {
+        let env = &env;
+        let p = &p;
+        async move {
+            env.clock.advance(chrono::Duration::hours(4));
+            env.app
+                .log_progress(p.anna, book.id, page(pg), None, None)
+                .await
+                .unwrap();
+        }
+    };
+    // her entry names no edition: the copied page has none
+    own(50).await;
+    with_anna(120).await;
+    own(200).await;
+    assert_eq!(pages_read(&env, p.anna, book.id).await, 200, "50 + 70 + 80");
+    let last_copy = env.app.my_sessions(p.anna).await.unwrap().remove(0);
+    assert!(matches!(
+        last_copy.progress,
+        Some(Progress::Paged { edition: None, .. })
+    ));
+    // she picks an edition of her own: the next copied page is a page of hers
+    let (_, mine) = env
+        .app
+        .set_edition(p.anna, book.id, hardcover(300), Some(200))
+        .await
+        .unwrap();
+    let mine = mine.unwrap().id;
+    with_anna(250).await;
+    own(280).await;
+    assert_eq!(
+        pages_read(&env, p.anna, book.id).await,
+        280,
+        "+ 0 + 50 + 30"
+    );
+    let history = env.app.history(p.anna, book.id).await.unwrap();
+    let copied = history
+        .iter()
+        .find(|e| {
+            matches!(
+                e.progress,
+                Progress::Paged {
+                    page: Some(250),
+                    ..
+                }
+            )
+        })
+        .unwrap();
+    assert!(matches!(
+        copied.progress,
+        Progress::Paged { edition: Some(e), .. } if e == mine
+    ));
+}

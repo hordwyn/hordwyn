@@ -350,7 +350,7 @@ impl App {
     /// session before 1.1.0 without a step logs a finish for a single item and else only adds
     /// the item). The step counts as the actor's own: a view logged on another evening counts
     /// once more, and one dated before a running rewatch run is stored outside the run (like an
-    /// import, DEC-591). When the actor logged the same step within [`JOIN_SECS`] of the
+    /// import, DEC-591); a page is a page of the actor's edition (DEC-914). When the actor logged the same step within [`JOIN_SECS`] of the
     /// original, the copy joins that view instead of logging another (DEC-913); when that view
     /// has a session already, that session is the answer and no copy is written. Notes,
     /// location and the other people stay with the owner (Q5).
@@ -384,13 +384,23 @@ impl App {
             participants.push(theirs);
         }
         let kind = self.kind(&self.catalog_item(s.item_id).await?.kind)?;
-        let progress = match kind.progress_model {
+        let mut progress = match kind.progress_model {
             ProgressModel::Sessions => Some(Progress::Session {
                 session_id: copy_id,
             }),
             ProgressModel::Single => Some(s.progress.clone().unwrap_or(Progress::Finished)),
             _ => s.progress.clone(),
         };
+        // a page is a page of the receiver's edition, none while their entry names none
+        // (DEC-914): pages count between pages of one edition
+        if let Some(Progress::Paged { edition, .. }) = progress.as_mut() {
+            *edition = self
+                .repos
+                .library
+                .get(actor.user_id, s.item_id)
+                .await?
+                .and_then(|e| e.edition);
+        }
         let mut copy = Session {
             id: copy_id,
             owner: actor.user_id,

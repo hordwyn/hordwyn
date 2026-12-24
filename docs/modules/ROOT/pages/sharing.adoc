@@ -32,12 +32,13 @@ way *they* chose for you, on your page in their People (_Their sessions with you
 (`PUT /api/v1/auth/me/receive`):
 
 Add to my log automatically (the default for new links; a link from before 1.1.0 starts on
-  _Ask me_):: a copy lands in their log with the full step, as
-  if they had logged it: the episode (an episode they watched on another evening counts once
-  more; one they logged themselves within 3 hours of yours is not counted again, the copy
-  joins their view), the page or position, the finish, the play with their own score and result. The item lands in
-  their library. The copy names you when they have you in their People. Your notes, location
-  and the other people stay with you. Their inbox announces it with _Undo_
+  _Ask me_):: a copy lands in their log with the full step, as if they had logged it: the
+  episode (an episode they watched on another evening counts once more; one they logged
+  themselves within 3 hours of yours is not counted again, the copy joins their view), the
+  page (a page of their edition, or of none while they chose none) or position, the finish,
+  the play with their own score and result. The item lands in their library. The copy names
+  you when they have you in their People. Your notes, location and the other people stay
+  with you. Their inbox announces it with _Undo_
   (`POST /api/v1/sessions/{id}/undo-copy`), which takes the copy out of their log for good.
 Ask me:: the session shows in their _History_ as a shared row; _Copy to my log_
   (`POST /api/v1/sessions/{id}/claim`) copies it once.
