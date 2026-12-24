@@ -87,8 +87,13 @@ impl App {
     /// Storage errors.
     pub async fn set_privacy(&self, actor: Actor, share_sessions: bool) -> AppResult<User> {
         let mut user = self.user(actor.user_id).await?;
+        let was = user.share_sessions;
         user.share_sessions = share_sessions;
         self.repos.users.update(&user).await?;
+        // what was logged while sharing was off is offered, never copied by itself (#19)
+        if share_sessions && !was {
+            self.offer_after_sharing_on(actor.user_id).await?;
+        }
         Ok(user)
     }
 

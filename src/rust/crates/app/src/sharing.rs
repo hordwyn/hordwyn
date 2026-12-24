@@ -1,0 +1,654 @@
+//! Sharing with linked people (1.1.0, package C, docs/design/sharing.md): how a session
+//! reaches the linked people in it (#19). The receiver decides per linked person (Q4): an
+//! automatic copy with the full step (Q5), a shared row to copy by hand, or nothing. An
+//! automatic copy follows an undo or delete of its original until the receiver changes it
+//! (Q6); the sessions from before a link are offered once (Q7); every automatic copy is
+//! announced with an Undo (Q8).
+
+use std::collections::HashSet;
+
+use domain::Timestamp;
+use domain::catalog::CatalogItem;
+use domain::companion::{Companion, Receive, ShareOffer};
+use domain::ids::{CompanionId, SessionId, UserId};
+use domain::kind::ProgressModel;
+use domain::progress::{Progress, ProgressEvent};
+use domain::session::{Participant, Session};
+use domain::user::{Actor, User};
+
+use crate::error::OptionExt;
+use crate::ports::{Audience, Notification, Subject};
+use crate::{App, AppError, AppResult};
+
+/// An open offer of earlier sessions (design Q7), as the receiver sees it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ShareOfferView {
+    pub sharer: UserId,
+    /// The sharer's display name.
+    pub name: String,
+    pub created_at: Timestamp,
+    /// The sessions that can still be copied, newest first.
+    pub sessions: Vec<Session>,
+}
+
+const fn actor_of(u: &User) -> Actor {
+    Actor {
+        user_id: u.id,
+        role: u.role,
+    }
+}
+
+impl App {
+    /// How `receiver` gets the sessions `sharer` logs with them: the choice on their entry for
+    /// the sharer, else their default (Settings > Privacy).
+    ///
+    /// # Errors
+    /// Unknown receiver, storage errors.
+    pub async fn receive_choice(&self, receiver: UserId, sharer: UserId) -> AppResult<Receive> {
+        let own = self.linked_entry(receiver, sharer).await?;
+        Ok(match own.and_then(|c| c.receive) {
+            Some(r) => r,
+            None => self.user(receiver).await?.receive_default,
+        })
+    }
+
+    /// The active entry in `owner`'s People that is linked to `user`, if any.
+    pub(crate) async fn linked_entry(
+        &self,
+        owner: UserId,
+        user: UserId,
+    ) -> AppResult<Option<Companion>> {
+        Ok(self
+            .repos
+            .companions
+            .by_owner(owner)
+            .await?
+            .into_iter()
+            .filter(|c| c.linked_user == Some(user) && !c.is_self && c.is_active())
+            .min_by_key(|c| c.created_at))
+    }
+
+    /// The receive choice on one of the actor's linked entries; `None` follows the default.
+    /// Switching to "Add automatically" offers the sessions from before (Q7).
+    ///
+    /// # Errors
+    /// Not the actor's, not active, or not linked to an account.
+    pub async fn set_receive(
+        &self,
+        actor: Actor,
+        id: CompanionId,
+        choice: Option<Receive>,
+    ) -> AppResult<Companion> {
+        let mut c = self.companion(actor, id).await?;
+        c.ensure_active()?;
+        let Some(sharer) = c.linked_user.filter(|_| !c.is_self) else {
+            return Err(AppError::Conflict(
+                "only an entry linked to an account receives sessions".into(),
+            ));
+        };
+        let before = self.receive_choice(actor.user_id, sharer).await?;
+        c.receive = choice;
+        self.repos.companions.update(&c).await?;
+        self.publish(crate::ports::AppEvent::entity_updated(
+            "companion",
+            c.id.0,
+            vec![actor.user_id],
+        ))
+        .await;
+        if before != Receive::Auto
+            && self.receive_choice(actor.user_id, sharer).await? == Receive::Auto
+        {
+            self.make_offer(actor.user_id, sharer).await?;
+        }
+        Ok(c)
+    }
+
+    /// The default receive choice (Settings > Privacy). Each linked account it switches to
+    /// "Add automatically" has its earlier sessions offered (Q7).
+    ///
+    /// # Errors
+    /// Storage errors.
+    pub async fn set_receive_default(&self, actor: Actor, choice: Receive) -> AppResult<User> {
+        let sharers = self.sharers_of(actor.user_id).await?;
+        let mut before = Vec::with_capacity(sharers.len());
+        for s in &sharers {
+            before.push(self.receive_choice(actor.user_id, *s).await?);
+        }
+        let mut user = self.user(actor.user_id).await?;
+        user.receive_default = choice;
+        self.repos.users.update(&user).await?;
+        for (s, was) in sharers.into_iter().zip(before) {
+            if was != Receive::Auto && self.receive_choice(actor.user_id, s).await? == Receive::Auto
+            {
+                self.make_offer(actor.user_id, s).await?;
+            }
+        }
+        Ok(user)
+    }
+
+    /// Accounts with an entry linked to `user` (they can log sessions with them).
+    async fn sharers_of(&self, user: UserId) -> AppResult<Vec<UserId>> {
+        let mut out: Vec<UserId> = Vec::new();
+        for c in self.repos.companions.linked_to(user).await? {
+            if c.owner != user && c.is_active() && !out.contains(&c.owner) {
+                out.push(c.owner);
+            }
+        }
+        Ok(out)
+    }
+
+    /// Accounts linked from `sharer`'s People (they can receive sessions from them).
+    pub(crate) async fn receivers_of(&self, sharer: UserId) -> AppResult<Vec<UserId>> {
+        let mut out: Vec<UserId> = Vec::new();
+        for c in self.repos.companions.by_owner(sharer).await? {
+            if let Some(u) = c.linked_user
+                && u != sharer
+                && !c.is_self
+                && c.is_active()
+                && !out.contains(&u)
+            {
+                out.push(u);
+            }
+        }
+        Ok(out)
+    }
+
+    /// Send a newly logged session (or the people newly added to it, `only`) to the linked
+    /// people in it, each the way they chose (Q4). A copy never travels on, and nothing
+    /// leaves while the owner keeps sessions private.
+    pub(crate) async fn deliver_session(
+        &self,
+        s: &Session,
+        item: &CatalogItem,
+        only: Option<&HashSet<UserId>>,
+    ) -> AppResult<()> {
+        if s.copied_from.is_some() {
+            return Ok(());
+        }
+        let owner = self.user(s.owner).await?;
+        if !owner.share_sessions {
+            return Ok(());
+        }
+        let mut receivers: Vec<UserId> = Vec::new();
+        for p in &s.participants {
+            if let Some(c) = self.repos.companions.get(p.companion_id).await?
+                && let Some(u) = c.linked_user
+                && u != s.owner
+                && !receivers.contains(&u)
+                && only.is_none_or(|o| o.contains(&u))
+            {
+                receivers.push(u);
+            }
+        }
+        let mut ask = Vec::new();
+        for u in receivers {
+            match self.receive_choice(u, s.owner).await? {
+                Receive::Auto => match self.auto_copy(u, s).await {
+                    Ok(Some(copy)) => {
+                        self.announce_copy(&copy, &owner, item).await;
+                    }
+                    Ok(None) => {}
+                    // the owner's log stands whatever happens to a copy
+                    Err(e) => {
+                        tracing::warn!(error = %e, session = %s.id.0, "automatic copy failed");
+                    }
+                },
+                Receive::Ask => ask.push(u),
+                Receive::Hide => {}
+            }
+        }
+        if !ask.is_empty() {
+            self.notify(
+                Notification::new(
+                    "social.session_shared",
+                    Audience::Users(ask),
+                    format!("session:{}", s.id.0),
+                )
+                .arg("owner", owner.display_name.clone())
+                .arg("title", item.title.clone())
+                .subject(Subject {
+                    kind: Some(item.kind.to_string()),
+                    item: Some(item.id),
+                    ..Subject::default()
+                })
+                .link("/history"),
+            )
+            .await;
+        }
+        Ok(())
+    }
+
+    async fn announce_copy(&self, copy: &Session, owner: &User, item: &CatalogItem) {
+        self.notify(
+            Notification::new(
+                "social.session_copied",
+                Audience::Users(vec![copy.owner]),
+                format!("copy:{}", copy.id.0),
+            )
+            .arg("owner", owner.display_name.clone())
+            .arg("title", item.title.clone())
+            .subject(Subject {
+                kind: Some(item.kind.to_string()),
+                item: Some(item.id),
+                ..Subject::default()
+            })
+            .link("/history"),
+        )
+        .await;
+    }
+
+    /// Whether `user` has a progress event with the client op id `op` for `item` (a copy
+    /// made once, perhaps undone since), and whether it was undone.
+    async fn op_state(
+        &self,
+        user: UserId,
+        item: domain::ids::ItemId,
+        op: uuid::Uuid,
+    ) -> AppResult<Option<bool>> {
+        let history = self.repos.progress.for_item(user, item).await?;
+        let Some(e) = history.iter().find(|e| e.client_op_id == Some(op)) else {
+            return Ok(None);
+        };
+        Ok(Some(history.iter().any(
+            |x| matches!(x.progress, Progress::Undo { event_id } if event_id == e.id),
+        )))
+    }
+
+    /// The automatic copy of `s` for `receiver`, unless there is one, there was one (the
+    /// receiver undid or deleted it: it never comes back by itself), or `s` is a copy of the
+    /// receiver's own session.
+    async fn auto_copy(&self, receiver: UserId, s: &Session) -> AppResult<Option<Session>> {
+        let copy_id = Self::copy_id(s.id, receiver);
+        if self.repos.sessions.get(copy_id).await?.is_some()
+            || self
+                .op_state(receiver, s.item_id, copy_id.0)
+                .await?
+                .is_some()
+            || !self
+                .copies_of_own(receiver, &[(s.id, s.owner, s.started_at)])
+                .await?
+                .is_empty()
+        {
+            return Ok(None);
+        }
+        let actor = actor_of(&self.user(receiver).await?);
+        Ok(Some(self.write_copy(actor, s, false, copy_id.0).await?))
+    }
+
+    /// Write the actor's copy of `s` (by hand when `kept`): the actor's own entry carries the
+    /// score and result of the participant that stood for them, the owner goes along as the
+    /// actor's entry for them (DEC-867), and the step is logged for the actor at the time of
+    /// the original with the client op id `op` (an episode, a page, a finish, the play; a
+    /// session before 1.1.0 without a step logs a finish for a single item and else only adds
+    /// the item). The step counts as the actor's own: a view already logged counts once more,
+    /// and one dated before a running rewatch run is stored outside the run (like an import,
+    /// DEC-591). Notes, location and the other people stay with the owner (Q5).
+    pub(crate) async fn write_copy(
+        &self,
+        actor: Actor,
+        s: &Session,
+        kept: bool,
+        op: uuid::Uuid,
+    ) -> AppResult<Session> {
+        let copy_id = Self::copy_id(s.id, actor.user_id);
+        let me = self.user(actor.user_id).await?;
+        let mine = self.companion_ids_representing(actor).await?;
+        let mut participant = s
+            .participants
+            .iter()
+            .find(|p| mine.contains(&p.companion_id))
+            .cloned()
+            .found("participant")?;
+        participant.companion_id = me.self_companion;
+        let mut participants = vec![participant];
+        if let Some(entry) = self.linked_entry(actor.user_id, s.owner).await? {
+            let owner_self = self.user(s.owner).await?.self_companion;
+            let mut theirs = s
+                .participants
+                .iter()
+                .find(|p| p.companion_id == owner_self)
+                .cloned()
+                .unwrap_or_else(|| Participant::new(entry.id));
+            theirs.companion_id = entry.id;
+            participants.push(theirs);
+        }
+        let kind = self.kind(&self.catalog_item(s.item_id).await?.kind)?;
+        let progress = match kind.progress_model {
+            ProgressModel::Sessions => Some(Progress::Session {
+                session_id: copy_id,
+            }),
+            ProgressModel::Single => Some(s.progress.clone().unwrap_or(Progress::Finished)),
+            _ => s.progress.clone(),
+        };
+        let mut copy = Session {
+            id: copy_id,
+            owner: actor.user_id,
+            item_id: s.item_id,
+            started_at: s.started_at,
+            duration_minutes: s.duration_minutes,
+            location: None,
+            notes: None,
+            participants,
+            coop_outcome: s.coop_outcome,
+            incomplete: s.incomplete,
+            // the group is the owner's, not the copier's
+            game_group_id: None,
+            progress: progress.clone(),
+            event_id: None,
+            copied_from: Some(s.id),
+            copy_kept: kept,
+        };
+        copy.validate()?;
+        if let Some(p) = progress {
+            let e = self
+                .copy_progress(actor, s.item_id, p, s.started_at, op)
+                .await?;
+            copy.event_id = Some(e.id);
+        } else {
+            self.add_to_library(actor, s.item_id, None).await?;
+        }
+        self.repos.sessions.insert(&copy).await?;
+        self.publish_session(&copy).await?;
+        Ok(copy)
+    }
+
+    /// "Copy to my log" ([`App::claim_session`]): the copy by hand, or the automatic copy made
+    /// the actor's for good. After an undone automatic copy the step is logged again under a
+    /// new client op id.
+    pub(crate) async fn claim_copy(&self, actor: Actor, s: &Session) -> AppResult<Session> {
+        let copy_id = Self::copy_id(s.id, actor.user_id);
+        if let Some(mut existing) = self.repos.sessions.get(copy_id).await? {
+            if existing.owner == actor.user_id && !existing.copy_kept {
+                existing.copy_kept = true;
+                self.repos.sessions.update(&existing).await?;
+                self.publish_session(&existing).await?;
+            }
+            return Ok(existing);
+        }
+        let op = if self.op_state(actor.user_id, s.item_id, copy_id.0).await? == Some(true) {
+            uuid::Uuid::new_v5(&copy_id.0, b"claim")
+        } else {
+            copy_id.0
+        };
+        self.write_copy(actor, s, true, op).await
+    }
+
+    /// The original `s` was undone or deleted: its automatic copies the receivers did not
+    /// change go with it (Q6), their steps undone.
+    pub(crate) async fn withdraw_copies(&self, s: &Session) -> AppResult<()> {
+        for copy in self.repos.sessions.copies_of(s.id).await? {
+            if copy.copy_kept || copy.owner == s.owner {
+                continue;
+            }
+            let Some(user) = self.user_opt(copy.owner).await? else {
+                continue;
+            };
+            self.remove_copy(actor_of(&user), &copy).await?;
+        }
+        Ok(())
+    }
+
+    /// Undo the step of a copy (when it is not undone yet) and delete the copy.
+    async fn remove_copy(&self, actor: Actor, copy: &Session) -> AppResult<()> {
+        if let Some(id) = copy.event_id
+            && let Some(e) = self.repos.progress.get(id).await?
+            && e.user_id == actor.user_id
+        {
+            self.append_undo(actor, &e).await?;
+        }
+        self.repos.sessions.delete(copy.id).await?;
+        self.publish_session(copy).await
+    }
+
+    /// The receiver takes back a copy of somebody else's session (the Undo of the inbox
+    /// notice): its step is undone and the copy deleted, whenever. It does not come back by
+    /// itself (a later change of the original sends nothing again); "Copy to my log" can
+    /// still copy it by hand. A copy already gone is fine.
+    ///
+    /// # Errors
+    /// Another person's session, or a session that is not a copy.
+    pub async fn undo_copy(&self, actor: Actor, id: SessionId) -> AppResult<()> {
+        let Some(copy) = self.repos.sessions.get(id).await? else {
+            return Ok(());
+        };
+        if copy.owner != actor.user_id {
+            return Err(AppError::NotFound("session"));
+        }
+        if copy.copied_from.is_none() {
+            return Err(AppError::Conflict("the session is not a copy".into()));
+        }
+        self.remove_copy(actor, &copy).await
+    }
+
+    /// Whether the actor's copy `id` of somebody else's session still exists (the inbox
+    /// shows its Undo only then).
+    ///
+    /// # Errors
+    /// Storage errors.
+    pub async fn copy_exists(&self, actor: Actor, id: SessionId) -> AppResult<bool> {
+        Ok(self
+            .repos
+            .sessions
+            .get(id)
+            .await?
+            .is_some_and(|s| s.owner == actor.user_id && s.copied_from.is_some()))
+    }
+
+    /// Offer `receiver` the sessions `sharer` logged with them before (Q7), when they now
+    /// arrive automatically and there are any; announced in the inbox.
+    pub(crate) async fn make_offer(&self, receiver: UserId, sharer: UserId) -> AppResult<()> {
+        if self.receive_choice(receiver, sharer).await? != Receive::Auto {
+            return Ok(());
+        }
+        let Some(owner) = self.user_opt(sharer).await?.filter(|u| u.share_sessions) else {
+            return Ok(());
+        };
+        let now = self.now();
+        let found = self.offer_candidates(receiver, sharer, now).await?;
+        if found.is_empty() {
+            return Ok(());
+        }
+        self.repos
+            .users
+            .put_share_offer(&ShareOffer {
+                receiver,
+                sharer,
+                created_at: now,
+            })
+            .await?;
+        self.notify(
+            Notification::new(
+                "social.share_offer",
+                Audience::Users(vec![receiver]),
+                format!("offer:{}:{}", sharer.0, now.timestamp_millis()),
+            )
+            .arg("owner", owner.display_name)
+            .arg("count", found.len())
+            .link("/people"),
+        )
+        .await;
+        Ok(())
+    }
+
+    /// The sessions of `sharer` with `receiver` that started by `before` and that the
+    /// receiver could still copy: not copies themselves, not copies of the receiver's own,
+    /// never copied by the receiver (an undone copy stays undone). Newest first.
+    async fn offer_candidates(
+        &self,
+        receiver: UserId,
+        sharer: UserId,
+        before: Timestamp,
+    ) -> AppResult<Vec<Session>> {
+        let actor = actor_of(&self.user(receiver).await?);
+        let ids: Vec<CompanionId> = self
+            .companion_ids_representing(actor)
+            .await?
+            .into_iter()
+            .collect();
+        if ids.is_empty() {
+            return Ok(vec![]);
+        }
+        let mut found = self.repos.sessions.with_participants(&ids).await?;
+        found.retain(|s| s.owner == sharer && s.copied_from.is_none() && s.started_at <= before);
+        let keys: Vec<_> = found
+            .iter()
+            .map(|s| (s.id, s.owner, s.started_at))
+            .collect();
+        let own = self.copies_of_own(receiver, &keys).await?;
+        let mut out = Vec::new();
+        for s in found.into_iter().filter(|s| !own.contains(&s.id)) {
+            let copy = Self::copy_id(s.id, receiver);
+            if self.repos.sessions.get(copy).await?.is_none()
+                && self.op_state(receiver, s.item_id, copy.0).await?.is_none()
+            {
+                out.push(s);
+            }
+        }
+        out.sort_by_key(|s| std::cmp::Reverse(s.started_at));
+        Ok(out)
+    }
+
+    /// The actor's open offers of earlier sessions (Q7) with what can still be copied; an
+    /// offer whose sessions are all gone, or whose sharer stopped sharing, is not shown.
+    ///
+    /// # Errors
+    /// Storage errors.
+    pub async fn share_offers(&self, actor: Actor) -> AppResult<Vec<ShareOfferView>> {
+        let mut out = Vec::new();
+        for o in self.repos.users.share_offers(actor.user_id).await? {
+            let Some(sharer) = self.user_opt(o.sharer).await? else {
+                continue;
+            };
+            if !sharer.share_sessions
+                || self.receive_choice(actor.user_id, o.sharer).await? == Receive::Hide
+            {
+                continue;
+            }
+            let sessions = self
+                .offer_candidates(actor.user_id, o.sharer, o.created_at)
+                .await?;
+            if sessions.is_empty() {
+                continue;
+            }
+            out.push(ShareOfferView {
+                sharer: o.sharer,
+                name: sharer.display_name,
+                created_at: o.created_at,
+                sessions,
+            });
+        }
+        Ok(out)
+    }
+
+    /// Answer the offer of `sharer`'s earlier sessions: the ones in `sessions` (of those
+    /// offered) are copied by hand, the rest stay as they are; the offer is closed. An empty
+    /// list dismisses it. Answering a closed offer copies nothing.
+    ///
+    /// # Errors
+    /// Storage errors.
+    pub async fn answer_share_offer(
+        &self,
+        actor: Actor,
+        sharer: UserId,
+        sessions: &[SessionId],
+    ) -> AppResult<Vec<Session>> {
+        let Some(offer) = self
+            .repos
+            .users
+            .share_offers(actor.user_id)
+            .await?
+            .into_iter()
+            .find(|o| o.sharer == sharer)
+        else {
+            return Ok(vec![]);
+        };
+        let mut copies = Vec::new();
+        if !sessions.is_empty() {
+            let offered = self
+                .offer_candidates(actor.user_id, sharer, offer.created_at)
+                .await?;
+            let chosen: HashSet<SessionId> = sessions.iter().copied().collect();
+            for s in offered.iter().filter(|s| chosen.contains(&s.id)) {
+                let copy_id = Self::copy_id(s.id, actor.user_id);
+                copies.push(self.write_copy(actor, s, true, copy_id.0).await?);
+            }
+        }
+        self.repos
+            .users
+            .drop_share_offer(actor.user_id, sharer)
+            .await?;
+        Ok(copies)
+    }
+
+    /// Sharing was switched on again: every linked receiver who takes sessions automatically
+    /// is offered what was logged meanwhile (nothing is copied without their answer).
+    pub(crate) async fn offer_after_sharing_on(&self, sharer: UserId) -> AppResult<()> {
+        for r in self.receivers_of(sharer).await? {
+            self.make_offer(r, sharer).await?;
+        }
+        Ok(())
+    }
+
+    /// Of `theirs` (sessions others shared with `viewer`), those the viewer sees as shared
+    /// rows: none of an owner they chose "Don't show" for, and of an owner whose sessions
+    /// arrive automatically none that is in their log already (the copy is the row).
+    pub(crate) async fn drop_received(
+        &self,
+        viewer: UserId,
+        theirs: &mut Vec<Session>,
+    ) -> AppResult<()> {
+        let owners: HashSet<UserId> = theirs.iter().map(|s| s.owner).collect();
+        let mut hide = HashSet::new();
+        let mut auto = HashSet::new();
+        for o in owners {
+            match self.receive_choice(viewer, o).await? {
+                Receive::Hide => {
+                    hide.insert(o);
+                }
+                Receive::Auto => {
+                    auto.insert(o);
+                }
+                Receive::Ask => {}
+            }
+        }
+        theirs.retain(|s| !hide.contains(&s.owner));
+        let ids: Vec<SessionId> = theirs
+            .iter()
+            .filter(|s| auto.contains(&s.owner))
+            .map(|s| Self::copy_id(s.id, viewer))
+            .collect();
+        if ids.is_empty() {
+            return Ok(());
+        }
+        let copied: HashSet<SessionId> = self
+            .repos
+            .sessions
+            .get_many(&ids)
+            .await?
+            .into_iter()
+            .filter(|c| c.owner == viewer)
+            .filter_map(|c| c.copied_from)
+            .collect();
+        theirs.retain(|s| !(auto.contains(&s.owner) && copied.contains(&s.id)));
+        Ok(())
+    }
+
+    /// The step of a copy, logged for its receiver (see [`App::write_copy`]).
+    async fn copy_progress(
+        &self,
+        actor: Actor,
+        item: domain::ids::ItemId,
+        progress: Progress,
+        at: Timestamp,
+        op: uuid::Uuid,
+    ) -> AppResult<ProgressEvent> {
+        self.log_from(
+            actor,
+            item,
+            (progress, Some(at), Some(op)),
+            None,
+            crate::run_rules::Source::Import,
+        )
+        .await
+    }
+}

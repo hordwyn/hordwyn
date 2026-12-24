@@ -12,6 +12,12 @@ Every change that is merged after v1 adds its line under "Unreleased" in the sam
 
 ### Added
 
+- Sessions with linked people arrive in their log by themselves (#19, DEC-896, DEC-900..905):
+  when you log a play or "watched with" a linked person, they get it with the full step (the
+  episode, the page, the finish, the play with their own score), the item in their library,
+  and an inbox notice with Undo. A copy follows when you undo or delete the original, unless
+  they changed it; the copies they made by hand always stay. A session now records the step
+  it consumed and its view (migration 0004).
 - The running version is shown under the account menu and on the You page, and a new About
   page (account menu) shows version and commit, source, release
   notes, documentation, how to report a security problem, the licence, the third-party

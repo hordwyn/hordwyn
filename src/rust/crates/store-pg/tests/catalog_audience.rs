@@ -74,6 +74,10 @@ async fn a_catalog_change_reaches_the_users_it_matters_to_on_postgres() {
     let c = app.create_companion(bob, "D.").await.unwrap();
     let req = app.request_link(bob, c.id, dave_user.id).await.unwrap();
     app.accept_link(dave, req.id).await.unwrap();
+    // dave copies by hand (an automatic copy would be a session of his own)
+    app.set_receive_default(dave, domain::companion::Receive::Ask)
+        .await
+        .unwrap();
     app.log_session(
         bob,
         app::NewSession::new(item.id, vec![Participant::new(c.id)]),

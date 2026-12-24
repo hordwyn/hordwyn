@@ -24,6 +24,7 @@ mod plays;
 pub mod ports;
 mod run_rules;
 mod sessions;
+mod sharing;
 mod stats;
 pub mod time_zone;
 mod users;
@@ -66,6 +67,7 @@ pub use next_step::{
 pub use people::{CompanionStats, MergeSuggestion, MostPlayed, StatItem, suggest_merges};
 pub use plays::PlayTotals;
 pub use sessions::{NewSession, view_session_id};
+pub use sharing::ShareOfferView;
 pub use stats::{
     Amounts, Bucket, GroupTotals, KindAmounts, KindTotals, MonthAmounts, SeriesPoint, StatsTotals,
     Totals, UNDATED, month_amounts, window_amounts,

@@ -455,7 +455,7 @@ impl App {
     /// The log behind [`App::log_progress_stamped`] and [`App::import_progress`]. The rules
     /// of a rewatch run ([`crate::run_rules`]) are checked before anything is written; a
     /// replay of a stored log answers that log whatever they say now.
-    async fn log_from(
+    pub(crate) async fn log_from(
         &self,
         actor: Actor,
         item_id: ItemId,
@@ -594,8 +594,66 @@ impl App {
         if now - target.recorded_at > chrono::Duration::hours(UNDO_WINDOW_HOURS) {
             return Err(AppError::Conflict("the event is too old to undo".into()));
         }
+        let stored = self.append_undo(actor, &target).await?;
+        // the session of the event goes with it: a logged play, a view "watched with" people
+        // (OT-22), a view people joined afterwards (#13) or a copy's step (#19); the automatic
+        // copies of it follow (design Q6 of sharing)
+        let mut gone: Vec<domain::session::Session> = Vec::new();
+        if let Progress::Session { session_id } = target.progress
+            && let Some(s) = self.repos.sessions.get(session_id).await?
+            && s.owner == actor.user_id
+        {
+            gone.push(s);
+        }
+        if !matches!(target.progress, Progress::Session { .. })
+            && let Some(op) = target.client_op_id
+            && let Some(s) = self
+                .repos
+                .sessions
+                .get(crate::sessions::view_session_id(actor.user_id, op))
+                .await?
+            && s.owner == actor.user_id
+            && s.item_id == target.item_id
+        {
+            gone.push(s);
+        }
+        if let Some(s) = self.repos.sessions.by_event(id).await?
+            && s.owner == actor.user_id
+            && !gone.iter().any(|g| g.id == s.id)
+        {
+            gone.push(s);
+        }
+        for s in &gone {
+            self.repos.sessions.delete(s.id).await?;
+            self.publish_session(s).await?;
+            self.withdraw_copies(s).await?;
+        }
+        Ok(stored)
+    }
+
+    /// The compensating event of `target` with the status move back, written whenever
+    /// (the window of [`App::undo_progress`] is the caller's); an event undone already
+    /// answers its undo. Sessions are the caller's.
+    pub(crate) async fn append_undo(
+        &self,
+        actor: Actor,
+        target: &ProgressEvent,
+    ) -> AppResult<ProgressEvent> {
+        let id = target.id;
+        let history = self
+            .repos
+            .progress
+            .for_item(actor.user_id, target.item_id)
+            .await?;
+        if let Some(done) = history
+            .iter()
+            .find(|e| matches!(e.progress, Progress::Undo { event_id } if event_id == id))
+        {
+            return Ok(done.clone());
+        }
+        let now = self.now();
         // the move back is stored on the undo event, like every move (DEC-588)
-        let revert = self.status_to_restore(actor, &target, &history).await?;
+        let revert = self.status_to_restore(actor, target, &history).await?;
         let undo = ProgressEvent {
             id: EventId(self.uuid()),
             user_id: actor.user_id,
@@ -614,27 +672,6 @@ impl App {
             && entry.status.set(c.to.clone(), c.stamp)
         {
             self.save_entry(&entry).await?;
-        }
-        if let Progress::Session { session_id } = target.progress
-            && let Some(s) = self.repos.sessions.get(session_id).await?
-            && s.owner == actor.user_id
-        {
-            self.repos.sessions.delete(session_id).await?;
-            self.publish_session(&s).await?;
-        }
-        // a view "watched with" people: its session goes with it (OT-22)
-        if !matches!(target.progress, Progress::Session { .. })
-            && let Some(op) = target.client_op_id
-            && let Some(s) = self
-                .repos
-                .sessions
-                .get(crate::sessions::view_session_id(actor.user_id, op))
-                .await?
-            && s.owner == actor.user_id
-            && s.item_id == target.item_id
-        {
-            self.repos.sessions.delete(s.id).await?;
-            self.publish_session(&s).await?;
         }
         self.publish(AppEvent::entity_updated(
             "progress_event",

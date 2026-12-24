@@ -75,6 +75,11 @@ async fn plays_watched_with_and_shared_sessions_with_filters() {
     let env = TestEnv::new();
     let (alice_user, alice) = common::user(&env, "alice").await;
     let (bob_user, bob) = common::user(&env, "bob").await;
+    // bob copies by hand ("Ask me", the behaviour before 1.1.0): shared rows stay
+    env.app
+        .set_receive_default(bob, domain::companion::Receive::Ask)
+        .await
+        .unwrap();
     // alice's companion "Bob" is linked to bob
     let c = env.app.create_companion(alice, "Bob").await.unwrap();
     let req = env
@@ -401,6 +406,13 @@ async fn windowed_pages_return_the_full_reads_rows() {
     );
     let (alice_user, alice) = common::user(&env, "alice").await;
     let (bob_user, bob) = common::user(&env, "bob").await;
+    // shared rows stay rows ("Ask me", the behaviour before 1.1.0)
+    for who in [alice, bob] {
+        env.app
+            .set_receive_default(who, domain::companion::Receive::Ask)
+            .await
+            .unwrap();
+    }
     let anna = env.app.create_companion(alice, "Anna").await.unwrap();
     // bob's companion "Alice" stands for alice: bob's plays with it are shared with her
     let for_alice = env.app.create_companion(bob, "Alice").await.unwrap();

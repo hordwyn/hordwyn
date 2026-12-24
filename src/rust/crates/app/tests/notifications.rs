@@ -19,6 +19,11 @@ async fn social_events_reach_the_right_people() {
         .await
         .unwrap();
     env.app.accept_link(bob, req.id).await.unwrap();
+    // "Ask me": the session is announced as shared (automatic copies: crates/app/tests/sharing.rs)
+    env.app
+        .set_receive_default(bob, domain::companion::Receive::Ask)
+        .await
+        .unwrap();
     let game = common::item(&env.app, "board_game", "Azul").await;
     let s = env
         .app

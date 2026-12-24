@@ -251,9 +251,28 @@ impl App {
         Ok(req)
     }
 
+    /// Accept a link request without adding the requester to the actor's People (the link
+    /// stays one way, as before 1.1.0); see [`App::accept_link_adding`].
+    ///
+    /// # Errors
+    /// As [`App::accept_link_adding`].
+    pub async fn accept_link(&self, actor: Actor, id: LinkRequestId) -> AppResult<Companion> {
+        self.accept_link_adding(actor, id, false).await
+    }
+
+    /// Accept a link request: the requester's entry now stands for the actor. With `add_back`
+    /// (the ticked "Add <name> to your people" of the dialog, #15) the requester joins the
+    /// actor's People, linked: both have agreed. The sessions the requester logged with the
+    /// actor before are offered once (#19, design Q7).
+    ///
     /// # Errors
     /// Not addressed to the actor, not pending, or the companion changed meanwhile.
-    pub async fn accept_link(&self, actor: Actor, id: LinkRequestId) -> AppResult<Companion> {
+    pub async fn accept_link_adding(
+        &self,
+        actor: Actor,
+        id: LinkRequestId,
+        add_back: bool,
+    ) -> AppResult<Companion> {
         let mut req = self.pending_request_for(actor, id).await?;
         let mut c = self
             .repos
@@ -287,7 +306,76 @@ impl App {
             .link("/people"),
         )
         .await;
+        if add_back {
+            self.add_linked_person(actor, req.from).await?;
+        }
+        self.make_offer(actor.user_id, req.from).await?;
         Ok(c)
+    }
+
+    /// Add an account that is linked to the actor (an entry of theirs stands for the actor)
+    /// to the actor's People, linked (#15): the way back of a link accepted before 1.1.0, or
+    /// of one accepted with the tick removed. An entry linked to them already is answered.
+    ///
+    /// # Errors
+    /// `Forbidden` when no entry of `user` is linked to the actor.
+    pub async fn add_linked_person(&self, actor: Actor, user: UserId) -> AppResult<Companion> {
+        if let Some(c) = self.linked_entry(actor.user_id, user).await? {
+            return Ok(c);
+        }
+        let linked = self
+            .repos
+            .companions
+            .linked_to(actor.user_id)
+            .await?
+            .into_iter()
+            .any(|c| c.owner == user && c.is_active() && !c.is_self);
+        if !linked || user == actor.user_id {
+            return Err(AppError::Forbidden);
+        }
+        let other = self.user(user).await?;
+        let c = Companion {
+            id: CompanionId(self.uuid()),
+            owner: actor.user_id,
+            name: other.display_name,
+            avatar_asset: None,
+            notes: None,
+            linked_user: Some(user),
+            snapshot: None,
+            is_self: false,
+            merged_into: None,
+            merge: None,
+            removed_at: None,
+            created_at: self.now(),
+            receive: None,
+        };
+        self.repos.companions.insert(&c).await?;
+        self.publish_companion(&c).await;
+        Ok(c)
+    }
+
+    /// Accounts linked to the actor that are not in the actor's People ("Linked with you,
+    /// not in your people", #15), with their display names, by name.
+    ///
+    /// # Errors
+    /// Storage errors.
+    pub async fn one_way_links(&self, actor: Actor) -> AppResult<Vec<(UserId, String)>> {
+        let mut out: Vec<(UserId, String)> = Vec::new();
+        for c in self.repos.companions.linked_to(actor.user_id).await? {
+            if c.owner == actor.user_id
+                || c.is_self
+                || !c.is_active()
+                || out.iter().any(|(u, _)| *u == c.owner)
+                || self.linked_entry(actor.user_id, c.owner).await?.is_some()
+            {
+                continue;
+            }
+            if let Some(u) = self.user_opt(c.owner).await? {
+                out.push((u.id, u.display_name));
+            }
+        }
+        out.sort_by(|a, b| a.1.cmp(&b.1));
+        Ok(out)
     }
 
     /// # Errors
@@ -498,6 +586,8 @@ impl App {
         invite.state = RequestState::Accepted;
         self.repos.invites.update(&invite).await?;
         self.publish_companion(&c).await;
+        // the sessions the inviter logged with the entry are offered once (#19, Q7)
+        self.make_offer(user.id, c.owner).await?;
         Ok(user)
     }
 

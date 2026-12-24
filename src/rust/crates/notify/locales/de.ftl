@@ -25,6 +25,13 @@ social-link_accepted-title = { $user } hat die Verknüpfung angenommen
 social-link_accepted-body = "{ $companion }" auf deiner Seite Personen ist jetzt mit { $user } verknüpft.
 social-session_shared-title = { $owner } hat { $title } mit dir erfasst
 social-session_shared-body = Du findest es in deinem Verlauf und kannst es in dein Protokoll kopieren.
+social-session_copied-title = { $owner } hat { $title } mit dir erfasst
+social-session_copied-body = Es steht jetzt in deinem Protokoll. Rückgängig im Posteingang nimmt es wieder heraus.
+social-share_offer-title = { $owner } hat schon { $count ->
+    [one] eine Sitzung
+   *[other] { $count } Sitzungen
+} mit dir erfasst
+social-share_offer-body = Wähle auf der Seite Personen, welche davon in dein Protokoll kommen.
 social-list_shared-title = { $owner } hat eine Liste geteilt
 social-list_shared-body = { $owner } hat die Liste "{ $list }" mit dir geteilt.
 

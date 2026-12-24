@@ -8,7 +8,7 @@ use domain::session::{CoopOutcome, Participant, Session};
 use domain::user::Actor;
 
 use crate::error::OptionExt;
-use crate::ports::{AppEvent, Audience, Notification, Subject};
+use crate::ports::AppEvent;
 use crate::{App, AppError, AppResult};
 
 /// Input for [`App::log_session`].
@@ -278,7 +278,7 @@ impl App {
         };
         self.repos.sessions.insert(&session).await?;
         self.publish_session(&session).await?;
-        self.announce_session(&session, &item).await?;
+        self.deliver_session(&session, &item, None).await?;
         Ok((session, event))
     }
 
@@ -294,49 +294,6 @@ impl App {
             .await?
             .iter()
             .any(|x| matches!(x.progress, Progress::Undo { event_id } if event_id == e.id)))
-    }
-
-    /// Tell linked participants that a session was shared with them (unless the owner
-    /// keeps sessions private).
-    async fn announce_session(
-        &self,
-        s: &Session,
-        item: &domain::catalog::CatalogItem,
-    ) -> AppResult<()> {
-        let owner = self.user(s.owner).await?;
-        if !owner.share_sessions {
-            return Ok(());
-        }
-        let mut users = Vec::new();
-        for p in &s.participants {
-            if let Some(c) = self.repos.companions.get(p.companion_id).await?
-                && let Some(u) = c.linked_user
-                && u != s.owner
-                && !users.contains(&u)
-            {
-                users.push(u);
-            }
-        }
-        if users.is_empty() {
-            return Ok(());
-        }
-        self.notify(
-            Notification::new(
-                "social.session_shared",
-                Audience::Users(users),
-                format!("session:{}", s.id.0),
-            )
-            .arg("owner", owner.display_name)
-            .arg("title", item.title.clone())
-            .subject(Subject {
-                kind: Some(item.kind.to_string()),
-                item: Some(item.id),
-                ..Subject::default()
-            })
-            .link("/history"),
-        )
-        .await;
-        Ok(())
     }
 
     async fn check_participants(&self, actor: Actor, ps: &[Participant]) -> AppResult<()> {
@@ -387,8 +344,10 @@ impl App {
 
     /// "Copy to my log": a session shared with the actor becomes a session of their own, with
     /// their self-companion carrying the score and result of the participant that stood for
-    /// them. The owner's notes, location and other participants stay with the owner. The copy
-    /// has an id derived from the original, so claiming twice changes nothing.
+    /// them, and the step it consumed (#19, [`App::write_copy`]). The owner's notes, location
+    /// and other participants stay with the owner. The copy has an id derived from the
+    /// original, so claiming twice changes nothing; claiming an automatic copy makes it the
+    /// actor's for good (it no longer follows the original, design Q6).
     ///
     /// # Errors
     /// Not shared with the actor, or the actor's own session.
@@ -404,72 +363,11 @@ impl App {
         {
             return Err(AppError::Conflict("the session is a copy of yours".into()));
         }
-        let copy_id = Self::copy_id(s.id, actor.user_id);
-        if let Some(existing) = self.repos.sessions.get(copy_id).await? {
-            return Ok(existing);
-        }
-        let me = self.user(actor.user_id).await?;
-        let mine = self.companion_ids_representing(actor).await?;
-        let mut participant = s
-            .participants
-            .iter()
-            .find(|p| mine.contains(&p.companion_id))
-            .cloned()
-            .found("participant")?;
-        participant.companion_id = me.self_companion;
-        let mut participants = vec![participant];
-        // the owner goes along as the copier's own entry for them, with the owner's score
-        // and result when they played (#35, DEC-867); without such an entry the copy names
-        // nobody else
-        if let Some(entry) = self.entry_for_user(actor.user_id, s.owner).await? {
-            let owner_self = self.user(s.owner).await?.self_companion;
-            let mut theirs = s
-                .participants
-                .iter()
-                .find(|p| p.companion_id == owner_self)
-                .cloned()
-                .unwrap_or_else(|| Participant::new(entry));
-            theirs.companion_id = entry;
-            participants.push(theirs);
-        }
-        let copy = Session {
-            id: copy_id,
-            owner: actor.user_id,
-            item_id: s.item_id,
-            started_at: s.started_at,
-            duration_minutes: s.duration_minutes,
-            location: None,
-            notes: None,
-            participants,
-            coop_outcome: s.coop_outcome,
-            incomplete: s.incomplete,
-            // the group is the owner's, not the copier's
-            game_group_id: None,
-            progress: None,
-            event_id: None,
-            copied_from: Some(s.id),
-            copy_kept: true,
-        };
-        copy.validate()?;
-        self.repos.sessions.insert(&copy).await?;
-        let kind = self.kind(&self.catalog_item(s.item_id).await?.kind)?;
-        let progress = match kind.progress_model {
-            ProgressModel::Sessions => Some(Progress::Session {
-                session_id: copy.id,
-            }),
-            ProgressModel::Single => Some(Progress::Finished),
-            _ => None,
-        };
-        if let Some(p) = progress {
-            self.log_progress(actor, s.item_id, p, Some(s.started_at), Some(copy_id.0))
-                .await?;
-        } else {
-            self.add_to_library(actor, s.item_id, None).await?;
-        }
-        self.publish_session(&copy).await?;
-        Ok(copy)
+        self.claim_copy(actor, &s).await
     }
 
+    /// Delete one of the actor's sessions; its automatic copies follow (design Q6).
+    ///
     /// # Errors
     /// Not the owner.
     pub async fn delete_session(&self, actor: Actor, id: SessionId) -> AppResult<()> {
@@ -478,7 +376,115 @@ impl App {
             return Err(AppError::Forbidden);
         }
         self.repos.sessions.delete(id).await?;
-        self.publish_session(&s).await
+        self.publish_session(&s).await?;
+        self.withdraw_copies(&s).await
+    }
+
+    /// "Add people" on a logged view (#13, design Q3): the people join the view's session
+    /// (one is made for a view logged alone, with its step and time); no view is logged and
+    /// nothing counts twice. Linked people among the new ones get it as they chose (#19).
+    /// Adding people to a copy of somebody else's session makes it the actor's for good.
+    ///
+    /// # Errors
+    /// Not the actor's event, not a view (a marker, a play, an undo), an undone view, or
+    /// people who are not the actor's active entries.
+    pub async fn add_people_to_view(
+        &self,
+        actor: Actor,
+        event_id: domain::ids::EventId,
+        with: Vec<CompanionId>,
+    ) -> AppResult<Session> {
+        let e = self
+            .repos
+            .progress
+            .get(event_id)
+            .await?
+            .filter(|e| e.user_id == actor.user_id)
+            .found("progress event")?;
+        if !matches!(
+            e.progress,
+            Progress::Finished
+                | Progress::Episode { .. }
+                | Progress::Paged { .. }
+                | Progress::Position { .. }
+        ) {
+            return Err(AppError::Conflict("people join a view only".into()));
+        }
+        if self.is_undone(actor, &e).await? {
+            return Err(AppError::Conflict("the view was undone".into()));
+        }
+        let new: Vec<Participant> = with.into_iter().map(Participant::new).collect();
+        self.check_participants(actor, &new).await?;
+        let item = self.catalog_item(e.item_id).await?;
+        let derived = e.client_op_id.map_or_else(
+            || SessionId(uuid::Uuid::new_v5(&e.id.0, b"people")),
+            |op| view_session_id(actor.user_id, op),
+        );
+        let found = match self.repos.sessions.by_event(e.id).await? {
+            Some(s) => Some(s),
+            None => self
+                .repos
+                .sessions
+                .get(derived)
+                .await?
+                .filter(|s| s.owner == actor.user_id && s.item_id == e.item_id),
+        };
+        let mut session = if let Some(s) = found {
+            s
+        } else {
+            {
+                let me = self.user(actor.user_id).await?;
+                Session {
+                    id: derived,
+                    owner: actor.user_id,
+                    item_id: e.item_id,
+                    started_at: e.occurred_at,
+                    duration_minutes: None,
+                    location: None,
+                    notes: None,
+                    participants: vec![Participant::new(me.self_companion)],
+                    coop_outcome: None,
+                    incomplete: false,
+                    game_group_id: None,
+                    progress: Some(e.progress.clone()),
+                    event_id: Some(e.id),
+                    copied_from: None,
+                    copy_kept: false,
+                }
+            }
+        };
+        let mut added = Vec::new();
+        for p in new {
+            if !session
+                .participants
+                .iter()
+                .any(|x| x.companion_id == p.companion_id)
+            {
+                added.push(p.companion_id);
+                session.participants.push(p);
+            }
+        }
+        if added.is_empty() && self.repos.sessions.get(session.id).await?.is_some() {
+            return Ok(session);
+        }
+        session.event_id.get_or_insert(e.id);
+        if session.progress.is_none() {
+            session.progress = Some(e.progress.clone());
+        }
+        if session.copied_from.is_some() {
+            session.copy_kept = true;
+        }
+        session.validate()?;
+        self.repos.sessions.update(&session).await?;
+        self.publish_session(&session).await?;
+        let mut users = HashSet::new();
+        for c in self.repos.companions.get_many(&added).await? {
+            users.extend(c.linked_user);
+        }
+        if !users.is_empty() {
+            self.deliver_session(&session, &item, Some(&users)).await?;
+        }
+        Ok(session)
     }
 
     /// Sessions of other users in which the actor participated through a linked companion
@@ -543,26 +549,6 @@ impl App {
         Ok(out)
     }
 
-    /// Companions of other users that stand for the actor: linked to them, plus companions
-    /// merged into those.
-    /// The active entry in `owner`'s People that is linked to `user`, if any.
-    async fn entry_for_user(
-        &self,
-        owner: domain::ids::UserId,
-        user: domain::ids::UserId,
-    ) -> AppResult<Option<CompanionId>> {
-        Ok(self
-            .repos
-            .companions
-            .by_owner(owner)
-            .await?
-            .into_iter()
-            .filter(|c| c.linked_user == Some(user) && !c.is_self)
-            .filter(|c| c.merged_into.is_none() && c.removed_at.is_none())
-            .min_by_key(|c| c.created_at)
-            .map(|c| c.id))
-    }
-
     /// The id of `user`'s copy of session `id` ("Copy to my log"): derived, so a claim is
     /// idempotent and a shared row knows it was copied without a stored mark (#35).
     pub(crate) fn copy_id(id: SessionId, user: domain::ids::UserId) -> SessionId {
@@ -614,9 +600,12 @@ impl App {
             .collect();
         let copies = self.copies_of_own(viewer, &keys).await?;
         theirs.retain(|s| !copies.contains(&s.id));
-        Ok(())
+        // and what the viewer chose not to see, or has in their log already (#19)
+        self.drop_received(viewer, theirs).await
     }
 
+    /// Companions of other users that stand for the actor: linked to them, plus companions
+    /// merged into those.
     pub(crate) async fn companion_ids_representing(
         &self,
         actor: Actor,

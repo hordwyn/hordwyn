@@ -85,6 +85,11 @@ async fn shared_play(
 ) {
     let (_, alice) = common::user(env, "alice").await;
     let (bob_user, bob) = common::user(env, "bob").await;
+    // bob copies by hand ("Ask me", the behaviour before 1.1.0)
+    env.app
+        .set_receive_default(bob, domain::companion::Receive::Ask)
+        .await
+        .unwrap();
     let item = common::item(&env.app, kind, "Azul").await;
     let c = env.app.create_companion(alice, "B.").await.unwrap();
     let req = env
@@ -251,6 +256,10 @@ async fn a_copy_is_with_the_owner_when_the_copier_has_them_in_people() {
     let env = TestEnv::new();
     let (alice, bob, s) = shared_play(&env, "movie").await;
     let alice_entry = link_back(&env, alice, bob).await;
+    env.app
+        .set_receive_default(alice, domain::companion::Receive::Ask)
+        .await
+        .unwrap();
     let copy = env.app.claim_session(bob, s.id).await.unwrap();
     let ids: Vec<_> = copy.participants.iter().map(|p| p.companion_id).collect();
     let me = env.app.user(bob.user_id).await.unwrap();

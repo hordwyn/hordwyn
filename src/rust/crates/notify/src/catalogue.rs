@@ -45,6 +45,10 @@ pub const CATALOGUE: &[EventDef] = &[
     user("social.link_request", &["from", "companion"]),
     user("social.link_accepted", &["user", "companion"]),
     user("social.session_shared", &["owner", "title"]),
+    // an automatic copy of a session in the receiver's log (sharing #19, DEC-905)
+    user("social.session_copied", &["owner", "title"]),
+    // the offer of earlier sessions after a late link (sharing #19, DEC-904)
+    user("social.share_offer", &["owner", "count"]),
     user("social.list_shared", &["owner", "list"]),
     user("boardgame.loan_due", &["title", "companion", "date"]),
     user("boardgame.loan_overdue", &["title", "companion", "date"]),

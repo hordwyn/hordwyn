@@ -58,6 +58,13 @@ async fn person_pages_equal_the_full_read_filtered_by_person() {
     let (alice_user, alice) = common::user(&env, "alice").await;
     let (bob_user, bob) = common::user(&env, "bob").await;
     let (carol_user, carol) = common::user(&env, "carol").await;
+    // shared rows stay rows ("Ask me", the behaviour before 1.1.0)
+    for who in [alice, bob, carol] {
+        env.app
+            .set_receive_default(who, domain::companion::Receive::Ask)
+            .await
+            .unwrap();
+    }
     let anna = env.app.create_companion(alice, "Anna").await.unwrap();
     let annie = env.app.create_companion(alice, "Annie").await.unwrap();
     let ben = env.app.create_companion(alice, "Ben").await.unwrap();

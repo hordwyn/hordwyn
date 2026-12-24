@@ -153,6 +153,11 @@ async fn lists_sessions_and_an_open_item_page_are_in_the_audience() {
         .await
         .unwrap();
     env.app.accept_link(carol, req.id).await.unwrap();
+    // carol takes it by hand (an automatic copy would be a session of her own)
+    env.app
+        .set_receive_default(carol, domain::companion::Receive::Ask)
+        .await
+        .unwrap();
     env.app
         .log_session(
             bob,

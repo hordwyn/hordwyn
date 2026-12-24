@@ -26,6 +26,13 @@ social-link_accepted-title = { $user } accepted your link
 social-link_accepted-body = "{ $companion }" on your People page is now linked to { $user }.
 social-session_shared-title = { $owner } logged { $title } with you
 social-session_shared-body = See it in your history and copy it to your log if you like.
+social-session_copied-title = { $owner } logged { $title } with you
+social-session_copied-body = It is in your log now. Undo in the inbox takes it out again.
+social-share_offer-title = { $owner } logged { $count ->
+    [one] a session
+   *[other] { $count } sessions
+} with you before
+social-share_offer-body = Choose on the People page which of them to add to your log.
 social-list_shared-title = { $owner } shared a list
 social-list_shared-body = { $owner } shared the list "{ $list }" with you.
 

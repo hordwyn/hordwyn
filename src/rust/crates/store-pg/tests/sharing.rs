@@ -13,7 +13,7 @@ async fn session_progress_copies_choices_and_offers_round_trip_on_postgres() {
         return;
     };
     let app = &env.app;
-    let (robin, actor) = common::user(app, "robin").await;
+    let (_, actor) = common::user(app, "robin").await;
     let (anna, _) = common::user(app, "anna").await;
     let show = common::item(app, "show", "A Show Watched Together").await;
     let anna_entry = app.create_companion(actor, "Anna").await.unwrap();
@@ -83,6 +83,17 @@ async fn session_progress_copies_choices_and_offers_round_trip_on_postgres() {
             .unwrap()
             .is_none()
     );
+}
+
+#[tokio::test]
+async fn receive_choices_and_offers_round_trip_on_postgres() {
+    let Some(env) = common::env().await else {
+        return;
+    };
+    let app = &env.app;
+    let (robin, actor) = common::user(app, "robin").await;
+    let (anna, _) = common::user(app, "anna").await;
+    let anna_entry = app.create_companion(actor, "Anna").await.unwrap();
 
     // receive choices: per person and the default
     let mut c = app
@@ -120,25 +131,17 @@ async fn session_progress_copies_choices_and_offers_round_trip_on_postgres() {
         app.repos.users.share_offers(anna.id).await.unwrap(),
         vec![offer]
     );
-    assert!(
-        app.repos
-            .users
-            .share_offers(robin.id)
-            .await
-            .unwrap()
-            .is_empty()
+    assert_eq!(
+        app.repos.users.share_offers(robin.id).await.unwrap().len(),
+        0
     );
     app.repos
         .users
         .drop_share_offer(anna.id, robin.id)
         .await
         .unwrap();
-    assert!(
-        app.repos
-            .users
-            .share_offers(anna.id)
-            .await
-            .unwrap()
-            .is_empty()
+    assert_eq!(
+        app.repos.users.share_offers(anna.id).await.unwrap().len(),
+        0
     );
 }
