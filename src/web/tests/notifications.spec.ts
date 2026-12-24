@@ -435,3 +435,15 @@ test("an open form keeps its text and the focus when an inbox row arrives and af
     await other.close();
   }
 });
+
+test("the notifications page of a member with people starts", async ({ page }) => {
+  // the rule form lists the member's people; rendered on the server as well, the page did
+  // not hydrate for anybody with a person (found with 1.1.0 package C)
+  await signUp(page, `nppl${Date.now()}`, "Pat Owner");
+  expect((await page.request.post("/api/v1/companions", { data: { name: "Pat" } })).status()).toBe(201);
+  await page.goto(PAGE);
+  await hydrated(page);
+  await tab(page, "Rules");
+  await page.getByText("Add a rule for one list, item or person").click();
+  await expect(page.locator("#nf-r-for option", { hasText: "Person: Pat" })).toHaveCount(1);
+});

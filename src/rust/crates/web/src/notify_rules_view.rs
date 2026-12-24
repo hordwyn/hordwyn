@@ -440,7 +440,7 @@ fn FilteredRules(base: Memo<Base>, state: NotifyState) -> impl IntoView {
                     // the form is built once (the events do not change while the page is
                     // open); the list above it follows the rules in place
                     let events = base.with_untracked(|(events, _, _)| events.clone());
-                    let (names, persons) = (lists.clone(), people.clone());
+                    let (names, persons) = (lists, people);
                     view! {
                         {move || base.with(|(_, subscriptions, channels)| {
                             let rules: Vec<SubscriptionDto> =
@@ -468,7 +468,7 @@ fn FilteredRules(base: Memo<Base>, state: NotifyState) -> impl IntoView {
                                 </ul>
                             }
                         })}
-                        <AddFiltered events=events lists=lists people=people base=base state=state/>
+                        <AddFiltered events=events base=base state=state/>
                     }
                 })}
             </Suspense>
@@ -553,8 +553,6 @@ fn item_pick(subject: RwSignal<String>, subjects: RwSignal<Vec<SelectOption>>) -
 #[component]
 fn AddFiltered(
     events: Vec<contracts::EventTypeDto>,
-    lists: Vec<ListDto>,
-    people: Vec<CompanionDto>,
     base: Memo<Base>,
     state: NotifyState,
 ) -> impl IntoView {
@@ -569,7 +567,29 @@ fn AddFiltered(
         .map(|e| opt(&e.id, event_label(&e.id)))
         .collect();
     let i18n = use_i18n();
-    let subjects = RwSignal::new(subject_options(&i18n, &lists, &people));
+    // the people and lists join the choices once the page runs in the browser, read there:
+    // in the server's render they were not the browser's, and the page of a member with
+    // people did not hydrate (DEC-906)
+    let subjects = RwSignal::new(subject_options(&i18n, &[], &[]));
+    let texts = i18n.clone();
+    Effect::new(move |_| {
+        let texts = texts.clone();
+        leptos::task::spawn_local(async move {
+            let lists = api::lists().await.unwrap_or_default();
+            let people = api::companions().await.unwrap_or_default();
+            let all = subject_options(&texts, &lists, &people);
+            // keep an item picked meanwhile
+            let _ = subjects.try_update(|s| {
+                let picked: Vec<SelectOption> = s
+                    .iter()
+                    .filter(|o| o.value.starts_with("item:"))
+                    .cloned()
+                    .collect();
+                *s = all;
+                s.extend(picked);
+            });
+        });
+    });
     let pick_item = item_pick(subject, subjects);
     // the channels as the latest read has them: a channel added while the form is open
     // can be chosen without the form being built anew

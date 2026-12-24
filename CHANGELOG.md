@@ -74,6 +74,8 @@ Every change that is merged after v1 adds its line under "Unreleased" in the sam
 
 ### Fixed
 
+- The notifications page no longer stops with "This page did not start properly" for a member
+  who has people in People (DEC-906).
 - Security updates of two libraries: `url` 2.5.9 (RUSTSEC-2026-0592, a stack overflow on nested
   `blob:` addresses) and `curve25519-dalek` 5.1.0 (RUSTSEC-2026-0620; its AVX-512 backend,
   which this build does not enable).
