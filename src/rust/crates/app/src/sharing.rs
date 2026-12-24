@@ -38,6 +38,37 @@ const fn actor_of(u: &User) -> Actor {
     }
 }
 
+/// How far apart two logs of the same step may be to be one evening (DEC-913): a household
+/// logs at the start or the end of a movie or an evening of episodes, minutes to hours apart.
+pub(crate) const JOIN_SECS: i64 = 3 * 3600;
+
+/// How often one session can be copied again by hand after an undo of the copy.
+const MAX_CLAIMS: u32 = 64;
+
+/// Whether `a` and `b` are the same step of an item (a page in any edition).
+fn same_step(a: &Progress, b: &Progress) -> bool {
+    match (a, b) {
+        (Progress::Finished, Progress::Finished) => true,
+        (Progress::Episode { .. }, Progress::Episode { .. })
+        | (Progress::Position { .. }, Progress::Position { .. }) => a == b,
+        (
+            Progress::Paged {
+                page: p1,
+                chapter: c1,
+                volume: v1,
+                ..
+            },
+            Progress::Paged {
+                page: p2,
+                chapter: c2,
+                volume: v2,
+                ..
+            },
+        ) => (p1, c1, v1) == (p2, c2, v2),
+        _ => false,
+    }
+}
+
 impl App {
     /// How `receiver` gets the sessions `sharer` logs with them: the choice on their entry for
     /// the sharer, else their default (Settings > Privacy).
@@ -254,6 +285,41 @@ impl App {
         )))
     }
 
+    /// The client op id of the `n`th step a copy logs: the copy's id first, then one per "Copy
+    /// to my log" after an undo.
+    fn copy_op(copy: SessionId, n: u32) -> uuid::Uuid {
+        match n {
+            0 => copy.0,
+            1 => uuid::Uuid::new_v5(&copy.0, b"claim"),
+            n => uuid::Uuid::new_v5(&copy.0, format!("claim:{n}").as_bytes()),
+        }
+    }
+
+    /// Whether `op` is a step logged by the copy `copy` (not the receiver's own view that a
+    /// copy joined, DEC-913).
+    fn is_copy_op(copy: SessionId, op: uuid::Uuid) -> bool {
+        (0..MAX_CLAIMS).any(|n| Self::copy_op(copy, n) == op)
+    }
+
+    /// The receiver's own live view of the step `p` within [`JOIN_SECS`] of `at` (both logged
+    /// the same evening), the nearest one.
+    async fn own_view_near(
+        &self,
+        actor: Actor,
+        item: domain::ids::ItemId,
+        p: &Progress,
+        at: Timestamp,
+    ) -> AppResult<Option<ProgressEvent>> {
+        let history = self.repos.progress.for_item(actor.user_id, item).await?;
+        Ok(domain::progress::effective(&history)
+            .into_iter()
+            .filter(|e| {
+                same_step(&e.progress, p) && (e.occurred_at - at).num_seconds().abs() <= JOIN_SECS
+            })
+            .min_by_key(|e| (e.occurred_at - at).num_seconds().abs())
+            .cloned())
+    }
+
     /// The automatic copy of `s` for `receiver`, unless there is one, there was one (the
     /// receiver undid or deleted it: it never comes back by itself), or `s` is a copy of the
     /// receiver's own session.
@@ -272,7 +338,9 @@ impl App {
             return Ok(None);
         }
         let actor = actor_of(&self.user(receiver).await?);
-        Ok(Some(self.write_copy(actor, s, false, copy_id.0).await?))
+        let copy = self.write_copy(actor, s, false, copy_id.0).await?;
+        // the receiver's own view of that evening has a session already: nothing to add
+        Ok((copy.id == copy_id).then_some(copy))
     }
 
     /// Write the actor's copy of `s` (by hand when `kept`): the actor's own entry carries the
@@ -280,9 +348,12 @@ impl App {
     /// actor's entry for them (DEC-867), and the step is logged for the actor at the time of
     /// the original with the client op id `op` (an episode, a page, a finish, the play; a
     /// session before 1.1.0 without a step logs a finish for a single item and else only adds
-    /// the item). The step counts as the actor's own: a view already logged counts once more,
-    /// and one dated before a running rewatch run is stored outside the run (like an import,
-    /// DEC-591). Notes, location and the other people stay with the owner (Q5).
+    /// the item). The step counts as the actor's own: a view logged on another evening counts
+    /// once more, and one dated before a running rewatch run is stored outside the run (like an
+    /// import, DEC-591). When the actor logged the same step within [`JOIN_SECS`] of the
+    /// original, the copy joins that view instead of logging another (DEC-913); when that view
+    /// has a session already, that session is the answer and no copy is written. Notes,
+    /// location and the other people stay with the owner (Q5).
     pub(crate) async fn write_copy(
         &self,
         actor: Actor,
@@ -340,10 +411,22 @@ impl App {
         };
         copy.validate()?;
         if let Some(p) = progress {
-            let e = self
-                .copy_progress(actor, s.item_id, p, s.started_at, op)
-                .await?;
-            copy.event_id = Some(e.id);
+            // the receiver logged the same step that evening: the copy joins that view
+            if let Some(own) = self
+                .own_view_near(actor, s.item_id, &p, s.started_at)
+                .await?
+            {
+                if let Some(theirs) = self.repos.sessions.by_event(own.id).await? {
+                    return Ok(theirs);
+                }
+                copy.progress = Some(own.progress.clone());
+                copy.event_id = Some(own.id);
+            } else {
+                let e = self
+                    .copy_progress(actor, s.item_id, p, s.started_at, op)
+                    .await?;
+                copy.event_id = Some(e.id);
+            }
         } else {
             self.add_to_library(actor, s.item_id, None).await?;
         }
@@ -393,6 +476,8 @@ impl App {
         if let Some(id) = copy.event_id
             && let Some(e) = self.repos.progress.get(id).await?
             && e.user_id == actor.user_id
+            && e.client_op_id
+                .is_some_and(|op| Self::is_copy_op(copy.id, op))
         {
             self.append_undo(actor, &e).await?;
         }

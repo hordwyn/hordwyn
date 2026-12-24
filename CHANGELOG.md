@@ -17,7 +17,8 @@ Every change that is merged after v1 adds its line under "Unreleased" in the sam
   episode, the page, the finish, the play with their own score), the item in their library,
   and an inbox notice with Undo. A copy follows when you undo or delete the original, unless
   they changed it; the copies they made by hand always stay. A session now records the step
-  it consumed and its view (migration 0004).
+  it consumed and its view (migration 0004). A step they logged themselves within 3 hours of
+  yours is not counted twice: the copy joins their view (DEC-913).
 - How sessions of linked people reach you, per person on their page ("Their sessions with
   you": Add to my log automatically, Ask me, Don't show) and as a default in Settings >
   Privacy (#19, DEC-903); links from before the upgrade start on Ask me (DEC-912). The

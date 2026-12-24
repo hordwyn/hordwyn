@@ -195,12 +195,12 @@ async fn a_show_episode_arrives_in_the_receivers_log_with_the_episode() {
     let env = TestEnv::new();
     let p = linked(&env, true).await;
     let show = common::item(&env.app, "show", "The Wire").await;
-    // anna watched S1 E5 already: the copy is a further view
+    // anna watched S1 E5 on another evening: the copy is a further view
     env.app
         .log_progress(p.anna, show.id, episode(1, 5), None, None)
         .await
         .unwrap();
-    env.clock.advance(chrono::Duration::hours(1));
+    env.clock.advance(chrono::Duration::days(1));
     let e = env
         .app
         .log_view_with(
@@ -788,4 +788,77 @@ async fn an_accepted_invite_offers_the_inviters_earlier_sessions() {
     let offers = env.app.share_offers(ben).await.unwrap();
     assert_eq!(offers.len(), 1);
     assert_eq!(offers[0].sessions.len(), 1);
+}
+
+// ------------------------------------------------------------------ both logged it (DEC-913)
+
+fn page(p: u32) -> Progress {
+    Progress::Paged {
+        page: Some(p),
+        chapter: None,
+        volume: None,
+        edition: None,
+    }
+}
+
+/// Anna logs the step herself at 20:00, robin logs it with her at 20:05: the copy joins her
+/// view (it shows "with" robin) instead of counting a second one, and robin's undo takes
+/// the copy but leaves her own view.
+#[tokio::test]
+async fn a_step_both_logged_the_same_evening_counts_once() {
+    let env = TestEnv::new();
+    let p = linked(&env, true).await;
+    let show = common::item(&env.app, "show", "Severance").await;
+    let movie = common::item(&env.app, "movie", "Arrival").await;
+    let book = common::item(&env.app, "book", "Dune").await;
+    for (item, step) in [
+        (show.id, episode(1, 5)),
+        (movie.id, Progress::Finished),
+        (book.id, page(120)),
+    ] {
+        let at = env.clock.now_for_tests() - chrono::Duration::minutes(5);
+        let own = env
+            .app
+            .log_progress(p.anna, item, step.clone(), Some(at), None)
+            .await
+            .unwrap();
+        let before = env.app.library_row(p.anna, item).await.unwrap().summary;
+        let e = env
+            .app
+            .log_view_with(p.robin, item, step.clone(), None, None, vec![p.anna_entry])
+            .await
+            .unwrap();
+        assert_eq!(views(&env, p.anna, item).await, vec![own.progress.clone()]);
+        let after = env.app.library_row(p.anna, item).await.unwrap().summary;
+        assert_eq!(after, before, "her counts are unchanged ({step:?})");
+        let hers: Vec<_> = env
+            .app
+            .my_sessions(p.anna)
+            .await
+            .unwrap()
+            .into_iter()
+            .filter(|s| s.item_id == item)
+            .collect();
+        assert_eq!(hers.len(), 1, "the copy is there, with robin");
+        assert_eq!(hers[0].event_id, Some(own.id), "on her own view");
+        assert!(hers[0].copied_from.is_some());
+        assert!(
+            hers[0]
+                .participants
+                .iter()
+                .any(|x| Some(x.companion_id) == p.robin_entry)
+        );
+        // robin undoes his log: the copy goes, her own view stays
+        env.app.undo_progress(p.robin, e.id).await.unwrap();
+        assert_eq!(views(&env, p.anna, item).await, vec![own.progress.clone()]);
+        assert!(
+            env.app
+                .my_sessions(p.anna)
+                .await
+                .unwrap()
+                .iter()
+                .all(|s| s.item_id != item)
+        );
+        env.clock.advance(chrono::Duration::days(1));
+    }
 }
