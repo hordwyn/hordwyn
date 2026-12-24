@@ -1,7 +1,8 @@
 = Release notes 1.1.0 (draft)
 
-// Draft written with package A (book editions, #20) and B (episode names and counts, #10,
-// #11, #14). The other packages of 1.1.0 add their
+// Draft written with package A (book editions, #20), B (episode names and counts, #10,
+// #11, #14) and C (sharing with linked people, #13, #15, #19). The other packages of 1.1.0
+// add their
 // parts; at the release the date, the tag and the routine steps are filled in, "(draft)" and
 // this comment go, and the page is linked from releases/index.adoc and nav.adoc.
 
@@ -22,6 +23,15 @@ Released <YYYY-MM-DD>, tag `v1.1.0`. Changes in detail: `CHANGELOG.md`, section 
   album (its pages count in Stats, and it counts once more); "2x", "3x" on library cards,
   list rows and episode rows; "Earlier times (not logged)" on the History tab adds the times
   before you logged an item to its count, never to Stats.
+* Sharing with linked people: a play or a view "watched with" a linked person arrives in
+  their log by itself, with the episode, the page or the finish (and their own score), and an
+  inbox notice with Undo. Each person chooses per linked person, and as a default in
+  Settings > Privacy: "Add to my log automatically" (the default), "Ask me" (a shared row to
+  copy, as before) or "Don't show". A copy goes when you undo or delete the original, unless
+  the other person changed it. After a late link the sessions from before are offered once.
+* Accepting a link request adds the requester to your People ("Add <name> to your people",
+  ticked); "Add people" adds people to a view you logged without logging it again.
+* A new member's "Language for titles and names" starts as their browser's language.
 
 == Upgrade steps, routine
 
@@ -49,6 +59,16 @@ columns, `users.content_language` (nullable) and `library_entries.earlier_passes
 DEFAULT 0` with a check 0..999: PostgreSQL adds such a column without rewriting the table).
 Quick on any size. Going back without the dump: the table and the columns can be dropped;
 names refetch, languages and earlier times chosen after the upgrade are lost then.
+
+|`0004_sharing`
+|Additive: four columns on `sessions` (`progress`, `event_id`, `copied_from` nullable,
+`copy_kept boolean NOT NULL DEFAULT false`) with two partial indexes, `companions.receive`
+(nullable), `users.receive_default` (`NOT NULL DEFAULT 'auto'`, no rewrite) and one new table
+(`share_offers`). Quick on any size. Existing sessions keep no step and pair with their views
+by time as before; every person receives automatically until they choose otherwise, and no
+earlier session is copied without their answer to the offer. Going back without the dump:
+the columns and the table can be dropped; copies made after the upgrade stay as ordinary
+sessions.
 |===
 
 Other steps, in the order they are needed:
@@ -60,6 +80,10 @@ Other steps, in the order they are needed:
 . Nothing to run for episode names: the hourly `catalog.episode_names` job fills them for
   every library show within hours after the upgrade, one source request per season and
   language in use (xref:operations.adoc#_episode_names_1_1_0[Operations, Episode names]).
+
+. Nothing to run for sharing: from the upgrade on, sessions logged with linked people reach
+  them as they choose (by default automatically). Tell the household that the choice is on
+  each person's page (People) and in Settings > Privacy before the first evening together.
 
 Skipping versions: from 1.0.0 the upgrade goes in one step.
 
@@ -73,6 +97,11 @@ Skipping versions: from 1.0.0 the upgrade goes in one step.
   instance language until they choose a language for titles and names.
 * TheTVDB's translated episode list was read from its API description only (no key was at
   hand): where it gives an untranslated episode the original name, that name shows.
+* Sessions logged before 1.1.0 have no step: a copy of one ("Copy to my log", or the offer
+  after a late link) adds a show or a book to the library without the episode or the page,
+  as in 1.0.
+* A change of a session after it was shared (people added by the sharer) does not travel to
+  copies that exist; only an undo or a delete does.
 
 == Rollback
 

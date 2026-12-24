@@ -412,6 +412,35 @@ async fn counts(app: &app::App, alice: Actor, bob: Actor, (movie, book): (ItemId
         .unwrap();
 }
 
+/// 1.1.0 (#13, #15, #19): bob watched "The Wire" S1 E1 with his entry "Alice" before it was
+/// linked to her; she accepted his link request, adding him to her people (the earlier view
+/// waits as an offer); his S1 E2 with her arrived in her log as an automatic copy with its
+/// step. Bob does not show alice's sessions, alice is asked by default.
+async fn sharing(app: &app::App, alice: Actor, bob: Actor, show: ItemId) {
+    let entry = app.create_companion(bob, "Alice").await.unwrap();
+    let episode = |n| Progress::Episode {
+        season: 1,
+        episode: n,
+    };
+    app.log_view_with(bob, show, episode(1), None, None, vec![entry.id])
+        .await
+        .unwrap();
+    let req = app
+        .request_link(bob, entry.id, alice.user_id)
+        .await
+        .unwrap();
+    app.accept_link_adding(alice, req.id, true).await.unwrap();
+    app.log_view_with(bob, show, episode(2), None, None, vec![entry.id])
+        .await
+        .unwrap();
+    app.set_receive(bob, entry.id, Some(domain::companion::Receive::Hide))
+        .await
+        .unwrap();
+    app.set_receive_default(alice, domain::companion::Receive::Ask)
+        .await
+        .unwrap();
+}
+
 async fn library(t: &T, alice: Actor, bob: Actor) {
     let app = &t.srv.app;
     let movie = item(app, "movie", "Heat", json!({"genres": ["crime"]})).await;
@@ -546,6 +575,8 @@ async fn library(t: &T, alice: Actor, bob: Actor) {
     app.promote_companion(alice, carla.id, Some("carla@example.org".into()))
         .await
         .unwrap();
+    // after alice's own request to bob, which stays pending: accepting bob's adds him
+    sharing(app, alice, bob, show.id).await;
     store_pg::PgStore::new(t.srv.pool.clone())
         .log_catalog_match(&book, "openlibrary", "OL1W")
         .await

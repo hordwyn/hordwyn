@@ -195,6 +195,7 @@ async fn read_back(pool: &PgPool) -> String {
     assert!(users.len() >= 2, "the seed has two accounts");
     let (mut entries, mut events, mut lists, mut people, mut plays, mut episodes) =
         (0_usize, 0, 0_usize, 0, 0_usize, 0_usize);
+    let (mut copies, mut offers, mut choices) = (0_usize, 0_usize, 0_usize);
     let (mut ratings, mut notes, mut scores, mut years) = (vec![], vec![], vec![], vec![]);
     for u in &users {
         // a person's language for titles: none before 1.1.0, an offered one since
@@ -233,8 +234,21 @@ async fn read_back(pool: &PgPool) -> String {
             notes.extend(list.items.into_iter().filter_map(|i| i.note));
             lists += 1;
         }
+        // 1.1.0 (#19): the receive choices (none before: every one is the default "auto")
+        // and the open offers read back; a session's step and origin decode
+        for c in app.companions(me).await.expect("people") {
+            if let Some(sharer) = c.linked_user.filter(|_| !c.is_self) {
+                let r = app.receive_choice(u.id, sharer).await.expect("receive");
+                choices += usize::from(r != domain::companion::Receive::Auto);
+            }
+        }
+        offers += app.share_offers(me).await.expect("offers").len();
         people += app.companions(me).await.expect("people").len();
         for s in app.my_sessions(me).await.expect("plays") {
+            if s.copied_from.is_some() {
+                assert!(s.progress.is_some(), "a copy of 1.1.0 carries its step");
+                copies += 1;
+            }
             scores.extend(
                 s.participants
                     .iter()
@@ -262,7 +276,8 @@ async fn read_back(pool: &PgPool) -> String {
     );
     format!(
         "{} accounts, {entries} library entries, {events} progress events, {lists} lists, \
-         {people} people, {plays} plays, {episodes} episodes",
+         {people} people, {plays} plays, {episodes} episodes, {copies} copies, {offers} \
+         offers, {choices} receive choices",
         users.len()
     )
 }

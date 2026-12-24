@@ -9,7 +9,11 @@ rewritten when people get accounts, leave or turn out to be duplicates.
 
 Link:: Ask an existing user to confirm that one of your companions is them
   (`POST /api/v1/companions/{id}/link-requests` with their username). They accept or decline
-  under _Requests for you_ (`POST /api/v1/link-requests/{id}/accept|decline`).
+  under _Requests for you_ (`POST /api/v1/link-requests/{id}/accept|decline`). Since 1.1.0
+  accepting also adds you to their People, linked, unless they untick _Add <name> to your
+  people_ (`{"add_to_people": false}` in the accept body; the default is `true`). An account
+  linked to you that is not in your People shows on the People page under _Linked with you,
+  not in your people_, with _Add_ (`POST /api/v1/people/linked/{user_id}`).
 Promote:: Create a single-use invite from a companion (`POST /api/v1/companions/{id}/invite`).
   Signing up with it (`/invite/<token>` in the web app, `invite` in `POST /auth/sign-up`)
   creates the account and links the companion. Only a hash of the token is stored.
@@ -20,13 +24,51 @@ Merge:: Fold a duplicate into the companion you keep (`POST /api/v1/companions/{
 
 == Shared sessions
 
-A linked user sees the sessions of others in which they took part
-(`GET /api/v1/sessions/shared`, _History_ at `/history` in the web app), read-only. _Copy to my log_
-(`POST /api/v1/sessions/{id}/claim`) copies one into their own history once: their own
-score and result come along; the owner's notes, location and other participants do not.
+A session (a play, or a view "watched with" people) records the step it consumed (an
+episode, a page, a position, a finish) and the view it was logged with (1.1.0; older sessions
+pair with their view by time). When you log one with linked people, each of them gets it the
+way *they* chose for you, on your page in their People (_Their sessions with you_,
+`PUT /api/v1/companions/{id}/receive`), or else by their default in _Settings > Privacy_
+(`PUT /api/v1/auth/me/receive`):
 
-The owner can stop sharing with the privacy setting
-(`PUT /api/v1/auth/me/privacy` with `{"share_sessions": false}`).
+Add to my log automatically (the default):: a copy lands in their log with the full step, as
+  if they had logged it: the episode (an episode they watched already counts once more), the
+  page or position, the finish, the play with their own score and result. The item lands in
+  their library. The copy names you when they have you in their People. Your notes, location
+  and the other people stay with you. Their inbox announces it with _Undo_
+  (`POST /api/v1/sessions/{id}/undo-copy`), which takes the copy out of their log for good.
+Ask me:: the session shows in their _History_ as a shared row; _Copy to my log_
+  (`POST /api/v1/sessions/{id}/claim`) copies it once.
+Don't show:: nothing shows and nothing is announced.
+
+An automatic copy follows the original: when you undo your log or delete the session, the
+copy goes too, unless the other person changed it meanwhile (added people to it, or copied it
+by hand). A copy made by hand always stays. Changes you make later do not travel; people you
+add to a view afterwards get it as they chose.
+
+When a link starts, or someone switches you to _Add to my log automatically_, they are offered
+once the sessions you logged with them before (_People_ page, and an inbox notice; the list
+can be unticked; `GET /api/v1/sharing/offers`, answered with
+`POST /api/v1/sharing/offers/{sharer_id}` and the sessions to copy, an empty list for _Not
+now_). Nothing is copied without that answer.
+
+You can stop sharing with the privacy setting (_Settings > Privacy_,
+`PUT /api/v1/auth/me/privacy` with `{"share_sessions": false}`): then nothing reaches anybody,
+and switching it on again copies nothing by itself (it offers what you logged meanwhile).
+
+== Adding people afterwards
+
+_Add people_ on a logged view (a row of _History_, the item page's History tab, or _Watched
+with..._ on a watched episode's row) adds people to that view
+(`POST /api/v1/progress/{event_id}/people`): no second view is logged and nothing counts
+twice. Linked people among them get it as they chose.
+
+== Language for titles of new members
+
+At sign-up, an accepted invite and the first sign-in through the identity provider, the first
+language of the browser that the title languages offer becomes the person's _Language for
+titles and names_; members without one get it the same way at their next sign-in. The app
+language stays automatic, and everybody can change both in _Settings > Account_.
 
 == Lists
 
