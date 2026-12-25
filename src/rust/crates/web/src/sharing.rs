@@ -48,11 +48,12 @@ pub(crate) fn Privacy() -> impl IntoView {
         let i18n = i18n.clone();
         async move {
             if let Ok(u) = api::set_privacy(v).await {
-                on.set(u.share_sessions);
-                message.set(Some(Ok(i18n.t("privacy-saved"))));
+                let _ = on.try_set(u.share_sessions);
+                let _ = message.try_set(Some(Ok(i18n.t("privacy-saved"))));
+                user.refetch();
             } else {
-                on.set(!v);
-                message.set(Some(Err(i18n.t("privacy-save-failed"))));
+                let _ = on.try_set(!v);
+                let _ = message.try_set(Some(Err(i18n.t("privacy-save-failed"))));
             }
         }
     });
@@ -113,8 +114,15 @@ pub(crate) fn ReceiveDefault() -> impl IntoView {
         let i18n = crate::i18n::use_i18n();
         async move {
             match crate::rest::send("PUT", "/auth/me/receive", Some(body)).await {
-                Ok(()) => message.set(Some(Ok(i18n.t("privacy-saved")))),
-                Err(_) => message.set(Some(Err(i18n.t("privacy-save-failed")))),
+                Ok(()) => {
+                    let _ = message.try_set(Some(Ok(i18n.t("privacy-saved"))));
+                    // the shared user knows the new default: this field after a page change
+                    // and a person's first choice (R3-10, DEC-848)
+                    user.refetch();
+                }
+                Err(_) => {
+                    let _ = message.try_set(Some(Err(i18n.t("privacy-save-failed"))));
+                }
             }
         }
     });
@@ -144,12 +152,18 @@ pub(crate) fn PersonReceive(
 ) -> impl IntoView {
     let i18n = crate::i18n::use_i18n();
     let user = expect_context::<crate::app::UserResource>();
-    let default = user
-        .get_untracked()
-        .and_then(Result::ok)
-        .flatten()
-        .map_or_else(|| "auto".to_string(), |u| u.receive_default);
-    let options = receive_options(&i18n, Some(&default));
+    // the first choice names the default as the shared user has it now (R3-10)
+    let options = {
+        let i18n = i18n.clone();
+        Signal::derive(move || {
+            let default = user
+                .get()
+                .and_then(Result::ok)
+                .flatten()
+                .map_or_else(|| "auto".to_string(), |u| u.receive_default);
+            receive_options(&i18n, Some(&default))
+        })
+    };
     let value = RwSignal::new(receive.unwrap_or_default());
     let path = format!("/companions/{id}/receive");
     let save = Action::new(move |v: &String| {
@@ -173,7 +187,7 @@ pub(crate) fn PersonReceive(
             <h2 id="pp-receive-h" class="text-lg font-semibold">{t("sharing-receive")}</h2>
             <form class="grid gap-3" on:submit=move |ev| { ev.prevent_default(); message.set(None); save.dispatch(value.get_untracked()); }>
                 <ui::FormField id="pp-receive" label=t("sharing-receive-field") description=hint>
-                    <ui::Select id="pp-receive" value=value options=Signal::derive(move || options.clone())/>
+                    <ui::Select id="pp-receive" value=value options=options/>
                 </ui::FormField>
                 <div><ui::Button r#type="submit" loading=save.pending()>{t("sharing-receive-save")}</ui::Button></div>
             </form>

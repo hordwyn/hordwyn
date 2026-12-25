@@ -272,3 +272,30 @@ test("a new member's browser language becomes the language for titles", async ({
   expect(me.locale ?? null).toBeNull();
   await context.close();
 });
+
+test("a saved default shows after a page change, and a person's first choice names it", async ({ page, browser }) => {
+  test.setTimeout(120_000);
+  const stamp = Date.now();
+  await signUp(page, `dfr${stamp}`, "Robin");
+  const anna = await member(browser, `dfa${stamp}`, "Anna");
+  await askLink(anna.page, "Robin", `dfr${stamp}`);
+  await acceptLink(page, true);
+  await open(page, "/settings/privacy");
+  const field = page.getByLabel("When a linked person logs something with you");
+  await expect(field).toHaveValue("auto");
+  await field.selectOption({ label: "Ask me" });
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Saved.")).toBeVisible();
+  // to People and anna's page and back, without a reload (R3-10)
+  await page.getByRole("link", { name: "People", exact: true }).first().click();
+  await expect(page).toHaveURL(/\/people$/);
+  await card(page, "Anna").getByRole("link", { name: "Anna", exact: true }).click();
+  await expect(page.getByLabel("When they log something with you").locator("option").first()).toHaveText(
+    "As in Settings (Ask me)",
+  );
+  await page.goBack();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/settings\/privacy$/);
+  await expect(page.getByLabel("When a linked person logs something with you")).toHaveValue("ask");
+  await anna.close();
+});
