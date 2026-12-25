@@ -35,7 +35,12 @@ a year or a goal.
 `progress` in the API's tagged form (`{"type": "episode", "season": 1, "episode": 3}`);
 without `progress` a single-step kind (movie) records "finished"; optional `event_id`, the
 source's own id of the event (re-importing a newer file of the same source then adds only
-new events). A read or listen again of a book, comic, manga, audiobook or album is the
+new events). The app's own export writes no `event_id`: its entries are keyed by their
+position in the row, so an event added or removed in the past (a backdated log, a shared
+session copied or withdrawn) shifts the later ones, and importing a newer export of the
+same instance into another one can log them again (a known gap of 1.1.0). Sessions are
+not in the file: a play comes back as a play without its people, scores and duration, a
+view "watched with" people as a view alone (DEC-909). A read or listen again of a book, comic, manga, audiobook or album is the
 run marker `{"type": "rewatch"}` followed by its pages or positions (1.1.0), as for a show.
 |`lists` |list of strings |Names of the user's lists the entry is on; missing lists are
 created (private). Added in version 1 without a version bump: older files have none.
