@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO instance_settings (id, usage_funnel_reported) VALUES (true, $1)\n             ON CONFLICT (id) DO UPDATE SET usage_funnel_reported = EXCLUDED.usage_funnel_reported\n             WHERE instance_settings.usage_funnel_reported IS NULL\n                OR instance_settings.usage_funnel_reported < EXCLUDED.usage_funnel_reported",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Date"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "cdfb8067afb3f1dc0315eda8f45e20101827c407ae9d0622816fdc1fb1946de7"
+}

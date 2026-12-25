@@ -322,7 +322,7 @@ impl AssetRepo for PgAssetRepo {
                                  dominant_color, pins, owner_id, priority, failed, created_at)
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
              ON CONFLICT (id) DO UPDATE SET kind = $2, source_url = $3, connector = $4, hash = $5,
-                 width = $6, height = $7, thumbhash = $8, dominant_color = $9, pins = $10,
+                 width = $6, height = $7, thumbhash = $8, dominant_color = $9,
                  owner_id = $11, priority = $12, failed = $13",
             a.id,
             a.kind.as_str(),
@@ -343,6 +343,20 @@ impl AssetRepo for PgAssetRepo {
         .await
         .map_err(pe)?;
         Ok(())
+    }
+
+    async fn add_pins(&self, id: Uuid, delta: i32) -> Result<Option<AssetRecord>, PortError> {
+        sqlx::query_as!(
+            AssetRow,
+            "UPDATE assets SET pins = greatest(pins + $2, 0) WHERE id = $1 RETURNING *",
+            id,
+            delta
+        )
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(pe)?
+        .map(AssetRecord::try_from)
+        .transpose()
     }
 
     async fn get(&self, id: Uuid) -> Result<Option<AssetRecord>, PortError> {

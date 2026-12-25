@@ -1,0 +1,27 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO assets (id, kind, source_url, connector, hash, width, height, thumbhash,\n                                 dominant_color, pins, owner_id, priority, failed, created_at)\n             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)\n             ON CONFLICT (id) DO UPDATE SET kind = $2, source_url = $3, connector = $4, hash = $5,\n                 width = $6, height = $7, thumbhash = $8, dominant_color = $9,\n                 owner_id = $11, priority = $12, failed = $13",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Int4",
+        "Int4",
+        "Bytea",
+        "Text",
+        "Int4",
+        "Uuid",
+        "Text",
+        "Bool",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "106eb4e3ff6ef599aa6f5ae8ff770d7c0c583c1d77556103773aa48043faf1af"
+}

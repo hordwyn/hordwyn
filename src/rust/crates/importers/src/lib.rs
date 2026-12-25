@@ -41,6 +41,13 @@ pub use runner::{CoverRule, Importer};
 pub const IMPORT_JOB: &str = "import.run";
 /// Rows between cursor saves, progress events and cancel checks.
 pub const CHECKPOINT: u64 = 25;
+/// Minutes after the last save of a run before another run may take the import over (#32):
+/// longer than the job lease, as `notify::SENDING_STALE_MINUTES`.
+pub const RUN_STALE_MINUTES: i64 = 15;
+/// Error code: another run holds the import (it saved within [`RUN_STALE_MINUTES`]).
+pub const RUN_HELD: &str = "import_run_held";
+/// Error code: another run took the import over; this run stops and leaves the rest to it.
+pub const RUN_TAKEN_OVER: &str = "import_taken_over";
 /// Sample rows in a preview.
 pub const SAMPLES: usize = 5;
 
@@ -171,6 +178,10 @@ pub struct ImportRecord {
     /// The import whose file this one runs again (a dry run's real run, a retry).
     #[serde(default)]
     pub source_import: Option<Uuid>,
+    /// The run that holds the import (#32): set by [`ImportStore::claim_run`], checked by
+    /// every save of that run, cleared by its last save.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run_token: Option<Uuid>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -200,6 +211,19 @@ pub trait ImportStore: Send + Sync {
     async fn insert(&self, r: &ImportRecord) -> Result<(), PortError>;
     async fn get(&self, id: Uuid) -> Result<Option<ImportRecord>, PortError>;
     async fn save(&self, r: &ImportRecord) -> Result<(), PortError>;
+    /// Claim the run of import `id` for `token` (#32): one conditional update that succeeds
+    /// only while no run holds the import, or its holder has not saved since `stale_before`.
+    /// Of two runs that start at once, one gets it.
+    async fn claim_run(
+        &self,
+        id: Uuid,
+        token: Uuid,
+        now: DateTime<Utc>,
+        stale_before: DateTime<Utc>,
+    ) -> Result<bool, PortError>;
+    /// Save `r` only while `token` still holds its run; `false` (nothing saved): another run
+    /// took the import over.
+    async fn save_run(&self, r: &ImportRecord, token: Uuid) -> Result<bool, PortError>;
     /// The user's imports, newest first.
     async fn list(&self, user: Uuid, limit: u32) -> Result<Vec<ImportRecord>, PortError>;
     /// Ask the runner to stop at its next checkpoint (kept apart from the record, which
@@ -224,6 +248,8 @@ pub trait ImportStore: Send + Sync {
 #[derive(Default)]
 pub struct MemImportStore {
     records: Mutex<HashMap<Uuid, ImportRecord>>,
+    /// Last save per import, as the `updated_at` column of the Postgres store.
+    saved_at: Mutex<HashMap<Uuid, DateTime<Utc>>>,
     rows: Mutex<HashMap<(Uuid, String, String), Uuid>>,
     cancels: Mutex<HashSet<Uuid>>,
 }
@@ -244,6 +270,40 @@ impl ImportStore for MemImportStore {
 
     async fn save(&self, r: &ImportRecord) -> Result<(), PortError> {
         self.insert(r).await
+    }
+
+    async fn claim_run(
+        &self,
+        id: Uuid,
+        token: Uuid,
+        now: DateTime<Utc>,
+        stale_before: DateTime<Utc>,
+    ) -> Result<bool, PortError> {
+        let mut records = self.records.lock().expect("imports");
+        let mut saved = self.saved_at.lock().expect("saved");
+        let Some(r) = records.get_mut(&id) else {
+            return Ok(false);
+        };
+        let held = r.run_token.is_some() && saved.get(&id).is_none_or(|t| *t >= stale_before);
+        if held {
+            return Ok(false);
+        }
+        r.run_token = Some(token);
+        saved.insert(id, now);
+        Ok(true)
+    }
+
+    async fn save_run(&self, r: &ImportRecord, token: Uuid) -> Result<bool, PortError> {
+        let mut records = self.records.lock().expect("imports");
+        if records.get(&r.id).and_then(|x| x.run_token) != Some(token) {
+            return Ok(false);
+        }
+        records.insert(r.id, r.clone());
+        self.saved_at
+            .lock()
+            .expect("saved")
+            .insert(r.id, r.updated_at);
+        Ok(true)
     }
 
     async fn list(&self, user: Uuid, limit: u32) -> Result<Vec<ImportRecord>, PortError> {

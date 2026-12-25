@@ -157,8 +157,23 @@ async fn a_crash_mid_import_resumes_and_finishes() {
     let partial = e.importer.run_rows(r.id, Some(1)).await.unwrap();
     assert_eq!(partial.state, ImportState::Running);
     assert_eq!(partial.cursor, 1);
-    // the job is claimed again and finishes
+    // the dead run still holds the import: a retry right away is refused (#32)
+    let err = e.importer.run(r.id).await.unwrap_err();
+    assert!(
+        matches!(
+            err,
+            importers::ImportError::Conflict {
+                code: importers::RUN_HELD,
+                ..
+            }
+        ),
+        "{err:?}"
+    );
+    // once it has not saved for a while, the job claimed again takes over and finishes
+    e.t.clock
+        .advance(chrono::Duration::minutes(importers::RUN_STALE_MINUTES + 1));
     let done = e.importer.run(r.id).await.unwrap();
+    assert_eq!(done.run_token, None, "the last save gives the import back");
     assert_eq!(done.state, ImportState::Done);
     assert_eq!(done.cursor, 4);
     assert_eq!(done.imported, 2);
@@ -209,6 +224,22 @@ impl importers::ImportStore for CancelsMidway {
     }
     async fn save(&self, r: &importers::ImportRecord) -> Result<(), app::ports::PortError> {
         self.inner.save(r).await
+    }
+    async fn claim_run(
+        &self,
+        id: uuid::Uuid,
+        token: uuid::Uuid,
+        now: chrono::DateTime<chrono::Utc>,
+        stale_before: chrono::DateTime<chrono::Utc>,
+    ) -> Result<bool, app::ports::PortError> {
+        self.inner.claim_run(id, token, now, stale_before).await
+    }
+    async fn save_run(
+        &self,
+        r: &importers::ImportRecord,
+        token: uuid::Uuid,
+    ) -> Result<bool, app::ports::PortError> {
+        self.inner.save_run(r, token).await
     }
     async fn list(
         &self,
@@ -331,4 +362,69 @@ async fn uploaded_files_are_deleted_when_the_real_run_ends() {
     let r = importer.run(r.id).await.unwrap();
     assert_eq!(r.state, ImportState::Cancelled);
     assert_eq!(blobs.total_bytes(), 0);
+}
+
+/// 60 rows, each in the list "Favourites": more than two checkpoints.
+fn long_file() -> String {
+    let mut s = String::from("{\"format\":\"library-export\",\"version\":1}\n");
+    for i in 0..60 {
+        writeln!(
+            s,
+            "{{\"source_id\":\"m{i}\",\"kind\":\"movie\",\"title\":\"Film {i}\",\"lists\":[\"Favourites\"]}}"
+        )
+        .unwrap();
+    }
+    s
+}
+
+/// #32: an import is safe to run twice. A run that stopped mid-way (a dead worker) holds
+/// the import; a second run is refused while the claim is fresh, takes over once the
+/// holder has not saved for `RUN_STALE_MINUTES`, and the first run's next save is refused.
+#[tokio::test]
+async fn import_run_runs_twice() {
+    let e = env().await;
+    let r = e
+        .importer
+        .start(e.actor, "generic-jsonl", long_file().into_bytes(), false)
+        .await
+        .unwrap();
+    // run A works on the first 50 rows and "dies" holding the claim
+    let a = e.importer.run_rows(r.id, Some(50)).await.unwrap();
+    assert_eq!((a.state, a.cursor), (ImportState::Running, 50));
+    let token_a = a.run_token.expect("A holds the import");
+    // run B right away: refused, nothing handled twice
+    let err = e.importer.run(r.id).await.unwrap_err();
+    assert!(
+        matches!(
+            err,
+            importers::ImportError::Conflict {
+                code: importers::RUN_HELD,
+                ..
+            }
+        ),
+        "{err:?}"
+    );
+    assert_eq!(e.importer.status(e.actor, r.id).await.unwrap().cursor, 50);
+    // A has not saved for 16 minutes: B takes over at the cursor and finishes
+    e.t.clock
+        .advance(chrono::Duration::minutes(importers::RUN_STALE_MINUTES + 1));
+    let b = e.importer.run(r.id).await.unwrap();
+    assert_eq!(
+        (b.state, b.cursor, b.imported, b.errors.len()),
+        (ImportState::Done, 60, 60, 0),
+        "{:?}",
+        b.errors
+    );
+    assert_eq!(b.run_token, None);
+    // a save of A (were it still alive) matches nothing any more
+    assert!(!e.importer.store().save_run(&a, token_a).await.unwrap());
+    assert_eq!(
+        e.importer.status(e.actor, r.id).await.unwrap().state,
+        ImportState::Done,
+        "A's stale record did not overwrite the finished import"
+    );
+    // each row once, one list
+    assert_eq!(counts(&e).await.0, 60);
+    let lists = e.t.app.lists(e.actor).await.unwrap();
+    assert_eq!(lists.len(), 1, "{lists:?}");
 }

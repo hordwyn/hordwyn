@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT usage_funnel_reported FROM instance_settings WHERE id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "usage_funnel_reported",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "instance_settings",
+            "name": "usage_funnel_reported"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "a979e6722d0970da34653240314c84e65780dc23b406d4fd7ffcf5656846a5ac"
+}

@@ -781,6 +781,31 @@ impl AdminStore for PgAdminStore {
             .map_err(pe)?;
         Ok(r.rows_affected())
     }
+
+    async fn usage_reported(&self) -> Result<Option<chrono::NaiveDate>, PortError> {
+        Ok(
+            sqlx::query_scalar!("SELECT usage_funnel_reported FROM instance_settings WHERE id")
+                .fetch_optional(&self.pool)
+                .await
+                .map_err(pe)?
+                .flatten(),
+        )
+    }
+
+    async fn usage_claim_day(&self, day: chrono::NaiveDate) -> Result<bool, PortError> {
+        // one statement decides which run reports the day (the DEC-860 pattern)
+        let r = sqlx::query!(
+            "INSERT INTO instance_settings (id, usage_funnel_reported) VALUES (true, $1)
+             ON CONFLICT (id) DO UPDATE SET usage_funnel_reported = EXCLUDED.usage_funnel_reported
+             WHERE instance_settings.usage_funnel_reported IS NULL
+                OR instance_settings.usage_funnel_reported < EXCLUDED.usage_funnel_reported",
+            day
+        )
+        .execute(&self.pool)
+        .await
+        .map_err(pe)?;
+        Ok(r.rows_affected() == 1)
+    }
 }
 
 /// The credential column for the rotation job (no plain-text predecessor exists).

@@ -532,6 +532,18 @@ impl CatalogRepo for PgStore {
         episodes::names_due(self, languages, before, limit).await
     }
 
+    async fn set_cover_asset_if_none(&self, item: ItemId, asset: &str) -> Res<bool> {
+        let done = sqlx::query!(
+            "UPDATE catalog_items SET cover_asset = $2 WHERE id = $1 AND cover_asset IS NULL",
+            item.0,
+            asset
+        )
+        .execute(&self.pool)
+        .await
+        .map_err(be)?;
+        Ok(done.rows_affected() == 1)
+    }
+
     async fn episode_titles(
         &self,
         keys: &[(ItemId, u32, u32)],

@@ -271,6 +271,7 @@ instance_settings.mail_last_test_result text
 instance_settings.sign_in_mode text
 instance_settings.usage_funnel boolean
 instance_settings.operator_contact text
+instance_settings.usage_funnel_reported date
 integrations.id uuid not null
 integrations.user_id uuid not null
 integrations.name text not null
@@ -1541,7 +1542,7 @@ health_probes 0 d41d8cd98f00b204e9800998ecf8427e
 http_cache 0 d41d8cd98f00b204e9800998ecf8427e
 import_rows 0 d41d8cd98f00b204e9800998ecf8427e
 imports 0 d41d8cd98f00b204e9800998ecf8427e
-instance_settings 1 fdd521137b61fc5924f150f5429a52e8
+instance_settings 1 cd4de22bb90c27731547085e8c24980d
 integrations 0 d41d8cd98f00b204e9800998ecf8427e
 invites 0 d41d8cd98f00b204e9800998ecf8427e
 jobs 0 d41d8cd98f00b204e9800998ecf8427e

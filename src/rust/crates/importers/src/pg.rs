@@ -56,6 +56,45 @@ impl ImportStore for PgImportStore {
         Ok(())
     }
 
+    async fn claim_run(
+        &self,
+        id: Uuid,
+        token: Uuid,
+        now: chrono::DateTime<chrono::Utc>,
+        stale_before: chrono::DateTime<chrono::Utc>,
+    ) -> Result<bool, PortError> {
+        // one statement decides which run works (the DEC-860 pattern)
+        let done = sqlx::query!(
+            "UPDATE imports
+             SET record = jsonb_set(record, '{run_token}', to_jsonb($2::text)), updated_at = $3
+             WHERE id = $1 AND (record ->> 'run_token' IS NULL OR updated_at < $4)",
+            id,
+            token.to_string(),
+            now,
+            stale_before
+        )
+        .execute(&self.pool)
+        .await
+        .map_err(pe)?;
+        Ok(done.rows_affected() == 1)
+    }
+
+    async fn save_run(&self, r: &ImportRecord, token: Uuid) -> Result<bool, PortError> {
+        let v = serde_json::to_value(r).map_err(|e| PortError(e.to_string()))?;
+        let done = sqlx::query!(
+            "UPDATE imports SET record = $2, updated_at = $3
+             WHERE id = $1 AND record ->> 'run_token' = $4",
+            r.id,
+            v,
+            r.updated_at,
+            token.to_string()
+        )
+        .execute(&self.pool)
+        .await
+        .map_err(pe)?;
+        Ok(done.rows_affected() == 1)
+    }
+
     async fn list(&self, user: Uuid, limit: u32) -> Result<Vec<ImportRecord>, PortError> {
         let rows = sqlx::query_scalar!(
             "SELECT record FROM imports WHERE user_id = $1 ORDER BY id DESC LIMIT $2",

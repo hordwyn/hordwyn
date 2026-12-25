@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE imports\n             SET record = jsonb_set(record, '{run_token}', to_jsonb($2::text)), updated_at = $3\n             WHERE id = $1 AND (record ->> 'run_token' IS NULL OR updated_at < $4)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Timestamptz",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c7a4f5c37bc77d6fc45ee3f540a8bd896663219f6d1c8bd7b6c201a4ea5e7e0b"
+}

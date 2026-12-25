@@ -72,6 +72,21 @@ impl Worker {
         self
     }
 
+    /// Every job kind this worker has a handler for, sorted (the listing test of #32 asks
+    /// each of them why it is safe to run twice).
+    #[must_use]
+    pub fn kinds(&self) -> Vec<String> {
+        let mut kinds: Vec<String> = self.handlers.keys().cloned().collect();
+        kinds.sort();
+        kinds
+    }
+
+    /// The handler of `kind` (tests run a job's handler twice through it).
+    #[must_use]
+    pub fn handler(&self, kind: &str) -> Option<Arc<dyn Handler>> {
+        self.handlers.get(kind).cloned()
+    }
+
     /// Claim and run jobs until `shutdown` is cancelled, then stop claiming and wait up to
     /// `shutdown_grace` for running jobs to finish.
     ///

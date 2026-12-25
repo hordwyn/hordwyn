@@ -283,6 +283,11 @@ pub trait AdminStore: Send + Sync {
     async fn usage_rows(&self, since: NaiveDate) -> Result<Vec<UsageRow>, PortError>;
     /// Delete the days before `before`; returns the rows deleted.
     async fn usage_purge(&self, before: NaiveDate) -> Result<u64, PortError>;
+    /// The last day the daily job reported (wrote to the log); `None` before its first run.
+    async fn usage_reported(&self) -> Result<Option<NaiveDate>, PortError>;
+    /// Claim the report of `day` (#32): `true` for exactly one caller per day, and only
+    /// while no later day was claimed. A run that claims nothing writes nothing.
+    async fn usage_claim_day(&self, day: NaiveDate) -> Result<bool, PortError>;
 }
 
 /// What a funnel total counts (`usage_funnel_daily` without the day and the count).
@@ -326,6 +331,7 @@ struct MemState {
     mail_password: Option<String>,
     probes: BTreeMap<String, ProbeRow>,
     usage: BTreeMap<(NaiveDate, UsageKey), u64>,
+    usage_reported: Option<NaiveDate>,
 }
 
 /// In-memory admin store (tests). Credentials are kept in plain text here.
@@ -617,5 +623,18 @@ impl AdminStore for MemAdminStore {
         let n = s.usage.len();
         s.usage.retain(|(d, _), _| *d >= before);
         Ok(u64::try_from(n - s.usage.len()).unwrap_or(0))
+    }
+
+    async fn usage_reported(&self) -> Result<Option<NaiveDate>, PortError> {
+        Ok(self.s().usage_reported)
+    }
+
+    async fn usage_claim_day(&self, day: NaiveDate) -> Result<bool, PortError> {
+        let mut s = self.s();
+        if s.usage_reported.is_some_and(|d| d >= day) {
+            return Ok(false);
+        }
+        s.usage_reported = Some(day);
+        Ok(true)
     }
 }

@@ -276,6 +276,7 @@ pub async fn report_csv(s: &ApiState, actor: Actor, days: Option<u32>) -> ApiRes
 /// One flow's (or one disclosure's) totals of a day, outcomes by name.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FlowTotals {
+    pub day: NaiveDate,
     pub flow: String,
     /// The disclosure's `page/section`; empty for the other flows.
     pub subject: String,
@@ -285,52 +286,78 @@ pub struct FlowTotals {
 /// What the daily job did.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct DailyReport {
+    /// What this run wrote to the log, oldest day first.
     pub flows: Vec<FlowTotals>,
     /// Rows deleted past the retention.
     pub deleted: u64,
 }
 
-/// The daily job (`usage.funnel_daily`): one `metrics` event per flow of the day before
-/// `today` (DEC-060), then delete the days before `today - RETENTION_DAYS`.
+/// A day's totals: outcome counts by `(flow, subject)`.
+type DayTotals = BTreeMap<(String, String), BTreeMap<String, u64>>;
+
+/// The daily job (`usage.funnel_daily`): one `metrics` event per flow of every day that was
+/// not reported yet, up to the day before `today` (DEC-060), then delete the days before
+/// `today - RETENTION_DAYS`.
+///
+/// Safe to run twice (#32): a run claims a day before it writes the day's events
+/// (`AdminStore::usage_claim_day`), so of two runs, one after the other or at once, one
+/// writes them. A day the worker was down for is reported by the next run (the first run
+/// ever reports the day before only, not the history).
 ///
 /// # Errors
 /// Storage errors.
 pub async fn daily(s: &ApiState, today: NaiveDate) -> ApiResult<DailyReport> {
     let a = admin(s)?;
-    let day = today - Duration::days(1);
-    let mut flows: BTreeMap<(String, String), BTreeMap<String, u64>> = BTreeMap::new();
-    for r in a.store.usage_rows(day).await.map_err(pe)? {
-        if r.day == day {
-            *flows
-                .entry((r.key.flow, r.key.subject))
-                .or_default()
-                .entry(r.key.outcome)
-                .or_default() += r.n;
+    let last = today - Duration::days(1);
+    let kept_from = today - Duration::days(i64::from(RETENTION_DAYS));
+    let first = match a.store.usage_reported().await.map_err(pe)? {
+        Some(reported) => (reported + Duration::days(1)).max(kept_from),
+        None => last,
+    };
+    let mut by_day: BTreeMap<NaiveDate, DayTotals> = BTreeMap::new();
+    if first <= last {
+        for r in a.store.usage_rows(first).await.map_err(pe)? {
+            if r.day <= last {
+                *by_day
+                    .entry(r.day)
+                    .or_default()
+                    .entry((r.key.flow, r.key.subject))
+                    .or_default()
+                    .entry(r.key.outcome)
+                    .or_default() += r.n;
+            }
         }
     }
-    let flows: Vec<FlowTotals> = flows
-        .into_iter()
-        .map(|((flow, subject), outcomes)| FlowTotals {
-            flow,
-            subject,
-            outcomes: outcomes.into_iter().collect(),
-        })
-        .collect();
-    for f in &flows {
-        let total: u64 = f.outcomes.iter().map(|(_, n)| n).sum();
-        let outcomes: Vec<String> = f.outcomes.iter().map(|(o, n)| format!("{o}={n}")).collect();
-        tracing::info!(
-            target: "metrics",
-            metric = "usage.funnel",
-            day = %day,
-            flow = %f.flow,
-            subject = %f.subject,
-            total,
-            outcomes = %outcomes.join(" "),
-        );
+    let mut flows = Vec::new();
+    let mut day = first;
+    while day <= last {
+        // the claim comes first: a run that does not get the day writes nothing for it
+        if a.store.usage_claim_day(day).await.map_err(pe)? {
+            for ((flow, subject), outcomes) in by_day.remove(&day).unwrap_or_default() {
+                let f = FlowTotals {
+                    day,
+                    flow,
+                    subject,
+                    outcomes: outcomes.into_iter().collect(),
+                };
+                let total: u64 = f.outcomes.iter().map(|(_, n)| n).sum();
+                let outcomes: Vec<String> =
+                    f.outcomes.iter().map(|(o, n)| format!("{o}={n}")).collect();
+                tracing::info!(
+                    target: "metrics",
+                    metric = "usage.funnel",
+                    day = %day,
+                    flow = %f.flow,
+                    subject = %f.subject,
+                    total,
+                    outcomes = %outcomes.join(" "),
+                );
+                flows.push(f);
+            }
+        }
+        day += Duration::days(1);
     }
-    let before = today - Duration::days(i64::from(RETENTION_DAYS));
-    let deleted = a.store.usage_purge(before).await.map_err(pe)?;
+    let deleted = a.store.usage_purge(kept_from).await.map_err(pe)?;
     if deleted > 0 {
         tracing::info!(
             count = deleted,

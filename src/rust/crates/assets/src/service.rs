@@ -103,7 +103,13 @@ impl AssetRecord {
 
 #[async_trait]
 pub trait AssetRepo: Send + Sync {
+    /// Insert, or replace everything but the pin count of an existing row: `pins` is only
+    /// ever changed by [`AssetRepo::add_pins`], so a record read earlier cannot write an
+    /// old count back (#32).
     async fn upsert(&self, a: &AssetRecord) -> Result<(), PortError>;
+    /// Add `delta` to the pin count in one statement (never below zero); the record after
+    /// it, `None` for an unknown asset. Calls at the same time all count.
+    async fn add_pins(&self, id: Uuid, delta: i32) -> Result<Option<AssetRecord>, PortError>;
     async fn get(&self, id: Uuid) -> Result<Option<AssetRecord>, PortError>;
     async fn by_hash(&self, hash: &str) -> Result<Option<AssetRecord>, PortError>;
     async fn by_source(&self, url: &str) -> Result<Option<AssetRecord>, PortError>;
@@ -117,8 +123,18 @@ pub struct MemAssetRepo {
 #[async_trait]
 impl AssetRepo for MemAssetRepo {
     async fn upsert(&self, a: &AssetRecord) -> Result<(), PortError> {
-        self.rows.lock().expect("assets").insert(a.id, a.clone());
+        let mut rows = self.rows.lock().expect("assets");
+        let pins = rows.get(&a.id).map_or(a.pins, |old| old.pins);
+        rows.insert(a.id, AssetRecord { pins, ..a.clone() });
         Ok(())
+    }
+
+    async fn add_pins(&self, id: Uuid, delta: i32) -> Result<Option<AssetRecord>, PortError> {
+        let mut rows = self.rows.lock().expect("assets");
+        Ok(rows.get_mut(&id).map(|a| {
+            a.pins = a.pins.saturating_add_signed(delta);
+            a.clone()
+        }))
     }
 
     async fn get(&self, id: Uuid) -> Result<Option<AssetRecord>, PortError> {
@@ -269,8 +285,14 @@ impl AssetService {
                 failed: false,
                 created_at: Utc::now(),
             };
-            self.repo.upsert(&a).await?;
-            a
+            match self.repo.upsert(&a).await {
+                Ok(()) => a,
+                // another run registered the address meanwhile (it is unique): its row
+                Err(e) => match self.repo.by_source(source_url).await? {
+                    Some(existing) => existing,
+                    None => return Err(e.into()),
+                },
+            }
         };
         if record.hash.is_none() && self.budget.config().fetch_policy.allows(priority) {
             self.queue_fetch(record.id, priority).await;
@@ -423,9 +445,8 @@ impl AssetService {
         let processed = self.process(bytes).await?;
         let mut a = match self.repo.by_hash(&processed.hash).await? {
             // Same content already stored (content-addressed): reference it, store nothing.
-            Some(mut a) => {
-                a.pins += 1;
-                self.repo.upsert(&a).await?;
+            Some(a) => {
+                let a = self.repo.add_pins(a.id, 1).await?.unwrap_or(a);
                 self.budget.set_asset_tier(a.id, Tier::Pinned).await?;
                 return Ok(a);
             }
@@ -458,12 +479,16 @@ impl AssetService {
     /// # Errors
     /// Unknown asset or storage errors.
     pub async fn pin(&self, id: Uuid) -> Result<(), AssetError> {
-        let mut a = self.repo.get(id).await?.ok_or(AssetError::Unknown(id))?;
-        a.pins += 1;
+        // the count changes in one statement: pins at the same time all count (#32)
+        let mut a = self
+            .repo
+            .add_pins(id, 1)
+            .await?
+            .ok_or(AssetError::Unknown(id))?;
         if a.priority > FetchPriority::Library {
             a.priority = FetchPriority::Library;
+            self.repo.upsert(&a).await?;
         }
-        self.repo.upsert(&a).await?;
         self.budget.set_asset_tier(id, Tier::Pinned).await?;
         if a.hash.is_none() && self.budget.config().fetch_policy.allows(a.priority) {
             self.queue_fetch(id, a.priority).await;
@@ -476,9 +501,11 @@ impl AssetService {
     /// # Errors
     /// Unknown asset or storage errors.
     pub async fn unpin(&self, id: Uuid) -> Result<(), AssetError> {
-        let mut a = self.repo.get(id).await?.ok_or(AssetError::Unknown(id))?;
-        a.pins = a.pins.saturating_sub(1);
-        self.repo.upsert(&a).await?;
+        let a = self
+            .repo
+            .add_pins(id, -1)
+            .await?
+            .ok_or(AssetError::Unknown(id))?;
         self.budget.set_asset_tier(id, a.tier()).await?;
         Ok(())
     }

@@ -39,6 +39,10 @@ fn cover_source(item: &domain::catalog::CatalogItem) -> Option<String> {
 
 /// `catalog.refresh`: details from every connector, merge, store; then register the cover
 /// as an asset (pinned if the item is in a library), unless it has no [`cover_source`].
+///
+/// Safe to run twice (#32, DEC-928): the cover asset is set with one conditional statement,
+/// and only the run that set it pins the asset. Two runs at once register the same asset
+/// (one row per address) and leave it pinned once.
 struct Refresh {
     app: App,
     registry: Registry,
@@ -79,13 +83,15 @@ impl Handler for Refresh {
                 .register(assets::AssetKind::Cover, url, &connector, priority)
                 .await
                 .map_err(|e| e.to_string())?;
-            if in_library {
-                self.assets.pin(asset.id).await.map_err(|e| e.to_string())?;
-            }
-            self.app
-                .set_cover_asset(id, asset.id.to_string())
+            // the claim comes first: a run that did not set the cover pins nothing
+            let set = self
+                .app
+                .set_cover_asset_if_none(id, asset.id.to_string())
                 .await
                 .map_err(|e| e.to_string())?;
+            if set && in_library {
+                self.assets.pin(asset.id).await.map_err(|e| e.to_string())?;
+            }
         }
         Ok(())
     }
@@ -150,13 +156,31 @@ impl Handler for FetchAsset {
     }
 }
 
+/// `import.run`. Safe to run twice (#32, DEC-928): a run claims the import before it handles
+/// a row. When another run holds it (this job was claimed again while the first worker
+/// still runs, or soon after it died), this one waits, with its lease renewed, until that
+/// run has finished or has not saved for `importers::RUN_STALE_MINUTES`, and then finishes
+/// what is left. A run whose import was taken over stops and leaves the rest to the other.
 struct Import(Arc<importers::Importer>);
+
+/// Pause between two tries to take an import another run holds.
+const IMPORT_HELD_RETRY: std::time::Duration = std::time::Duration::from_secs(20);
 
 #[async_trait]
 impl Handler for Import {
     async fn run(&self, job: &Job) -> Result<(), String> {
+        use importers::ImportError::Conflict;
         let id = uuid_field(job, "import_id")?;
-        self.0.run(id).await.map(|_| ()).map_err(|e| e.to_string())
+        loop {
+            match self.0.run(id).await {
+                Ok(_) => return Ok(()),
+                Err(Conflict { code, .. }) if code == importers::RUN_TAKEN_OVER => return Ok(()),
+                Err(Conflict { code, .. }) if code == importers::RUN_HELD => {
+                    tokio::time::sleep(IMPORT_HELD_RETRY).await;
+                }
+                Err(e) => return Err(e.to_string()),
+            }
+        }
     }
 }
 
@@ -216,6 +240,11 @@ impl Handler for AuditRetention {
 
 /// `secrets.rewrap`: move values on an old key version to the active one (nightly while
 /// any is left; counts only, never values).
+///
+/// Safe to run twice (#32, DEC-928): each value is moved by exactly one run (the update
+/// names the old value), and the audit row is written only by a run that moved a value. A
+/// run that finds only values no loaded key opens writes none: they stay in the attention
+/// block of Admin > Security.
 struct Rewrap(api::admin::AdminApi);
 
 #[async_trait]
@@ -230,6 +259,8 @@ impl Handler for Rewrap {
                 locked = r.locked,
                 "re-wrapped stored secrets"
             );
+        }
+        if r.rewrapped > 0 {
             let entry = auth::admin::AuditEntry {
                 id: uuid::Uuid::now_v7(),
                 at: chrono::Utc::now(),

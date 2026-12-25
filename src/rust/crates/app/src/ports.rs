@@ -195,6 +195,9 @@ pub trait CatalogRepo: Send + Sync {
         before: Timestamp,
         limit: u32,
     ) -> RepoResult<Vec<ItemId>>;
+    /// Set the cover asset of an item that has none, in one statement (#32); `false` and
+    /// nothing changed when it has one already (another run set it).
+    async fn set_cover_asset_if_none(&self, item: ItemId, asset: &str) -> RepoResult<bool>;
     /// The stored names (not empty) of these episodes `(item, season, number)` in every
     /// language, with their show's `original_language` attribute (issue #10).
     async fn episode_titles(&self, keys: &[(ItemId, u32, u32)])

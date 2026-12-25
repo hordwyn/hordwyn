@@ -270,6 +270,9 @@ async fn matching_while_the_import_runs_is_refused() {
         ),
         "{err:?}"
     );
+    // the run that stopped keeps its claim until it is stale (#32)
+    e.t.clock
+        .advance(chrono::Duration::minutes(importers::RUN_STALE_MINUTES + 1));
     assert_eq!(e.importer.run(r.id).await.unwrap().state, ImportState::Done);
     let matched = e
         .importer

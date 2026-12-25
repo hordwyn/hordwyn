@@ -301,6 +301,23 @@ impl App {
         Ok(item)
     }
 
+    /// Attach the cover asset to an item that has none, in one statement (#32). `false`
+    /// (nothing changed, no event): the item has a cover asset already, set by another run.
+    ///
+    /// # Errors
+    /// Storage errors.
+    pub async fn set_cover_asset_if_none(&self, id: ItemId, asset: String) -> AppResult<bool> {
+        let set = self
+            .repos
+            .catalog
+            .set_cover_asset_if_none(id, &asset)
+            .await?;
+        if set {
+            self.publish_item(id).await;
+        }
+        Ok(set)
+    }
+
     /// # Errors
     /// Storage errors.
     pub async fn item_in_any_library(&self, id: ItemId) -> AppResult<bool> {

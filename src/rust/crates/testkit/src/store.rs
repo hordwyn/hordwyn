@@ -647,6 +647,17 @@ impl CatalogRepo for MemStore {
             .collect())
     }
 
+    async fn set_cover_asset_if_none(&self, item: ItemId, asset: &str) -> RepoResult<bool> {
+        let mut s = self.state();
+        match s.catalog.get_mut(&item) {
+            Some(i) if i.cover_asset.is_none() => {
+                i.cover_asset = Some(asset.to_string());
+                Ok(true)
+            }
+            _ => Ok(false),
+        }
+    }
+
     async fn episode_titles(
         &self,
         keys: &[(ItemId, u32, u32)],

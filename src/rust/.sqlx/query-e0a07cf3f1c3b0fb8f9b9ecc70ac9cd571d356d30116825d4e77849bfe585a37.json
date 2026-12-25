@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE catalog_items SET cover_asset = $2 WHERE id = $1 AND cover_asset IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e0a07cf3f1c3b0fb8f9b9ecc70ac9cd571d356d30116825d4e77849bfe585a37"
+}

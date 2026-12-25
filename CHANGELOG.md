@@ -130,6 +130,12 @@ security updates of libraries. Three database migrations, 0002, 0003 and 0004, a
 - CI: the test databases log lock waits, the browser-test job also slow statements,
   checkpoints and I/O pressure; the two big build jobs (`leptos-build`, `docker-image`) no
   longer run at the same time on the shared runner (#33, DEC-927).
+- Background jobs are safe to run twice (a job runs again when its worker is slow or
+  crashed): the daily usage summary is logged once per day and catches up on days the worker
+  was down; the nightly re-encryption writes its audit row only when it moved a value; two
+  runs of one import no longer both work through the file (the second waits and finishes
+  what is left); a refresh run twice no longer pins a cover for ever. Migration 0005 (#32,
+  DEC-928).
 
 ## [1.0.1] - 2026-11-19
 

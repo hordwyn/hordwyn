@@ -422,11 +422,13 @@ async fn the_daily_job_reports_each_flow_and_keeps_180_days() {
         report.flows,
         vec![
             api::usage::FlowTotals {
+                day: today - chrono::Duration::days(1),
                 flow: "next_step".into(),
                 subject: String::new(),
                 outcomes: vec![("abandoned".into(), 2), ("logged".into(), 7)],
             },
             api::usage::FlowTotals {
+                day: today - chrono::Duration::days(1),
                 flow: "sheet".into(),
                 subject: String::new(),
                 outcomes: vec![("logged".into(), 3)],
@@ -446,4 +448,73 @@ async fn the_daily_job_reports_each_flow_and_keeps_180_days() {
         .await
         .unwrap();
     assert!(crons.iter().any(|c| c == "usage.funnel_daily"), "{crons:?}");
+}
+
+async fn total(t: &T, days_ago: i64, flow: &str, n: i64) {
+    sqlx::query(
+        "INSERT INTO usage_funnel_daily (day, flow, subject, outcome, taps_bucket, ms_bucket, n)
+         VALUES ($1, $2, '', 'logged', '1', 'lt2s', $3)",
+    )
+    .bind(chrono::Utc::now().date_naive() - chrono::Duration::days(days_ago))
+    .bind(flow)
+    .bind(n)
+    .execute(&t.srv.pool)
+    .await
+    .unwrap();
+}
+
+/// #32: the daily job is safe to run twice. The second run, right after the first or at
+/// the same time, claims no day and writes no event; the totals stay.
+#[tokio::test]
+async fn usage_funnel_daily_runs_twice() {
+    if skip() {
+        return;
+    }
+    let t = start(vec![]).await.unwrap();
+    let today = chrono::Utc::now().date_naive();
+    total(&t, 1, "next_step", 7).await;
+    total(&t, 1, "sheet", 3).await;
+
+    let (a, b) = tokio::join!(
+        api::usage::daily(&t.srv.api, today),
+        api::usage::daily(&t.srv.api, today)
+    );
+    let (a, b) = (a.unwrap(), b.unwrap());
+    assert_eq!(
+        a.flows.len() + b.flows.len(),
+        2,
+        "two runs at once: each flow of the day is written once: {a:?} {b:?}"
+    );
+    assert!(
+        a.flows.is_empty() || b.flows.is_empty(),
+        "one run has the whole day: {a:?} {b:?}"
+    );
+    let again = api::usage::daily(&t.srv.api, today).await.unwrap();
+    assert!(again.flows.is_empty(), "a later run: nothing: {again:?}");
+    assert_eq!(rows(&t).await.len(), 2, "the totals are kept");
+}
+
+/// #32: a day the worker was down for is reported by the next run, each day once; the
+/// first run ever reports the day before only.
+#[tokio::test]
+async fn usage_funnel_daily_catches_up_on_missed_days() {
+    if skip() {
+        return;
+    }
+    let t = start(vec![]).await.unwrap();
+    let today = chrono::Utc::now().date_naive();
+    let ago = |n: i64| today - chrono::Duration::days(n);
+    for days in [1, 2, 3, 5] {
+        total(&t, days, "palette", days).await;
+    }
+    // the first run ever, three days ago: its "yesterday" only, not the history
+    let first = api::usage::daily(&t.srv.api, ago(3)).await.unwrap();
+    let days = |r: &api::usage::DailyReport| r.flows.iter().map(|f| f.day).collect::<Vec<_>>();
+    assert!(days(&first).is_empty(), "nothing was counted four days ago");
+    // the worker was down for two days: today's run reports all three days, oldest first
+    let run = api::usage::daily(&t.srv.api, today).await.unwrap();
+    assert_eq!(days(&run), vec![ago(3), ago(2), ago(1)]);
+    assert_eq!(run.flows[0].outcomes, vec![("logged".to_string(), 3)]);
+    let again = api::usage::daily(&t.srv.api, today).await.unwrap();
+    assert!(days(&again).is_empty(), "{again:?}");
 }

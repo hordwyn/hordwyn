@@ -76,6 +76,12 @@ impl Importer {
         }
     }
 
+    /// The store of the import records (tests look at a run's claim through it).
+    #[must_use]
+    pub fn store(&self) -> &Arc<dyn ImportStore> {
+        &self.store
+    }
+
     /// Who may bring a picture address in with an item entered by hand.
     #[must_use]
     pub fn with_cover_rule(mut self, rule: CoverRule) -> Self {
@@ -131,6 +137,7 @@ impl Importer {
             unmatched: vec![],
             preview: None,
             source_import,
+            run_token: None,
         };
         self.store.insert(&r).await?;
         self.jobs
@@ -264,14 +271,33 @@ impl Importer {
 
     /// The job: run the import to the end.
     ///
+    /// Safe to run twice (#32): a run claims the import before it handles a row
+    /// ([`ImportStore::claim_run`]) and every save of it checks the claim. A second run that
+    /// starts while the first one works is refused ([`crate::RUN_HELD`]); when the holder
+    /// has not saved for [`crate::RUN_STALE_MINUTES`] (it crashed), the next run takes over
+    /// at the cursor, and the old run stops at its next save ([`crate::RUN_TAKEN_OVER`]).
+    ///
     /// # Errors
-    /// Storage errors; the job is then retried and resumes at the cursor.
+    /// Storage errors (the job is then retried and resumes at the cursor); a conflict with
+    /// the code [`crate::RUN_HELD`] or [`crate::RUN_TAKEN_OVER`].
     pub async fn run(&self, id: Uuid) -> Result<ImportRecord, ImportError> {
         self.run_rows(id, None).await
     }
 
+    /// Save a record of the run that holds `token`; an error when another run took over.
+    async fn save_held(&self, r: &ImportRecord, token: Uuid) -> Result<(), ImportError> {
+        if self.store.save_run(r, token).await? {
+            return Ok(());
+        }
+        tracing::warn!(import = %r.id, cursor = r.cursor, "another run took the import over; this run stops");
+        Err(ImportError::Conflict {
+            code: crate::RUN_TAKEN_OVER,
+            message: "another run took the import over".into(),
+        })
+    }
+
     /// Run at most `limit` more rows, then return as if the process had stopped (tests use
-    /// this to simulate a crash mid-import).
+    /// this to simulate a crash mid-import: the run keeps its claim, as a dead worker does).
     ///
     /// # Errors
     /// See [`Importer::run`].
@@ -280,12 +306,28 @@ impl Importer {
         id: Uuid,
         limit: Option<u64>,
     ) -> Result<ImportRecord, ImportError> {
-        let mut r = self.store.get(id).await?.ok_or(ImportError::Unknown(id))?;
+        let r = self.store.get(id).await?.ok_or(ImportError::Unknown(id))?;
         if r.state.is_final() {
             return Ok(r);
         }
+        let token = Uuid::now_v7();
+        let now = self.app.clock.now();
+        let stale = now - chrono::Duration::minutes(crate::RUN_STALE_MINUTES);
+        if !self.store.claim_run(id, token, now, stale).await? {
+            return Err(ImportError::Conflict {
+                code: crate::RUN_HELD,
+                message: "another run of this import is working".into(),
+            });
+        }
+        // the record as the claim left it: a run that ended meanwhile is seen here
+        let mut r = self.store.get(id).await?.ok_or(ImportError::Unknown(id))?;
+        if r.state.is_final() {
+            r.run_token = None;
+            self.save_held(&r, token).await?;
+            return Ok(r);
+        }
         if self.store.cancel_requested(id).await? {
-            return self.stop(r).await;
+            return self.stop(r, token).await;
         }
         let user = self.app.user(domain::ids::UserId(r.user_id)).await?;
         let actor = Actor {
@@ -295,7 +337,8 @@ impl Importer {
         let Some(bytes) = self.blobs.get(&r.source_key).await? else {
             r.state = ImportState::Failed;
             r.updated_at = self.app.clock.now();
-            self.store.save(&r).await?;
+            r.run_token = None;
+            self.save_held(&r, token).await?;
             self.notify(&r, "import.failed", ImportError::MissingFile.to_string())
                 .await;
             return Err(ImportError::MissingFile);
@@ -312,25 +355,32 @@ impl Importer {
         }
         let skip = usize::try_from(r.cursor).unwrap_or(usize::MAX);
         let mut lists = ListCache::new();
+        let mut checkpoint = std::time::Instant::now();
         for (done_now, row) in parsed.rows.into_iter().skip(skip).enumerate() {
             if limit.is_some_and(|l| done_now as u64 >= l) {
-                self.store.save(&r).await?;
+                r.updated_at = self.app.clock.now();
+                self.save_held(&r, token).await?;
                 return Ok(r);
             }
             self.handle(actor, &mut r, row, &mut lists).await;
             r.cursor += 1;
             if r.cursor % CHECKPOINT == 0 {
+                // a checkpoint slower than RUN_STALE_MINUTES would let a retry take over
+                // while this run still works: its duration is in the log (#32)
+                tracing::debug!(import = %id, cursor = r.cursor, secs = checkpoint.elapsed().as_secs(), "import checkpoint");
+                checkpoint = std::time::Instant::now();
                 r.updated_at = self.app.clock.now();
-                self.store.save(&r).await?;
+                self.save_held(&r, token).await?;
                 self.progress(&r).await;
                 if self.store.cancel_requested(id).await? {
-                    return self.stop(r).await;
+                    return self.stop(r, token).await;
                 }
             }
         }
         r.state = ImportState::Done;
         r.updated_at = self.app.clock.now();
-        self.store.save(&r).await?;
+        r.run_token = None;
+        self.save_held(&r, token).await?;
         self.progress(&r).await;
         self.release_file(&r).await;
         if !r.dry_run {
@@ -385,11 +435,12 @@ impl Importer {
         }
     }
 
-    /// Stop on a cancel request.
-    async fn stop(&self, mut r: ImportRecord) -> Result<ImportRecord, ImportError> {
+    /// Stop on a cancel request (the last save of the run that holds `token`).
+    async fn stop(&self, mut r: ImportRecord, token: Uuid) -> Result<ImportRecord, ImportError> {
         r.state = ImportState::Cancelled;
         r.updated_at = self.app.clock.now();
-        self.store.save(&r).await?;
+        r.run_token = None;
+        self.save_held(&r, token).await?;
         self.progress(&r).await;
         self.release_file(&r).await;
         Ok(r)
