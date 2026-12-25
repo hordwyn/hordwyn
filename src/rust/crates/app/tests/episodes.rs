@@ -34,6 +34,7 @@ fn fetch(key: SeasonKey, episodes: Vec<CatalogEpisode>) -> SeasonFetch {
         key,
         connector: "tmdb".into(),
         languages: Vec::new(),
+        wanted: None,
         episodes,
     }
 }

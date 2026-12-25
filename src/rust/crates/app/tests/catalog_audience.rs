@@ -404,6 +404,7 @@ async fn episodes_fetched_after_a_detail_request_reach_the_requester() {
                 key,
                 connector: "tmdb".into(),
                 languages: Vec::new(),
+                wanted: None,
                 episodes: vec![episode],
             }],
         )

@@ -166,6 +166,7 @@ async fn the_episode_names_job_queues_library_shows_without_names() {
                     key,
                     connector: "tmdb".into(),
                     languages: Vec::new(),
+                    wanted: None,
                     episodes: vec![domain::catalog::CatalogEpisode::new(
                         1,
                         1,

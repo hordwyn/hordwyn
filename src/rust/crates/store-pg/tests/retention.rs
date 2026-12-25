@@ -101,6 +101,7 @@ async fn provider_data_is_stamped_found_and_purged_on_postgres() {
             key,
             connector: "tmdb".into(),
             languages: Vec::new(),
+            wanted: None,
             episodes: vec![CatalogEpisode {
                 season: 1,
                 number: 1,

@@ -38,6 +38,10 @@ pub struct SeasonFetch {
     /// The languages the names were asked in: an episode without a name in one of them is
     /// stored with an empty one (asked, none), the names of other languages stay as stored.
     pub languages: Vec<String>,
+    /// The languages in use when the fetch was made (`None`: not known): names of a language
+    /// that is neither asked nor in use are dropped, so their old time does not keep the
+    /// season due for ever (R3-02).
+    pub wanted: Option<Vec<String>>,
 }
 
 /// The regular seasons (specials, season 0, left out) of an item's attributes, in order.
@@ -171,9 +175,10 @@ fn visible(episodes: &[CatalogEpisode]) -> Vec<CatalogEpisode> {
 }
 
 /// The season as it is stored after `fetch`: the answer's episodes with a name (maybe empty)
-/// in every asked language, and the names of the other languages kept from `before`.
+/// in every asked language, and the names of the other languages in use kept from `before`.
 fn merged(fetch: &SeasonFetch, before: Option<&EpisodeSeason>, now: Timestamp) -> EpisodeSeason {
     let asked: BTreeSet<&String> = fetch.languages.iter().collect();
+    let kept = |l: &String| fetch.wanted.as_ref().is_none_or(|w| w.contains(l));
     let mut episodes = normalised(fetch.key.number, &fetch.episodes);
     let mut titles_fetched: BTreeMap<String, Timestamp> = BTreeMap::new();
     for l in &asked {
@@ -189,14 +194,14 @@ fn merged(fetch: &SeasonFetch, before: Option<&EpisodeSeason>, now: Timestamp) -
             continue;
         };
         for (l, t) in &old.titles {
-            if !asked.contains(l) {
+            if !asked.contains(l) && kept(l) {
                 e.titles.insert(l.clone(), t.clone());
             }
         }
     }
     if let Some(b) = before {
         for (l, at) in &b.titles_fetched {
-            if !asked.contains(l) && episodes.iter().any(|e| e.titles.contains_key(l)) {
+            if !asked.contains(l) && kept(l) && episodes.iter().any(|e| e.titles.contains_key(l)) {
                 titles_fetched.insert(l.clone(), *at);
             }
         }
@@ -567,6 +572,7 @@ mod tests {
             connector: "tmdb".into(),
             episodes: vec![second, first],
             languages: vec!["en".into(), "de".into()],
+            wanted: None,
         };
         let season = merged(&fetch, Some(&before), now);
         let names = |n: usize| season.episodes[n].titles.clone();
@@ -593,5 +599,46 @@ mod tests {
             Some("The Battle")
         );
         assert_eq!(season.episodes[1].title_in(&["de", "en"]), None);
+    }
+
+    /// R3-02: names of a language nobody reads any more go at the next fetch, so the season
+    /// is not due again for ever by their old time.
+    #[test]
+    fn a_language_out_of_use_does_not_keep_a_season_due() {
+        let now = at(2026, 6, 1);
+        let air = Some(day(2025, 1, 1));
+        let key = SeasonKey {
+            number: 1,
+            episode_count: 2,
+            air_date: air,
+        };
+        let before = named(
+            named(
+                named(stored(2, air, &[air, air]), "en", at(2026, 5, 1)),
+                "de",
+                at(2026, 5, 1),
+            ),
+            "ru",
+            at(2025, 10, 1),
+        );
+        let in_use = vec!["de".to_string(), "en".to_string()];
+        assert!(season_needs_fetch(&key, Some(&before), now, &in_use));
+        let mut eps: Vec<CatalogEpisode> = (1..=2)
+            .map(|n| CatalogEpisode::new(1, n, air, None))
+            .collect();
+        for e in &mut eps {
+            e.titles.insert("en".into(), format!("Name {}", e.number));
+            e.titles.insert("de".into(), format!("Name {}", e.number));
+        }
+        let fetch = SeasonFetch {
+            key: key.clone(),
+            connector: "tmdb".into(),
+            episodes: eps,
+            languages: in_use.clone(),
+            wanted: Some(in_use.clone()),
+        };
+        let season = merged(&fetch, Some(&before), now);
+        assert!(!season.titles_fetched.contains_key("ru"));
+        assert!(!season_needs_fetch(&key, Some(&season), now, &in_use));
     }
 }

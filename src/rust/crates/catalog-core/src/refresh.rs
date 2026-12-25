@@ -209,6 +209,7 @@ pub async fn refresh_episodes(
             connector: connector.info().id.clone(),
             episodes,
             languages: answers.into_iter().filter_map(|(l, _)| l).collect(),
+            wanted: Some(languages.iter().flatten().cloned().collect()),
         });
     }
     app.store_episodes(id, &fetched).await
