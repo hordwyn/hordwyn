@@ -1,6 +1,6 @@
 # Design: the hub (own service; board games, score sheets, lists, votes)
 
-Status: **draft for the owner's review** (2026-12-25). Nothing is built. The owner said
+Status: **agreed by the owner on 2026-12-25 (DEC-922)**, all recommended options; hub 0.1 is built in its own repository (hordwyn/hub).
 "Build the hub too"; this document brings the hub design up to date so it can be agreed in
 one short round. It replaces the build plan of `docs/fable/hub-design.md` (2026-11-09, called
 "the old design" below); the old design stays the reference for details that are not repeated

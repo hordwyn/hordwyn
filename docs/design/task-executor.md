@@ -1,6 +1,6 @@
 # Design: task executor in the admin panel (1.1.0 design, issue #34)
 
-Status: **draft for the owner's review**. Design only: 1.1.0 ships this document and the
+Status: **agreed by the owner on 2026-12-25 (DEC-925)**, all recommended options. Design only: 1.1.0 ships this document and the
 owner's ruling (a DEC line); the build is a later release (recommended: 1.2.0, after #23
 maintenance mode and #32, see section 8). Each question has one option marked
 **Recommended** and the alternatives. Sources: issue #34, `docs/handoff/v2-notes.md`
