@@ -34,7 +34,8 @@ pub struct User {
     #[serde(default)]
     pub time_zone: Option<String>,
     /// The language titles and names are shown in (ISO 639-1, issue #10, DEC-887): any language
-    /// the sources offer ([`crate::language::CONTENT_LANGUAGES`]); `None` follows `locale`.
+    /// the sources offer ([`crate::language::CONTENT_LANGUAGES`]); `None` follows `locale`
+    /// and was never chosen, [`crate::language::SAME_AS_APP`] follows `locale` by choice.
     #[serde(default)]
     pub content_language: Option<String>,
     /// How sessions of linked accounts arrive unless chosen per person (issue #19, design
@@ -49,12 +50,20 @@ const fn default_true() -> bool {
 }
 
 impl User {
+    /// The language chosen for titles and names; `None` follows the app language (never
+    /// chosen, or "Same as the app language").
+    #[must_use]
+    pub fn chosen_content_language(&self) -> Option<&str> {
+        self.content_language
+            .as_deref()
+            .filter(|l| *l != crate::language::SAME_AS_APP)
+    }
+
     /// The language this person reads titles and names in: their choice, else their app
     /// language, else `instance` (the instance language); `None` when none of them is offered.
     #[must_use]
     pub fn title_language(&self, instance: Option<&str>) -> Option<&'static str> {
-        self.content_language
-            .as_deref()
+        self.chosen_content_language()
             .or(self.locale.as_deref())
             .or(instance)
             .and_then(crate::language::content_language)

@@ -30,7 +30,7 @@ pub fn user(u: &User) -> UserDto {
         share_sessions: u.share_sessions,
         locale: u.locale.clone(),
         time_zone: u.time_zone.clone(),
-        content_language: u.content_language.clone(),
+        content_language: u.chosen_content_language().map(Into::into),
         receive_default: u.receive_default.as_str().into(),
     }
 }

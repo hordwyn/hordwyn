@@ -2,6 +2,10 @@
 //! the episode sources (TMDB, TVDB) both offer, with the ISO 639-2/T code TVDB uses.
 //! A language may be chosen for titles and names before the app is translated into it.
 
+/// The stored `content_language` of a person who chose "Same as the app language": a choice,
+/// so the browser's language is not adopted over it (DEC-908, DEC-917).
+pub const SAME_AS_APP: &str = "app";
+
 /// `(ISO 639-1, ISO 639-2/T)` of every language offered for titles and names, by code.
 pub const CONTENT_LANGUAGES: &[(&str, &str)] = &[
     ("ar", "ara"),

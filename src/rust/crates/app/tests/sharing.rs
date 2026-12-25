@@ -1056,3 +1056,23 @@ async fn copying_again_after_two_undos_logs_a_live_step() {
     assert_eq!(live.len(), 1);
     assert_eq!(mine.event_id, Some(live[0].id));
 }
+
+/// R3-05: "Same as the app language" is a choice: the next sign-in with another browser
+/// language keeps it (DEC-908 fills only a language never chosen).
+#[tokio::test]
+async fn same_as_the_app_language_lasts_past_the_next_sign_in() {
+    let env = TestEnv::new();
+    let (robin, actor) = common::user(&env, "robin").await;
+    let u = env.app.set_content_language(actor, None).await.unwrap();
+    assert_eq!(u.title_language(Some("de")), Some("de"), "the app language");
+    assert_eq!(
+        env.app
+            .adopt_title_language(robin.id, Some("en-US,en;q=0.9"))
+            .await
+            .unwrap(),
+        None
+    );
+    let u = env.app.user(robin.id).await.unwrap();
+    assert_eq!(u.title_language(Some("de")), Some("de"));
+    assert_eq!(u.chosen_content_language(), None);
+}

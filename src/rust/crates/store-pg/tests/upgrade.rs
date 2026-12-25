@@ -281,10 +281,10 @@ async fn read_back(pool: &PgPool) -> String {
     let (mut copies, mut offers, mut choices) = (0_usize, 0_usize, 0_usize);
     let (mut ratings, mut notes, mut scores, mut years) = (vec![], vec![], vec![], vec![]);
     for u in &users {
-        // a person's language for titles: none before 1.1.0, an offered one since
+        // a person's language for titles: none before 1.1.0, an offered one or "same as the
+        // app language" since (DEC-917)
         assert!(
-            u.content_language
-                .as_deref()
+            u.chosen_content_language()
                 .is_none_or(|l| domain::language::content_language(l) == Some(l)),
             "the language for titles of {}",
             u.username

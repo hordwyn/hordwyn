@@ -100,8 +100,9 @@ impl App {
     /// The browser's language for a member without a language for titles (sharing design
     /// Q9): at sign-up, an accepted invite, a sign-in through the identity provider and the
     /// next sign-in, the first language of `accept` (the `Accept-Language` header) that the
-    /// title languages offer becomes theirs. A language already chosen stays; the app
-    /// language stays automatic. Answers the language set, if one was.
+    /// title languages offer becomes theirs. A language already chosen stays, and so does
+    /// "Same as the app language" (a choice, DEC-917); the app language stays automatic.
+    /// Answers the language set, if one was.
     ///
     /// # Errors
     /// Unknown user, storage errors.
@@ -147,7 +148,9 @@ impl App {
             ),
         };
         let mut user = self.user(actor.user_id).await?;
-        user.content_language = language;
+        // "Same as the app language" is stored as a choice too (R3-05, DEC-917)
+        user.content_language =
+            Some(language.unwrap_or_else(|| domain::language::SAME_AS_APP.to_string()));
         self.repos.users.update(&user).await?;
         Ok(user)
     }
