@@ -1,8 +1,8 @@
 //! Pure planning rules: which subscriptions apply, quiet hours, digest times, rate limits.
 
 use app::ports::Subject;
-use chrono::{DateTime, Duration, NaiveTime, TimeZone, Utc};
-use chrono_tz::Tz;
+use app::time_zone::Tz;
+use chrono::{DateTime, Duration, NaiveTime, Utc};
 
 use crate::model::{Filter, QuietHours, Subscription};
 
@@ -60,12 +60,12 @@ pub fn matching<'a>(
 
 #[must_use]
 pub fn valid_timezone(name: &str) -> bool {
-    name.parse::<Tz>().is_ok()
+    app::time_zone::parse_zone(name).is_some()
 }
 
 #[must_use]
 pub fn timezone(name: &str) -> Tz {
-    name.parse().unwrap_or(Tz::UTC)
+    app::time_zone::parse_zone(name).unwrap_or_else(Tz::utc)
 }
 
 fn in_window(t: NaiveTime, q: QuietHours) -> bool {
@@ -78,20 +78,20 @@ fn in_window(t: NaiveTime, q: QuietHours) -> bool {
 
 /// If `now` falls into the quiet hours (local time in `tz`), the instant they end.
 #[must_use]
-pub fn quiet_until(now: DateTime<Utc>, tz: Tz, q: QuietHours) -> Option<DateTime<Utc>> {
-    let local = now.with_timezone(&tz);
+pub fn quiet_until(now: DateTime<Utc>, tz: &Tz, q: QuietHours) -> Option<DateTime<Utc>> {
+    let local = tz.local(now);
     if !in_window(local.time(), q) {
         return None;
     }
-    let mut day = local.date_naive();
+    let mut day = local.date();
     if q.start > q.end && local.time() >= q.start {
         day = day.succ_opt()?;
     }
     // a DST gap at the end time: take the first valid instant after it
     let mut end = day.and_time(q.end);
     for _ in 0..4 {
-        if let Some(t) = tz.from_local_datetime(&end).earliest() {
-            return Some(t.with_timezone(&Utc));
+        if let Some(t) = tz.earliest(end) {
+            return Some(t);
         }
         end += Duration::minutes(30);
     }
@@ -102,19 +102,20 @@ pub fn quiet_until(now: DateTime<Utc>, tz: Tz, q: QuietHours) -> Option<DateTime
 ///
 /// # Errors
 /// If the schedule does not parse.
-pub fn next_digest(cron: &str, tz: Tz, now: DateTime<Utc>) -> Result<DateTime<Utc>, String> {
+pub fn next_digest(cron: &str, tz: &Tz, now: DateTime<Utc>) -> Result<DateTime<Utc>, String> {
     let c: croner::Cron = cron
         .parse()
         .map_err(|e: croner::errors::CronError| e.to_string())?;
-    c.find_next_occurrence(&now.with_timezone(&tz), false)
-        .map(|t| t.with_timezone(&Utc))
+    let start = domain::time::to_jiff(now).to_zoned(tz.jiff().clone());
+    c.find_next_occurrence(&start, false)
+        .map(|t| domain::time::from_jiff(t.timestamp()))
         .map_err(|e| e.to_string())
 }
 
 /// # Errors
 /// If the schedule does not parse.
 pub fn validate_cron(cron: &str) -> Result<(), String> {
-    next_digest(cron, Tz::UTC, DateTime::UNIX_EPOCH).map(|_| ())
+    next_digest(cron, &Tz::utc(), DateTime::UNIX_EPOCH).map(|_| ())
 }
 
 #[cfg(test)]
@@ -187,15 +188,15 @@ mod tests {
         let berlin = timezone("Europe/Berlin");
         // 22:30 in Berlin (CET, UTC+1) on 2026-01-10 -> until 07:00 next morning
         assert_eq!(
-            quiet_until(at("2026-01-10T21:30:00Z"), berlin, q),
+            quiet_until(at("2026-01-10T21:30:00Z"), &berlin, q),
             Some(at("2026-01-11T06:00:00Z"))
         );
         // 03:00 local -> until 07:00 the same day
         assert_eq!(
-            quiet_until(at("2026-01-11T02:00:00Z"), berlin, q),
+            quiet_until(at("2026-01-11T02:00:00Z"), &berlin, q),
             Some(at("2026-01-11T06:00:00Z"))
         );
-        assert_eq!(quiet_until(at("2026-01-11T12:00:00Z"), berlin, q), None);
+        assert_eq!(quiet_until(at("2026-01-11T12:00:00Z"), &berlin, q), None);
     }
 
     #[test]
@@ -203,14 +204,50 @@ mod tests {
         let berlin = timezone("Europe/Berlin");
         // every day at 08:00 Berlin = 07:00 UTC in winter, 06:00 UTC in summer
         assert_eq!(
-            next_digest("0 8 * * *", berlin, at("2026-01-10T10:00:00Z")).unwrap(),
+            next_digest("0 8 * * *", &berlin, at("2026-01-10T10:00:00Z")).unwrap(),
             at("2026-01-11T07:00:00Z")
         );
         assert_eq!(
-            next_digest("0 8 * * *", berlin, at("2026-07-10T05:00:00Z")).unwrap(),
+            next_digest("0 8 * * *", &berlin, at("2026-07-10T05:00:00Z")).unwrap(),
             at("2026-07-10T06:00:00Z")
         );
-        assert!(next_digest("not a cron", berlin, at("2026-07-10T05:00:00Z")).is_err());
-        assert_eq!(timezone("Mars/Olympus"), Tz::UTC);
+        assert!(next_digest("not a cron", &berlin, at("2026-07-10T05:00:00Z")).is_err());
+        assert_eq!(timezone("Mars/Olympus"), Tz::utc());
+    }
+
+    /// #31 part 1, pinned before the move to jiff: quiet hours that end in the spring gap
+    /// end at the first valid half hour after it; in the autumn fold, at the earlier one.
+    #[test]
+    fn quiet_hours_across_the_clock_changes() {
+        let berlin = timezone("Europe/Berlin");
+        let q = QuietHours {
+            start: NaiveTime::from_hms_opt(22, 0, 0).unwrap(),
+            end: NaiveTime::from_hms_opt(2, 30, 0).unwrap(),
+        };
+        // 2026-03-29: 02:00 to 03:00 is skipped; 01:30 local is quiet until 03:00 CEST
+        assert_eq!(
+            quiet_until(at("2026-03-29T00:30:00Z"), &berlin, q),
+            Some(at("2026-03-29T01:00:00Z"))
+        );
+        // 2026-10-25: 02:00 to 03:00 twice; 01:00 CEST is quiet until the first 02:30
+        assert_eq!(
+            quiet_until(at("2026-10-24T23:00:00Z"), &berlin, q),
+            Some(at("2026-10-25T00:30:00Z"))
+        );
+    }
+
+    /// #31 part 1, pinned before the move to jiff: a digest at 02:30 on the two days the
+    /// clocks change in Berlin.
+    #[test]
+    fn digest_times_across_the_clock_changes() {
+        let berlin = timezone("Europe/Berlin");
+        assert_eq!(
+            next_digest("30 2 * * *", &berlin, at("2026-03-28T12:00:00Z")).unwrap(),
+            at("2026-03-29T01:00:00Z")
+        );
+        assert_eq!(
+            next_digest("30 2 * * *", &berlin, at("2026-10-24T12:00:00Z")).unwrap(),
+            at("2026-10-25T00:30:00Z")
+        );
     }
 }

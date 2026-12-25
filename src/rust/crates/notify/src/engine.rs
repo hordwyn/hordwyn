@@ -160,7 +160,7 @@ impl Engine {
         }
         let tz = timezone(&sub.timezone);
         Ok(match &sub.mode {
-            DeliveryMode::Digest { cron } => match next_digest(cron, tz, now) {
+            DeliveryMode::Digest { cron } => match next_digest(cron, &tz, now) {
                 Ok(at) => (DeliveryState::Digest, at),
                 Err(e) => {
                     tracing::warn!(subscription = %sub.id, error = %e, "invalid digest schedule; sending now");
@@ -170,7 +170,7 @@ impl Engine {
             DeliveryMode::Immediate => (
                 DeliveryState::Queued,
                 sub.quiet_hours
-                    .and_then(|q| quiet_until(now, tz, q))
+                    .and_then(|q| quiet_until(now, &tz, q))
                     .unwrap_or(now),
             ),
         })

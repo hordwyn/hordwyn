@@ -4,6 +4,7 @@
 //! `503`. The copy is set at once by a switch in this process and read again from the
 //! database every [`POLL_SECS`] (a switch by the CLI or another process).
 
+use domain::time::WireTime as _;
 use std::sync::RwLock;
 
 use axum::http::StatusCode;
@@ -97,7 +98,7 @@ async fn dto(a: &AdminApi) -> ApiResult<MaintenanceDto> {
     Ok(match m {
         Some(m) => MaintenanceDto {
             on: true,
-            since: Some(m.since.to_rfc3339()),
+            since: Some(m.since.wire()),
             by: Some(m.by),
             note: m.note,
             running_jobs,

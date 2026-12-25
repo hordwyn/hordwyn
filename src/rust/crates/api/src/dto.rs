@@ -11,6 +11,7 @@ use domain::catalog::{CatalogItem, EntityState};
 use domain::companion::Companion;
 use domain::library::LibraryEntry;
 use domain::progress::ProgressEvent;
+use domain::time::WireTime as _;
 use domain::user::{Role, User};
 
 use crate::ApiState;
@@ -161,7 +162,7 @@ pub fn entry(e: &LibraryEntry) -> LibraryEntryDto {
         status: e.status.value.as_str().to_string(),
         rating: e.rating.value.map(domain::library::Rating::value),
         notes: e.notes.value.clone(),
-        added_at: e.added_at.to_rfc3339(),
+        added_at: e.added_at.wire(),
         edition: e.edition.map(|x| x.0.to_string()),
         earlier_passes: u32::from(e.earlier_passes),
     }
@@ -172,7 +173,7 @@ pub fn progress(e: &ProgressEvent) -> ProgressEventDto {
     ProgressEventDto {
         id: e.id.0.to_string(),
         item_id: e.item_id.0.to_string(),
-        occurred_at: e.occurred_at.to_rfc3339(),
+        occurred_at: e.occurred_at.wire(),
         progress: serde_json::to_value(&e.progress).unwrap_or_default(),
         status: e.status_change.as_ref().map(|c| c.to.as_str().to_string()),
     }

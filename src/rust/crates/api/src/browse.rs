@@ -16,6 +16,7 @@ use contracts::{
 use domain::Timestamp;
 use domain::ids::{CompanionId, EventId, ItemId};
 use domain::kind::{KindGroup, KindId, Status};
+use domain::time::WireTime as _;
 use domain::user::Actor;
 
 use crate::error::ApiResult;
@@ -289,8 +290,8 @@ fn summary(r: &LibraryRow) -> ProgressSummaryDto {
         position_seconds: s.position,
         seconds_listened: s.seconds_listened,
         sessions: s.sessions,
-        first_at: s.first_at.map(|t| t.to_rfc3339()),
-        last_at: s.last_at.map(|t| t.to_rfc3339()),
+        first_at: s.first_at.map(|t| t.wire()),
+        last_at: s.last_at.map(|t| t.wire()),
         fraction: r.fraction(),
         rewatch: r.rewatch.as_ref().map(|w| contracts::browse::RewatchDto {
             start: w.start.0.to_string(),
@@ -306,7 +307,7 @@ pub async fn row(s: &ApiState, r: &LibraryRow) -> LibraryRowDto {
         entry: dto::entry(&r.entry),
         item: dto::item_with(s, &r.item, r.edition.as_ref()).await,
         group: r.group.as_str().into(),
-        last_activity: r.last_activity.to_rfc3339(),
+        last_activity: r.last_activity.wire(),
         tags: r.tags.clone(),
         summary: summary(r),
         next_step: next_step(&r.next_step, r.group, &r.item.kind),
@@ -454,9 +455,9 @@ pub fn item_play(p: &app::ItemPlay) -> contracts::ItemPlayDto {
     }
 }
 
-fn activity_row(r: &ActivityRow, zone: app::time_zone::Tz) -> ActivityRowDto {
+fn activity_row(r: &ActivityRow, zone: &app::time_zone::Tz) -> ActivityRowDto {
     ActivityRowDto {
-        at: r.at.to_rfc3339(),
+        at: r.at.wire(),
         local_day: app::time_zone::local_day(r.at, zone),
         local_time: app::time_zone::local_time(r.at, zone),
         row_type: match r.row_type {
@@ -483,7 +484,7 @@ fn activity_row(r: &ActivityRow, zone: app::time_zone::Tz) -> ActivityRowDto {
     }
 }
 
-fn activity_page(p: &ActivityPage, zone: app::time_zone::Tz) -> ActivityPageDto {
+fn activity_page(p: &ActivityPage, zone: &app::time_zone::Tz) -> ActivityPageDto {
     ActivityPageDto {
         rows: p.rows.iter().map(|r| activity_row(r, zone)).collect(),
         next: p.next.map(encode_cursor),
@@ -514,7 +515,7 @@ pub async fn activity(s: &ApiState, a: Actor, q: ActivityQueryDto) -> ApiResult<
         year: q.year,
     };
     let zone = s.app.user_zone(a.user_id).await?;
-    let mut page = activity_page(&s.app.activity_feed(a, query).await?, zone);
+    let mut page = activity_page(&s.app.activity_feed(a, query).await?, &zone);
     name_activity(s, a, &mut page).await?;
     Ok(page)
 }
@@ -654,7 +655,7 @@ pub async fn home(s: &ApiState, a: Actor) -> ApiResult<HomeDto> {
                 },
             )
             .await?;
-        let mut page = activity_page(&page, s.app.user_zone(a.user_id).await?);
+        let mut page = activity_page(&page, &s.app.user_zone(a.user_id).await?);
         name_activity(s, a, &mut page).await?;
         Ok::<_, ApiError>(page)
     };

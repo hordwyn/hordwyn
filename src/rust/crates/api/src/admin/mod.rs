@@ -12,6 +12,7 @@ mod setup;
 mod sources;
 mod user_menu;
 
+use domain::time::WireTime as _;
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, RwLock};
@@ -338,7 +339,7 @@ pub(crate) fn pe(e: app::ports::PortError) -> ApiError {
 }
 
 pub(crate) fn ts(t: DateTime<Utc>) -> String {
-    t.to_rfc3339()
+    t.wire()
 }
 
 fn parse_ts(s: &str) -> ApiResult<DateTime<Utc>> {
@@ -1796,7 +1797,7 @@ pub async fn overview(s: &ApiState, actor: Actor) -> ApiResult<AdminOverviewDto>
     require_admin(actor)?;
     let a = admin(s)?;
     let zone = s.app.user_zone(actor.user_id).await?;
-    let health = probes::stored_rows(s, zone).await?;
+    let health = probes::stored_rows(s, &zone).await?;
     let attention = health
         .iter()
         .filter(|h| h.status == "warning" || h.status == "error")

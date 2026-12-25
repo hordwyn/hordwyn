@@ -548,7 +548,7 @@ async fn stats_on_postgres_match_the_in_memory_rules() {
             assert_eq!(pg, expected, "{group:?} {bucket:?}");
         }
     }
-    // UX3-20: a zone this Postgres does not know (tzdata older than chrono-tz) buckets in
+    // UX3-20: a zone this Postgres does not know (tzdata older than the bundled one) buckets in
     // UTC instead of failing the Stats page
     let progress = &env.app.repos.progress;
     let unknown = progress
@@ -564,7 +564,7 @@ async fn stats_on_postgres_match_the_in_memory_rules() {
 async fn rust_rules(
     env: &common::PgEnv,
     user: domain::ids::UserId,
-    zone: app::time_zone::Tz,
+    zone: &app::time_zone::Tz,
 ) -> Vec<app::MonthAmounts> {
     use app::ports::{CatalogRepo, LibraryRepo, ProgressRepo, SessionRepo};
     let events = ProgressRepo::by_user(&env.store, user).await.unwrap();
@@ -601,7 +601,7 @@ async fn same_stats(env: &common::PgEnv, user: domain::ids::UserId, step: &str) 
         .month_amounts_full(user, zone.name())
         .await
         .unwrap();
-    let rules = rust_rules(env, user, zone).await;
+    let rules = rust_rules(env, user, &zone).await;
     assert_eq!(full, rules, "{step}: full statement vs Rust rules");
     for read in ["first", "second"] {
         let cached = ProgressRepo::month_amounts(&env.store, user, zone.name())

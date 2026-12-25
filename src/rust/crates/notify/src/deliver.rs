@@ -1,6 +1,7 @@
 //! Sending: the jobs `notify.deliver` (one delivery) and `notify.digest` (everything a
 //! channel collected until a time). Channels sit behind the [`Notifier`] port.
 
+use domain::time::WireTime as _;
 use std::sync::Arc;
 
 use app::ports::Clock;
@@ -123,7 +124,7 @@ impl Deliverer {
             .unwrap_or_else(|_| self.engine.locale().to_string());
         let r = t.render("test", channel.config.kind(), &locale, &args);
         let m = Message {
-            id: Uuid::new_v5(&channel.id, self.clock.now().to_rfc3339().as_bytes()),
+            id: Uuid::new_v5(&channel.id, self.clock.now().wire().as_bytes()),
             event: "test".into(),
             title: r.title,
             body: r.body,
@@ -258,7 +259,7 @@ impl Deliverer {
             .collect::<Vec<_>>()
             .join("\n");
         let m = Message {
-            id: Uuid::new_v5(&channel_id, until.to_rfc3339().as_bytes()),
+            id: Uuid::new_v5(&channel_id, until.wire().as_bytes()),
             event: "digest".into(),
             title: t.digest_title(&locale, items.len()),
             body,

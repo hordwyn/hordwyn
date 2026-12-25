@@ -2,6 +2,7 @@
 //! goals, "this year so far vs the same period last year" with the people seen most often,
 //! and game groups.
 
+use domain::time::WireTime as _;
 use std::collections::HashMap;
 
 use app::time_zone::local_day;
@@ -131,7 +132,7 @@ pub async fn stats_compare(s: &ApiState, a: Actor) -> ApiResult<StatsCompareDto>
 fn group_dto(
     g: &GameGroupView,
     names: &HashMap<CompanionId, String>,
-    zone: app::time_zone::Tz,
+    zone: &app::time_zone::Tz,
 ) -> GameGroupDto {
     GameGroupDto {
         id: g.group.id.0.to_string(),
@@ -149,7 +150,7 @@ fn group_dto(
         last: g.last.as_ref().map(|l| StatItemDto {
             item_id: l.item_id.0.to_string(),
             title: l.title.clone(),
-            at: l.at.to_rfc3339(),
+            at: l.at.wire(),
             local_day: local_day(l.at, zone),
         }),
     }
@@ -172,7 +173,7 @@ pub async fn game_groups(s: &ApiState, a: Actor) -> ApiResult<Vec<GameGroupDto>>
         .map(|c| (c.id, c.name))
         .collect();
     let zone = s.app.user_zone(a.user_id).await?;
-    Ok(groups.iter().map(|g| group_dto(g, &names, zone)).collect())
+    Ok(groups.iter().map(|g| group_dto(g, &names, &zone)).collect())
 }
 
 fn group_input(b: &GameGroupInputDto) -> ApiResult<GameGroupInput> {

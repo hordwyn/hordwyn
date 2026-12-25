@@ -7,6 +7,7 @@
 //! allows them (`allow_private`: `notify.allow_private_targets` for all targets, or single
 //! hosts on `outbound.allow_private_hosts`, for LAN setups).
 
+use domain::time::WireTime as _;
 use std::net::IpAddr;
 use std::sync::Arc;
 
@@ -174,7 +175,7 @@ impl HttpChannels {
         let id = m.id.to_string();
         let body = json(&serde_json::json!({
             "type": m.event,
-            "timestamp": m.at.to_rfc3339(),
+            "timestamp": m.at.wire(),
             "data": { "title": m.title, "body": m.body, "link": m.link },
         }));
         let headers = vec![

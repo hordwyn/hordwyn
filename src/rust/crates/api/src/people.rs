@@ -1,6 +1,7 @@
 //! The People and Lists pages (UX phase 3, WP3-6; design.md 6.5, 6.7, 5.10, 5.11), shared by
 //! the REST handlers and the web app's server functions.
 
+use domain::time::WireTime as _;
 use std::collections::{HashMap, HashSet};
 
 use app::time_zone::{Tz, local_day};
@@ -74,8 +75,8 @@ impl CardCtx {
             last: st.and_then(|s| s.last.as_ref()).map(|l| StatItemDto {
                 item_id: l.item_id.0.to_string(),
                 title: l.title.clone(),
-                at: l.at.to_rfc3339(),
-                local_day: local_day(l.at, self.zone),
+                at: l.at.wire(),
+                local_day: local_day(l.at, &self.zone),
             }),
             most_played: st
                 .and_then(|s| s.most_played.as_ref())
@@ -176,14 +177,14 @@ pub async fn person_page(s: &ApiState, a: Actor, id: &str) -> ApiResult<PersonPa
         .map(|m| MergedDto {
             id: m.id.0.to_string(),
             name: m.name,
-            at: m.merge.map_or(m.created_at, |r| r.at).to_rfc3339(),
+            at: m.merge.map_or(m.created_at, |r| r.at).wire(),
         })
         .collect();
     let mut lists = Vec::new();
     if let Some(owner) = c.linked_user {
         let mut names = HashMap::new();
         for l in s.app.lists_shared_by(a, owner).await? {
-            lists.push(list_card(s, a, &l, ctx.zone, &mut names).await?);
+            lists.push(list_card(s, a, &l, &ctx.zone, &mut names).await?);
         }
     }
     Ok(PersonPageDto {
@@ -276,7 +277,7 @@ async fn list_card(
     s: &ApiState,
     a: Actor,
     l: &List,
-    zone: Tz,
+    zone: &Tz,
     names: &mut HashMap<UserId, String>,
 ) -> ApiResult<ListCardDto> {
     let ids: Vec<ItemId> = l.items.iter().map(|i| i.item_id).collect();
@@ -316,12 +317,12 @@ async fn list_card(
         covers,
         owner_name: owner_name(s, l.owner, names).await?,
         mine: l.owner == a.user_id,
-        updated_at: l.updated_at.to_rfc3339(),
+        updated_at: l.updated_at.wire(),
         updated_day: local_day(l.updated_at, zone),
     })
 }
 
-async fn cards(s: &ApiState, a: Actor, lists: &[List], zone: Tz) -> ApiResult<Vec<ListCardDto>> {
+async fn cards(s: &ApiState, a: Actor, lists: &[List], zone: &Tz) -> ApiResult<Vec<ListCardDto>> {
     let mut names = HashMap::new();
     let mut out = Vec::with_capacity(lists.len());
     for l in lists {
@@ -338,9 +339,9 @@ async fn cards(s: &ApiState, a: Actor, lists: &[List], zone: Tz) -> ApiResult<Ve
 pub async fn lists_overview(s: &ApiState, a: Actor) -> ApiResult<ListsOverviewDto> {
     let zone = s.app.user_zone(a.user_id).await?;
     Ok(ListsOverviewDto {
-        mine: cards(s, a, &s.app.lists(a).await?, zone).await?,
-        shared_with_me: cards(s, a, &s.app.lists_shared_with_me(a).await?, zone).await?,
-        on_instance: cards(s, a, &s.app.lists_on_instance(a).await?, zone).await?,
+        mine: cards(s, a, &s.app.lists(a).await?, &zone).await?,
+        shared_with_me: cards(s, a, &s.app.lists_shared_with_me(a).await?, &zone).await?,
+        on_instance: cards(s, a, &s.app.lists_on_instance(a).await?, &zone).await?,
     })
 }
 
@@ -372,8 +373,8 @@ pub async fn list_page(s: &ApiState, a: Actor, id: &str) -> ApiResult<ListPageDt
         owner_name: s.app.user(l.owner).await?.display_name,
         mine,
         items,
-        updated_at: l.updated_at.to_rfc3339(),
-        updated_day: local_day(l.updated_at, zone),
+        updated_at: l.updated_at.wire(),
+        updated_day: local_day(l.updated_at, &zone),
     })
 }
 

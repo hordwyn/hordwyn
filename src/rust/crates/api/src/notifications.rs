@@ -6,6 +6,7 @@ use contracts::{
     ChannelDto, ChannelHealthDto, DeliveryDto, EventTypeDto, InboxItemDto, NewChannelDto,
     SubscriptionDto, TemplateOverrideDto,
 };
+use domain::time::WireTime as _;
 use domain::user::Actor;
 use notify::catalogue::{CATALOGUE, EventAudience};
 use notify::model::{Channel, ChannelConfig, Delivery, InboxItem, Subscription};
@@ -64,14 +65,14 @@ pub fn catalogue(a: Actor) -> Vec<EventTypeDto> {
         .collect()
 }
 
-fn inbox_dto(i: &InboxItem, zone: app::time_zone::Tz) -> InboxItemDto {
+fn inbox_dto(i: &InboxItem, zone: &app::time_zone::Tz) -> InboxItemDto {
     InboxItemDto {
         id: i.id.to_string(),
         event: i.event.clone(),
         title: i.title.clone(),
         body: i.body.clone(),
         link: i.link.clone(),
-        created_at: i.created_at.to_rfc3339(),
+        created_at: i.created_at.wire(),
         local_day: app::time_zone::local_day(i.created_at, zone),
         local_time: app::time_zone::local_time(i.created_at, zone),
         read: i.read_at.is_some(),
@@ -122,7 +123,7 @@ pub async fn inbox(s: &ApiState, a: Actor) -> ApiResult<Vec<InboxItemDto>> {
         .map_err(ApiError::from)?;
     let mut out = Vec::with_capacity(items.len());
     for i in &items {
-        let mut dto = inbox_dto(i, zone);
+        let mut dto = inbox_dto(i, &zone);
         dto.undo_copy = undo_copy(s, a, i).await?;
         out.push(dto);
     }
@@ -173,7 +174,7 @@ pub fn health(latest: Option<&Delivery>) -> ChannelHealthDto {
     };
     ChannelHealthDto {
         state: state.into(),
-        at: Some(at.to_rfc3339()),
+        at: Some(at.wire()),
         error,
     }
 }
@@ -473,7 +474,7 @@ pub async fn delete_subscription(s: &ApiState, a: Actor, id: &str) -> ApiResult<
     store.delete_subscription(id).await.map_err(ApiError::from)
 }
 
-fn delivery_dto(d: &Delivery, zone: app::time_zone::Tz) -> DeliveryDto {
+fn delivery_dto(d: &Delivery, zone: &app::time_zone::Tz) -> DeliveryDto {
     DeliveryDto {
         id: d.id.to_string(),
         channel_id: d.channel.to_string(),
@@ -482,11 +483,11 @@ fn delivery_dto(d: &Delivery, zone: app::time_zone::Tz) -> DeliveryDto {
         state: d.state.as_str().into(),
         attempts: d.attempts,
         last_error: d.last_error.clone(),
-        due_at: d.due_at.to_rfc3339(),
-        created_at: d.created_at.to_rfc3339(),
+        due_at: d.due_at.wire(),
+        created_at: d.created_at.wire(),
         local_day: app::time_zone::local_day(d.created_at, zone),
         local_time: app::time_zone::local_time(d.created_at, zone),
-        sent_at: d.sent_at.map(|t| t.to_rfc3339()),
+        sent_at: d.sent_at.map(|t| t.wire()),
     }
 }
 
@@ -504,7 +505,7 @@ pub async fn deliveries(s: &ApiState, a: Actor) -> ApiResult<Vec<DeliveryDto>> {
         .await
         .map_err(ApiError::from)?
         .iter()
-        .map(|d| delivery_dto(d, zone))
+        .map(|d| delivery_dto(d, &zone))
         .collect())
 }
 

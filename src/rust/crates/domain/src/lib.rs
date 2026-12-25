@@ -19,6 +19,7 @@ pub mod review;
 pub mod rewatch;
 pub mod session;
 pub mod tag;
+pub mod time;
 pub mod user;
 
 pub use error::DomainError;

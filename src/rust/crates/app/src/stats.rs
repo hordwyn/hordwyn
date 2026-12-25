@@ -247,7 +247,7 @@ pub fn month_amounts<S: BuildHasher, T: BuildHasher>(
     events: &[ProgressEvent],
     entries: &[LibraryEntry],
     durations: &HashMap<SessionId, u64, T>,
-    zone: crate::time_zone::Tz,
+    zone: &crate::time_zone::Tz,
 ) -> Vec<MonthAmounts> {
     let mut out: BTreeMap<(KindId, String), (Amounts, u64)> = BTreeMap::new();
     for (kind, at, a, secs) in history(items, events, entries, durations) {
@@ -308,8 +308,8 @@ pub fn window_amounts<S: BuildHasher, T: BuildHasher>(
         .collect()
 }
 
-fn bucket_of(t: Timestamp, zone: crate::time_zone::Tz, b: Bucket) -> String {
-    let local = t.with_timezone(&zone);
+fn bucket_of(t: Timestamp, zone: &crate::time_zone::Tz, b: Bucket) -> String {
+    let local = zone.local(t);
     match b {
         Bucket::Month => local.format("%Y-%m").to_string(),
         Bucket::Year => local.format("%Y").to_string(),
@@ -428,5 +428,39 @@ impl App {
                 SeriesPoint { bucket, amounts }
             })
             .collect())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// #31 part 1, pinned before the move to jiff: the month and year buckets are the local
+    /// ones of the person's zone.
+    #[test]
+    fn buckets_are_local_months_and_years() {
+        let t = chrono::DateTime::parse_from_rfc3339("2026-12-31T23:30:00Z")
+            .unwrap()
+            .to_utc();
+        let zone = |name| crate::time_zone::parse_zone(name).unwrap();
+        assert_eq!(bucket_of(t, &zone("UTC"), Bucket::Month), "2026-12");
+        assert_eq!(bucket_of(t, &zone("UTC"), Bucket::Year), "2026");
+        assert_eq!(
+            bucket_of(t, &zone("Europe/Berlin"), Bucket::Month),
+            "2027-01"
+        );
+        assert_eq!(bucket_of(t, &zone("Europe/Berlin"), Bucket::Year), "2027");
+        assert_eq!(
+            bucket_of(t, &zone("America/Los_Angeles"), Bucket::Month),
+            "2026-12"
+        );
+        // a summer evening in Sydney is the next month's morning there
+        let t = chrono::DateTime::parse_from_rfc3339("2026-01-31T14:00:00Z")
+            .unwrap()
+            .to_utc();
+        assert_eq!(
+            bucket_of(t, &zone("Australia/Sydney"), Bucket::Month),
+            "2026-02"
+        );
     }
 }

@@ -1091,7 +1091,7 @@ impl ProgressRepo for MemStore {
     }
 
     async fn month_amounts(&self, user: UserId, zone: &str) -> RepoResult<Vec<app::MonthAmounts>> {
-        let zone = app::time_zone::parse_zone(zone).unwrap_or(app::time_zone::Tz::UTC);
+        let zone = app::time_zone::parse_zone(zone).unwrap_or_else(app::time_zone::Tz::utc);
         let events = ProgressRepo::by_user(self, user).await?;
         let s = self.state();
         let durations: HashMap<SessionId, u64> = s
@@ -1107,7 +1107,7 @@ impl ProgressRepo for MemStore {
             .cloned()
             .collect();
         Ok(app::month_amounts(
-            &s.catalog, &events, &entries, &durations, zone,
+            &s.catalog, &events, &entries, &durations, &zone,
         ))
     }
 

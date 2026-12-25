@@ -10,6 +10,7 @@ use contracts::{
 use domain::companion::Receive;
 use domain::ids::{CompanionId, LinkRequestId, ListId, SessionId};
 use domain::session::Session;
+use domain::time::WireTime as _;
 use domain::user::Actor;
 
 use crate::error::ApiResult;
@@ -208,8 +209,8 @@ pub async fn offers(s: &ApiState, a: Actor) -> ApiResult<Vec<ShareOfferDto>> {
                 item_id: x.item_id.0.to_string(),
                 title: item.title,
                 kind: item.kind.to_string(),
-                started_at: x.started_at.to_rfc3339(),
-                local_day: app::time_zone::local_day(x.started_at, zone),
+                started_at: x.started_at.wire(),
+                local_day: app::time_zone::local_day(x.started_at, &zone),
             });
         }
         out.push(ShareOfferDto {
@@ -302,7 +303,7 @@ pub async fn invite(
         id: invite.id.0.to_string(),
         path: invite_path(&token),
         token,
-        expires_at: invite.expires_at.to_rfc3339(),
+        expires_at: invite.expires_at.wire(),
     })
 }
 
@@ -316,7 +317,7 @@ async fn session_dto(s: &ApiState, a: Actor, session: &Session) -> ApiResult<Log
         item_title: item.title,
         owner_name,
         mine: session.owner == a.user_id,
-        started_at: session.started_at.to_rfc3339(),
+        started_at: session.started_at.wire(),
         participants: session
             .participants
             .iter()

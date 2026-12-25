@@ -2,6 +2,7 @@
 //! server's `web::Backend` implementation): plain async functions over [`ApiState`] that call
 //! `app` use-cases and return `contracts` DTOs.
 
+use domain::time::WireTime as _;
 use std::collections::{BTreeSet, HashSet};
 
 use app::ports::{AppEvent, SearchQuery};
@@ -89,7 +90,7 @@ pub async fn item_page(s: &ApiState, a: Actor, id: &str) -> ApiResult<ItemPageDt
     let times_at = kind
         .as_ref()
         .and_then(|k| app::pass_at(k, &item, &progress))
-        .map(|t| t.to_rfc3339());
+        .map(|t| t.wire());
     let first = kind.as_ref().filter(|_| entry.is_none()).map(|k| {
         let step = app::first_step(k, &item, &progress);
         crate::browse::next_step(&step, k.group, &item.kind)
@@ -802,7 +803,7 @@ async fn export_rows(s: &ApiState, a: Actor) -> ApiResult<Vec<importers::ImportR
             .await?
             .into_iter()
             .map(|p| importers::row::HistoryEntry {
-                date: p.occurred_at.to_rfc3339(),
+                date: p.occurred_at.wire(),
                 progress: serde_json::to_value(&p.progress).ok(),
                 event_id: None,
             })

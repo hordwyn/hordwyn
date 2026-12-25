@@ -17,7 +17,7 @@ fn count(n: Option<i64>) -> u64 {
 
 impl PgStore {
     /// The zone Postgres buckets in: `zone`, or UTC when this server's tzdata does not know
-    /// it (a zone chrono-tz knows but Postgres does not, UX3-20).
+    /// it (a zone the app knows (its bundled tz database) but Postgres does not, UX3-20).
     pub(crate) async fn stats_zone<'a>(&self, zone: &'a str) -> Res<&'a str> {
         bucket_zone(&self.pool, zone).await
     }
@@ -169,7 +169,7 @@ impl PgStore {
 }
 
 /// The zone Postgres buckets in: `zone`, or UTC when this server's tzdata does not know it
-/// (a zone chrono-tz knows but Postgres does not, UX3-20).
+/// (a zone the app knows (its bundled tz database) but Postgres does not, UX3-20).
 async fn bucket_zone<'a>(exec: impl sqlx::PgExecutor<'_>, zone: &'a str) -> Res<&'a str> {
     let known = sqlx::query_scalar!(
         r#"SELECT EXISTS (SELECT 1 FROM pg_timezone_names WHERE name = $1) AS "known!""#,

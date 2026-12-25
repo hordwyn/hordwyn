@@ -7,6 +7,7 @@ use axum::http::StatusCode;
 use contracts::{
     IntegrationCreatedDto, IntegrationDto, IntegrationTestDto, RecordedItemDto, WatchedRecordedDto,
 };
+use domain::time::WireTime as _;
 use domain::user::Actor;
 use integrations::{Integration, IntegrationError, Integrations, LastItem};
 
@@ -62,8 +63,8 @@ fn dto(i: &Integration) -> IntegrationDto {
     IntegrationDto {
         id: i.id.to_string(),
         name: i.name.clone(),
-        created_at: i.created_at.to_rfc3339(),
-        last_seen_at: i.last_seen_at.map(|t| t.to_rfc3339()),
+        created_at: i.created_at.wire(),
+        last_seen_at: i.last_seen_at.map(|t| t.wire()),
         last_error: i.last_error.clone(),
         last_status: i.last_status,
         last_error_field: i.last_error_field.clone(),

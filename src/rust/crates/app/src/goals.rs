@@ -78,11 +78,11 @@ pub fn same_day_last_year(d: NaiveDate) -> NaiveDate {
 
 /// The instant a local day starts (the earlier instant of an ambiguous midnight, the first
 /// valid hour of a skipped one).
-fn day_start(d: NaiveDate, zone: Tz) -> Timestamp {
+fn day_start(d: NaiveDate, zone: &Tz) -> Timestamp {
     let mut t = d.and_hms_opt(0, 0, 0).unwrap_or_default();
     for _ in 0..3 {
-        if let Some(x) = zone.from_local_datetime(&t).earliest() {
-            return x.with_timezone(&chrono::Utc);
+        if let Some(x) = zone.earliest(t) {
+            return x;
         }
         t += chrono::Duration::hours(1);
     }
@@ -247,7 +247,7 @@ impl App {
     async fn year_to_date(
         &self,
         actor: Actor,
-        (zone, cached): (Tz, &[crate::MonthAmounts]),
+        (zone, cached): (&Tz, &[crate::MonthAmounts]),
         through: NaiveDate,
     ) -> AppResult<BTreeMap<KindGroup, Amounts>> {
         let month = first_of_month(through);
@@ -289,16 +289,16 @@ impl App {
     /// Storage errors.
     pub async fn year_compare(&self, actor: Actor) -> AppResult<YearCompare> {
         let zone = self.user_zone(actor.user_id).await?;
-        let through = self.now().with_timezone(&zone).date_naive();
+        let through = zone.date(self.now());
         let last_through = same_day_last_year(through);
         let cached = self
             .repos
             .progress
             .month_amounts(actor.user_id, zone.name())
             .await?;
-        let this = self.year_to_date(actor, (zone, &cached), through).await?;
+        let this = self.year_to_date(actor, (&zone, &cached), through).await?;
         let last = self
-            .year_to_date(actor, (zone, &cached), last_through)
+            .year_to_date(actor, (&zone, &cached), last_through)
             .await?;
         let mut overall = ComparePair::default();
         let mut groups = Vec::new();
@@ -334,5 +334,31 @@ mod tests {
         assert_eq!(same_day_last_year(d(2028, 2, 29)), d(2027, 2, 28));
         assert_eq!(same_day_last_year(d(2029, 2, 28)), d(2028, 2, 28));
         assert_eq!(same_day_last_year(d(2027, 1, 1)), d(2026, 1, 1));
+    }
+
+    /// #31 part 1, pinned before the move to jiff: a local day starts at the earlier instant
+    /// of a midnight the clocks show twice, and at the first valid hour of a skipped one.
+    #[test]
+    fn a_goal_day_starts_at_its_first_instant() {
+        use chrono::TimeZone;
+        let utc = |y, mo, d, h| chrono::Utc.with_ymd_and_hms(y, mo, d, h, 0, 0).unwrap();
+        let zone = |name| crate::time_zone::parse_zone(name).unwrap();
+        let d = |y, m, d| NaiveDate::from_ymd_opt(y, m, d).unwrap();
+        assert_eq!(
+            day_start(d(2026, 7, 1), &zone("Europe/Berlin")),
+            utc(2026, 6, 30, 22)
+        );
+        // Havana: 01:00 back to 00:00 on 2018-11-04, midnight twice
+        assert_eq!(
+            day_start(d(2018, 11, 4), &zone("America/Havana")),
+            utc(2018, 11, 4, 4)
+        );
+        // Sao Paulo: 00:00 to 01:00 on 2018-11-04, midnight skipped
+        assert_eq!(
+            day_start(d(2018, 11, 4), &zone("America/Sao_Paulo")),
+            utc(2018, 11, 4, 3)
+        );
+        assert_eq!(first_of_month(d(2026, 2, 28)), d(2026, 2, 1));
+        assert_eq!(same_day_last_year(d(2024, 2, 29)), d(2023, 2, 28));
     }
 }

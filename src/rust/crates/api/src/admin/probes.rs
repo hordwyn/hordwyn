@@ -130,7 +130,7 @@ pub(crate) async fn refresh_probe(s: &ApiState, id: &str) {
 }
 
 /// `YYYY-MM-DDTHH:MM` of `t` in `zone`.
-fn local(t: DateTime<Utc>, zone: app::time_zone::Tz) -> String {
+fn local(t: DateTime<Utc>, zone: &app::time_zone::Tz) -> String {
     format!(
         "{}T{}",
         app::time_zone::local_day(t, zone),
@@ -145,7 +145,7 @@ fn local(t: DateTime<Utc>, zone: app::time_zone::Tz) -> String {
 /// Admin area off, storage errors.
 pub(crate) async fn stored_rows(
     s: &ApiState,
-    zone: app::time_zone::Tz,
+    zone: &app::time_zone::Tz,
 ) -> ApiResult<Vec<HealthRowDto>> {
     let a = admin(s)?;
     let now = s.app.clock.now();

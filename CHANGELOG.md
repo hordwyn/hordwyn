@@ -149,6 +149,11 @@ security updates of libraries. Three database migrations, 0002, 0003 and 0004, a
   show is gone there) is asked about after 6 hours, then 12, up to once a month, instead of
   every hour at the head of the sweep, so it no longer keeps other shows from getting their
   names (code review round 3, R3-02 part 2, DEC-930, migration 0005).
+- Time zones come from the tz database built into the release (jiff) instead of chrono-tz,
+  so local days, statistics buckets, goals, quiet hours and digest times no longer depend
+  on the container image; tests pin the rules across clock changes, and timestamps on the
+  REST API keep their spelling (#31 part 1, DEC-931). The chrono-tz advisory exception is
+  gone; chrono's stays while sign-in through an identity provider needs it.
 
 ## [1.0.1] - 2026-11-19
 
