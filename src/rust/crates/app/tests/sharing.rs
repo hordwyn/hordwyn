@@ -1057,6 +1057,130 @@ async fn copying_again_after_two_undos_logs_a_live_step() {
     assert_eq!(mine.event_id, Some(live[0].id));
 }
 
+/// Robin's entry for carl, linked to carl, who accepted (sessions arrive automatically).
+async fn link_carl(env: &TestEnv, robin: Actor) -> (Actor, CompanionId) {
+    let (carl_user, carl) = common::user(env, "carl").await;
+    let c = env.app.create_companion(robin, "Carl").await.unwrap();
+    let req = env
+        .app
+        .request_link(robin, c.id, carl_user.id)
+        .await
+        .unwrap();
+    env.app
+        .accept_link_adding(carl, req.id, true)
+        .await
+        .unwrap();
+    (carl, c.id)
+}
+
+/// R3-03: the sharer's undo fails half way through the copies; undoing again removes the
+/// copies left (and a delete of a play the same).
+#[tokio::test]
+async fn an_undo_that_failed_half_way_finishes_when_repeated() {
+    let env = TestEnv::new();
+    let p = linked(&env, true).await;
+    let (carl, carl_entry) = link_carl(&env, p.robin).await;
+    let movie = common::item(&env.app, "movie", "Stalker").await;
+    let e = env
+        .app
+        .log_view_with(
+            p.robin,
+            movie.id,
+            Progress::Finished,
+            None,
+            None,
+            vec![p.anna_entry, carl_entry],
+        )
+        .await
+        .unwrap();
+    // one copy fails once: the first or the second withdrawn
+    let copy = env.app.my_sessions(p.anna).await.unwrap().remove(0);
+    env.store.state().fail_session_once.insert(copy.id);
+    assert!(env.app.undo_progress(p.robin, e.id).await.is_err());
+    env.app.undo_progress(p.robin, e.id).await.unwrap();
+    for who in [p.anna, carl] {
+        assert_eq!(env.app.my_sessions(who).await.unwrap().len(), 0);
+        assert_eq!(views(&env, who, movie.id).await.len(), 0);
+    }
+    assert_eq!(env.app.my_sessions(p.robin).await.unwrap().len(), 0);
+
+    let game = common::item(&env.app, "board_game", "Carcassonne").await;
+    let s = env
+        .app
+        .log_session(
+            p.robin,
+            NewSession::new(
+                game.id,
+                vec![Participant::new(p.anna_entry), Participant::new(carl_entry)],
+            ),
+        )
+        .await
+        .unwrap();
+    // one copy fails once: the first or the second withdrawn
+    let copy = env.app.my_sessions(p.anna).await.unwrap().remove(0);
+    env.store.state().fail_session_once.insert(copy.id);
+    assert!(env.app.delete_session(p.robin, s.id).await.is_err());
+    env.app.delete_session(p.robin, s.id).await.unwrap();
+    for who in [p.anna, carl] {
+        assert_eq!(env.app.my_sessions(who).await.unwrap().len(), 0);
+    }
+}
+
+/// R3-04: the copy's session cannot be stored once; a replay of the sharer's log completes
+/// it: one view, one copy, one notice.
+#[tokio::test]
+async fn a_copy_that_failed_half_way_is_completed_by_a_replay() {
+    let env = TestEnv::new();
+    let p = linked(&env, true).await;
+    let movie = common::item(&env.app, "movie", "Tampopo").await;
+    // anna's copy fails to be stored once
+    let op = uuid::Uuid::from_u128(0x0001_0203_0405_0607_0809_0a0b_0c0d_0e0f);
+    let session = app::view_session_id(p.robin.user_id, op);
+    let copy_id =
+        domain::ids::SessionId(uuid::Uuid::new_v5(&session.0, p.anna.user_id.0.as_bytes()));
+    env.store.state().fail_session_once.insert(copy_id);
+    let logged = env
+        .app
+        .log_view_with(
+            p.robin,
+            movie.id,
+            Progress::Finished,
+            None,
+            Some(op),
+            vec![p.anna_entry],
+        )
+        .await;
+    assert!(logged.is_ok(), "the sharer's log stands: {logged:?}");
+    // the client replays its log (offline queue, a retry)
+    env.app
+        .log_view_with(
+            p.robin,
+            movie.id,
+            Progress::Finished,
+            None,
+            Some(op),
+            vec![p.anna_entry],
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        views(&env, p.anna, movie.id).await,
+        vec![Progress::Finished]
+    );
+    let hers = env.app.my_sessions(p.anna).await.unwrap();
+    assert_eq!(hers.len(), 1);
+    assert_eq!(hers[0].id, copy_id);
+    let notices = env
+        .notifications
+        .all()
+        .into_iter()
+        .filter(|n| {
+            n.event == "social.session_copied" && n.dedupe_key == format!("copy:{}", copy_id.0)
+        })
+        .count();
+    assert_eq!(notices, 1);
+}
+
 /// R3-05: "Same as the app language" is a choice: the next sign-in with another browser
 /// language keeps it (DEC-908 fills only a language never chosen).
 #[tokio::test]
@@ -1075,4 +1199,43 @@ async fn same_as_the_app_language_lasts_past_the_next_sign_in() {
     let u = env.app.user(robin.id).await.unwrap();
     assert_eq!(u.title_language(Some("de")), Some("de"));
     assert_eq!(u.chosen_content_language(), None);
+}
+
+/// R3-07: the offer of many earlier sessions reads them in a few statements, not a few per
+/// session.
+#[tokio::test]
+async fn an_offer_of_many_sessions_reads_them_at_once() {
+    let env = TestEnv::new();
+    let (_, robin) = common::user(&env, "robin").await;
+    let (anna_user, anna) = common::user(&env, "anna").await;
+    let entry = env.app.create_companion(robin, "Anna").await.unwrap();
+    for n in 1..=30 {
+        let movie = common::item(&env.app, "movie", &format!("Film {n}")).await;
+        env.app
+            .log_view_with(
+                robin,
+                movie.id,
+                Progress::Finished,
+                None,
+                None,
+                vec![entry.id],
+            )
+            .await
+            .unwrap();
+        env.clock.advance(chrono::Duration::hours(4));
+    }
+    let req = env
+        .app
+        .request_link(robin, entry.id, anna_user.id)
+        .await
+        .unwrap();
+    env.app
+        .accept_link_adding(anna, req.id, true)
+        .await
+        .unwrap();
+    env.store.state().single_reads = 0;
+    let offers = env.app.share_offers(anna).await.unwrap();
+    assert_eq!(offers[0].sessions.len(), 30);
+    let reads = env.store.state().single_reads;
+    assert!(reads < 10, "{reads} single reads for 30 offered sessions");
 }

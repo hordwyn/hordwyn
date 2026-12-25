@@ -52,6 +52,10 @@ pub struct State {
     pub item_watchers: HashMap<(ItemId, UserId), domain::Timestamp>,
     /// Open offers of earlier sessions (design Q7 of sharing), by receiver and sharer.
     pub share_offers: HashMap<(UserId, UserId), ShareOffer>,
+    /// Session ids whose next insert or delete fails once (tests of a half-done step).
+    pub fail_session_once: std::collections::HashSet<SessionId>,
+    /// Single reads of a session and of one item's history, counted (statement budgets).
+    pub single_reads: usize,
 }
 
 #[derive(Default)]
@@ -1028,6 +1032,7 @@ impl ProgressRepo for MemStore {
     }
 
     async fn for_item(&self, user: UserId, item: ItemId) -> RepoResult<Vec<ProgressEvent>> {
+        self.state().single_reads += 1;
         let mut v: Vec<_> = self
             .state()
             .progress
@@ -1214,12 +1219,24 @@ impl ListRepo for MemStore {
 #[async_trait]
 impl SessionRepo for MemStore {
     async fn insert(&self, s: &Session) -> RepoResult<()> {
+        if self.state().fail_session_once.remove(&s.id) {
+            return Err(RepoError::Backend("injected failure".into()));
+        }
         self.state().sessions.insert(s.id, s.clone());
         Ok(())
     }
 
     async fn get(&self, id: SessionId) -> RepoResult<Option<Session>> {
+        self.state().single_reads += 1;
         Ok(self.state().sessions.get(&id).cloned())
+    }
+
+    async fn get_many(&self, ids: &[SessionId]) -> RepoResult<Vec<Session>> {
+        let s = self.state();
+        Ok(ids
+            .iter()
+            .filter_map(|id| s.sessions.get(id).cloned())
+            .collect())
     }
 
     async fn update(&self, s: &Session) -> RepoResult<()> {
@@ -1228,6 +1245,9 @@ impl SessionRepo for MemStore {
     }
 
     async fn delete(&self, id: SessionId) -> RepoResult<()> {
+        if self.state().fail_session_once.remove(&id) {
+            return Err(RepoError::Backend("injected failure".into()));
+        }
         self.state().sessions.remove(&id);
         Ok(())
     }

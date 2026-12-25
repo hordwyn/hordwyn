@@ -187,8 +187,22 @@ pub async fn offers(s: &ApiState, a: Actor) -> ApiResult<Vec<ShareOfferDto>> {
     let mut out = Vec::new();
     for o in s.app.share_offers(a).await? {
         let mut sessions = Vec::with_capacity(o.sessions.len());
+        // the items in one read (R3-07)
+        let ids: Vec<domain::ids::ItemId> = o.sessions.iter().map(|x| x.item_id).collect();
+        let items: std::collections::HashMap<domain::ids::ItemId, domain::catalog::CatalogItem> = s
+            .app
+            .repos
+            .catalog
+            .get_many(&ids)
+            .await
+            .map_err(app::AppError::from)?
+            .into_iter()
+            .map(|i| (i.id, i))
+            .collect();
         for x in &o.sessions {
-            let item = s.app.catalog_item(x.item_id).await?;
+            let Some(item) = items.get(&x.item_id).cloned() else {
+                continue;
+            };
             sessions.push(OfferedSessionDto {
                 id: x.id.0.to_string(),
                 item_id: x.item_id.0.to_string(),

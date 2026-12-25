@@ -2994,10 +2994,12 @@ async fn sharing_with_linked_people_over_rest() {
     assert_eq!(status, StatusCode::OK, "{joined}");
     assert_eq!(joined["participants"].as_array().unwrap().len(), 2);
     let (_, _, hers) = call(&app, "GET", "/api/v1/sessions", Some(&anna), None).await;
+    // she logged that movie with him herself the same evening: his view joins hers instead
+    // of a second one (DEC-913)
     assert_eq!(
         hers.as_array().unwrap().len(),
-        2,
-        "her copy of robin's view"
+        1,
+        "her own view, no second copy"
     );
 
     // the receive choices

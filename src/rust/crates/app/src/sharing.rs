@@ -186,8 +186,22 @@ impl App {
 
     /// Send a newly logged session (or the people newly added to it, `only`) to the linked
     /// people in it, each the way they chose (Q4). A copy never travels on, and nothing
-    /// leaves while the owner keeps sessions private.
+    /// leaves while the owner keeps sessions private. It never fails its caller: the owner's
+    /// log stands whatever happens to a delivery, and a replay of the log delivers what a
+    /// failure missed (R3-04).
     pub(crate) async fn deliver_session(
+        &self,
+        s: &Session,
+        item: &CatalogItem,
+        only: Option<&HashSet<UserId>>,
+    ) -> AppResult<()> {
+        if let Err(e) = self.try_deliver(s, item, only).await {
+            tracing::warn!(error = %e, session = %s.id.0, "delivery failed");
+        }
+        Ok(())
+    }
+
+    async fn try_deliver(
         &self,
         s: &Session,
         item: &CatalogItem,
@@ -311,13 +325,27 @@ impl App {
         at: Timestamp,
     ) -> AppResult<Option<ProgressEvent>> {
         let history = self.repos.progress.for_item(actor.user_id, item).await?;
-        Ok(domain::progress::effective(&history)
+        let mut near: Vec<&ProgressEvent> = domain::progress::effective(&history)
             .into_iter()
             .filter(|e| {
                 same_step(&e.progress, p) && (e.occurred_at - at).num_seconds().abs() <= JOIN_SECS
             })
-            .min_by_key(|e| (e.occurred_at - at).num_seconds().abs())
-            .cloned())
+            .collect();
+        near.sort_by_key(|e| (e.occurred_at - at).num_seconds().abs());
+        // a view the receiver logged, not the step of another copy (a sharer who logs the
+        // step twice counts it twice for both)
+        for e in near {
+            let copy_step = match self.repos.sessions.by_event(e.id).await? {
+                Some(s) if s.copied_from.is_some() => {
+                    e.client_op_id.is_some_and(|op| Self::is_copy_op(s.id, op))
+                }
+                _ => false,
+            };
+            if !copy_step {
+                return Ok(Some(e.clone()));
+            }
+        }
+        Ok(None)
     }
 
     /// The automatic copy of `s` for `receiver`, unless there is one, there was one (the
@@ -325,11 +353,10 @@ impl App {
     /// receiver's own session.
     async fn auto_copy(&self, receiver: UserId, s: &Session) -> AppResult<Option<Session>> {
         let copy_id = Self::copy_id(s.id, receiver);
+        // a copy whose step is logged but whose session is missing (a failure between the
+        // two, R3-04) is completed; one the receiver undid never comes back
         if self.repos.sessions.get(copy_id).await?.is_some()
-            || self
-                .op_state(receiver, s.item_id, copy_id.0)
-                .await?
-                .is_some()
+            || self.op_state(receiver, s.item_id, copy_id.0).await? == Some(true)
             || !self
                 .copies_of_own(receiver, &[(s.id, s.owner, s.started_at)])
                 .await?
@@ -609,15 +636,35 @@ impl App {
             .map(|s| (s.id, s.owner, s.started_at))
             .collect();
         let own = self.copies_of_own(receiver, &keys).await?;
-        let mut out = Vec::new();
-        for s in found.into_iter().filter(|s| !own.contains(&s.id)) {
-            let copy = Self::copy_id(s.id, receiver);
-            if self.repos.sessions.get(copy).await?.is_none()
-                && self.op_state(receiver, s.item_id, copy.0).await?.is_none()
-            {
-                out.push(s);
-            }
-        }
+        found.retain(|s| !own.contains(&s.id));
+        // the copies and the receiver's steps in one read each, not per session (R3-07)
+        let copies: Vec<SessionId> = found
+            .iter()
+            .map(|s| Self::copy_id(s.id, receiver))
+            .collect();
+        let made: HashSet<SessionId> = self
+            .repos
+            .sessions
+            .get_many(&copies)
+            .await?
+            .into_iter()
+            .map(|c| c.id)
+            .collect();
+        let ops: HashSet<uuid::Uuid> = self
+            .repos
+            .progress
+            .by_user(receiver)
+            .await?
+            .into_iter()
+            .filter_map(|e| e.client_op_id)
+            .collect();
+        let mut out: Vec<Session> = found
+            .into_iter()
+            .filter(|s| {
+                let copy = Self::copy_id(s.id, receiver);
+                !made.contains(&copy) && !ops.contains(&copy.0)
+            })
+            .collect();
         out.sort_by_key(|s| std::cmp::Reverse(s.started_at));
         Ok(out)
     }

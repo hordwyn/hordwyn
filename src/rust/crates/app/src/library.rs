@@ -588,6 +588,8 @@ impl App {
             .iter()
             .find(|e| matches!(e.progress, Progress::Undo { event_id } if event_id == id))
         {
+            // a repeat finishes what a failure left (R3-03): the sessions and their copies
+            self.undo_sessions(actor, &target).await?;
             return Ok(done.clone());
         }
         let now = self.now();
@@ -595,6 +597,14 @@ impl App {
             return Err(AppError::Conflict("the event is too old to undo".into()));
         }
         let stored = self.append_undo(actor, &target).await?;
+        self.undo_sessions(actor, &target).await?;
+        Ok(stored)
+    }
+
+    /// The sessions of the undone event `target` go with it, their automatic copies first, so
+    /// a failure half way leaves the session for a repeat of the undo to find (R3-03).
+    async fn undo_sessions(&self, actor: Actor, target: &ProgressEvent) -> AppResult<()> {
+        let id = target.id;
         // the session of the event goes with it: a logged play, a view "watched with" people
         // (OT-22), a view people joined afterwards (#13) or a copy's step (#19); the automatic
         // copies of it follow (design Q6 of sharing)
@@ -624,11 +634,11 @@ impl App {
             gone.push(s);
         }
         for s in &gone {
+            self.withdraw_copies(s).await?;
             self.repos.sessions.delete(s.id).await?;
             self.publish_session(s).await?;
-            self.withdraw_copies(s).await?;
         }
-        Ok(stored)
+        Ok(())
     }
 
     /// The compensating event of `target` with the status move back, written whenever

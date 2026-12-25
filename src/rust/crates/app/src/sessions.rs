@@ -260,6 +260,9 @@ impl App {
             } else {
                 None
             };
+            // a replay delivers to the linked people a failure missed (R3-04); a copy made
+            // already is not made again
+            self.deliver_session(&existing, &item, None).await?;
             return Ok((existing, event));
         }
         let mut session = session;
@@ -375,9 +378,10 @@ impl App {
         if s.owner != actor.user_id {
             return Err(AppError::Forbidden);
         }
+        // the copies first: a failure half way leaves the session for a repeat (R3-03)
+        self.withdraw_copies(&s).await?;
         self.repos.sessions.delete(id).await?;
-        self.publish_session(&s).await?;
-        self.withdraw_copies(&s).await
+        self.publish_session(&s).await
     }
 
     /// "Add people" on a logged view (#13, design Q3): the people join the view's session
