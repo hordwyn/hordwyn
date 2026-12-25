@@ -326,6 +326,15 @@ pub fn again_count(step: &NextStepDto, times: u32) -> u32 {
     }
 }
 
+/// Does the action bar offer "Read again" / "Listen again" in place of the page or position
+/// field and "Finished" (issue #11, DEC-932)? For a Completed entry whose step is a page or
+/// a position (a book, manga, comic, audiobook, album): finishing it again counted nothing.
+/// While a read or listen again is open the entry is In progress and the field is back.
+#[must_use]
+pub fn again_in_bar(status: &str, step: &NextStepDto) -> bool {
+    status == "completed" && matches!(step.action.as_str(), "page" | "position")
+}
+
 /// Is the entry still as an add left it: Planned, nothing logged, not rated, no note, no
 /// tag? Only then the Undo of a first log takes the entry away again (review OT2A-3); what
 /// the person did to it meanwhile is never removed with it.
@@ -575,6 +584,26 @@ mod tests {
             I18n::new("en", BTreeMap::new()),
             I18n::new("de", BTreeMap::new()),
         )
+    }
+
+    /// Issue #11, DEC-932: a Completed book or album offers "Read again" / "Listen again" in
+    /// the bar instead of the page or position field and "Finished"; while the run is open
+    /// (In progress) the field is back; every other model keeps its step.
+    #[test]
+    fn a_completed_book_or_album_offers_again_in_the_bar() {
+        let step = |action: &str| NextStepDto {
+            action: action.into(),
+            ..NextStepDto::default()
+        };
+        assert!(again_in_bar("completed", &step("page")));
+        assert!(again_in_bar("completed", &step("position")));
+        for status in ["in_progress", "planned", "paused", "dropped"] {
+            assert!(!again_in_bar(status, &step("page")), "{status}");
+            assert!(!again_in_bar(status, &step("position")), "{status}");
+        }
+        for action in ["finish", "episode", "caught_up", "session"] {
+            assert!(!again_in_bar("completed", &step(action)), "{action}");
+        }
     }
 
     #[test]

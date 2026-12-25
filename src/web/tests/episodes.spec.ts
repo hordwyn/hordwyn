@@ -121,9 +121,8 @@ test("a book read again counts twice, earlier times add to it, and the card says
   const fact = page.getByTestId("item-fact-line");
   await expect(fact).toHaveText("Read once");
 
-  // Read again: In progress, the page starts at the beginning
-  await bar(page).getByRole("button", { name: `More actions for ${BOOK}` }).click();
-  await page.getByRole("menuitem", { name: "Read again" }).click();
+  // Read again (the bar's button, DEC-932): In progress, the page starts at the beginning
+  await bar(page).getByRole("button", { name: "Read again" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Reading again" })).toBeVisible();
   await expect(page.getByLabel("Status")).toHaveValue("in_progress");
   const field = bar(page).getByLabel("Current page");
@@ -156,4 +155,75 @@ test("a book read again counts twice, earlier times add to it, and the card says
   // Stats: both reads are finished books, the reread's pages count, the earlier time does not
   await open(page, "/stats");
   await expect(page.getByTestId("banked-tile-books").locator("dd")).toHaveText(["600 pages", "2 books finished"]);
+});
+
+test("a completed book offers Read again instead of Finished, an audiobook Listen again, a movie is as before", async ({ page }) => {
+  test.setTimeout(150_000);
+  await signUp(page, `again${Date.now()}`, "Robin");
+  const BOOK = "The Second Tide";
+  const AUDIO = "Harbour Voices";
+  const MOVIE = "Pier Seven";
+  await importRows(page, [
+    {
+      source_id: "ag1",
+      kind: "book",
+      title: BOOK,
+      year: 2018,
+      status: "completed",
+      history: [{ date: "2026-03-01", progress: { type: "paged", page: 250 } }],
+    },
+    { source_id: "ag2", kind: "audiobook", title: AUDIO, year: 2020, status: "completed" },
+    { source_id: "ag3", kind: "movie", title: MOVIE, year: 2017, status: "completed" },
+  ]);
+  const id = await itemId(page, BOOK);
+  expect((await page.request.put(`/api/v1/items/${id}/page-count`, { data: { pages: 250 } })).status()).toBe(200);
+  await open(page, `/items/${id}`);
+  const fact = page.getByTestId("item-fact-line");
+  await expect(fact).toHaveText("Read once");
+
+  // Completed, no run open: the bar offers Read again, not the page field and Finished (issue #11)
+  const again = bar(page).getByRole("button", { name: "Read again" });
+  await expect(again).toBeVisible();
+  await expect(bar(page).getByRole("button", { name: "Finished" })).toHaveCount(0);
+  await expect(bar(page).getByLabel("Current page")).toHaveCount(0);
+  // the overflow menu does not say it twice
+  await bar(page).getByRole("button", { name: `More actions for ${BOOK}` }).click();
+  await expect(page.getByRole("menuitem", { name: "Mark as In progress" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Read again" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
+  // it opens the run: In progress, the page field and Finished are back
+  await again.click();
+  await expect(page.getByRole("status").filter({ hasText: "Reading again" })).toBeVisible();
+  await expect(page.getByLabel("Status")).toHaveValue("in_progress");
+  const field = bar(page).getByLabel("Current page");
+  await expect(field).toHaveValue("");
+  await expect(bar(page).getByRole("button", { name: "Finished" })).toBeVisible();
+  // the last page completes the run, and it counts
+  await field.fill("250");
+  await field.press("Enter");
+  await expect(page.getByLabel("Status")).toHaveValue("completed");
+  await expect(fact).toHaveText(/^Read 2 times, last on /);
+  await expect(bar(page).getByRole("button", { name: "Read again" })).toBeVisible();
+  await expectNoA11yViolations(page, "read again in the bar");
+
+  // the library card says 2x
+  await open(page, "/library");
+  const card = page.getByTestId("library-card").filter({ hasText: BOOK });
+  await expect(card.getByTestId("times-chip").locator('[aria-hidden="true"]')).toHaveText("2x");
+
+  // an audiobook listens again
+  await open(page, `/items/${await itemId(page, AUDIO)}`);
+  const listen = bar(page).getByRole("button", { name: "Listen again" });
+  await expect(listen).toBeVisible();
+  await expect(bar(page).getByRole("button", { name: "Finished" })).toHaveCount(0);
+  await listen.click();
+  await expect(page.getByRole("status").filter({ hasText: "Listening again" })).toBeVisible();
+  await expect(page.getByLabel("Status")).toHaveValue("in_progress");
+  await expect(bar(page).getByRole("button", { name: "Finished" })).toBeVisible();
+
+  // a completed movie keeps its bar: the next step, no read or listen again
+  await open(page, `/items/${await itemId(page, MOVIE)}`);
+  await expect(bar(page).getByRole("button", { name: "Mark as watched" })).toBeVisible();
+  await expect(bar(page).getByRole("button", { name: /^(Read|Listen) again$/ })).toHaveCount(0);
 });

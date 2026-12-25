@@ -84,10 +84,12 @@ test("a book from Open Library: cover, authors, page total, Finished counts the 
   await expect(page.getByRole("status").filter({ hasText: "Marked as Completed" })).toBeVisible();
   await expect(page.getByTestId("item-facts")).toContainText("Completed");
 
-  // the person's total survives a refresh of the item (here: the page is opened again)
+  // the person's total survives a refresh of the item (here: the page is opened again); a
+  // Completed book offers Read again in the bar, its line says the total (DEC-932)
   await page.reload();
   await hydrated(page);
-  await expect(bar(page).getByTestId("pages-of")).toHaveText(`of ${pages} pages`);
+  await expect(bar(page).getByRole("button", { name: "Read again" })).toBeVisible();
+  await expect(bar(page).getByText(`Page ${pages} of ${pages}`)).toBeVisible();
 
   // every page counts, and the book set to Completed is a finished book (LB-13)
   await page.goto("/stats");

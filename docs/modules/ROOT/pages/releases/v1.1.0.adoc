@@ -16,9 +16,9 @@ work items are the issues of the milestone 1.1.0 in the project's GitLab (#10, #
   names" (Settings > Account, any of 41 languages the sources offer, default the app
   language), else in the show's original language. "Find an episode" finds one by name or
   number across the seasons. A new member's language for titles starts as their browser's.
-* Counts (#11, #14): "Read again" and "Listen again" for a finished book, comic, manga,
-  audiobook or album (its pages count in Stats, and it counts once more); "2x", "3x" on
-  library cards, list rows and episode rows; "Earlier times (not logged)" on the History tab
+* Counts (#11, #14): "Read again" and "Listen again" in the action bar of a finished book,
+  comic, manga, audiobook or album, in place of "Finished" (its pages count in Stats, and it
+  counts once more); "2x", "3x" on library cards, list rows and episode rows; "Earlier times (not logged)" on the History tab
   adds the times before you logged an item to its count, never to Stats.
 * Sharing with linked people (#19): a play or a view "watched with" a linked person arrives
   in their log by itself, with the episode, the page or the finish (and their own score), and

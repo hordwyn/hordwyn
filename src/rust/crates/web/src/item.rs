@@ -26,8 +26,8 @@ use crate::events::{mentions, use_events};
 use crate::history::ActivityRow;
 use crate::i18n::{kind_label, t, use_i18n};
 use crate::item_words::{
-    Facts, RewatchWords, Verb, again_count, fact_line, times_text, want_key, with_button_key,
-    with_play_time,
+    Facts, RewatchWords, Verb, again_count, again_in_bar, fact_line, times_text, want_key,
+    with_button_key, with_play_time,
 };
 use crate::log_sheet::{
     InlineDraft, ItemInfo, PLAY_OPENER, PagesInline, PlaySheet, PlayState, PositionInline,
@@ -676,16 +676,8 @@ fn overflow(
     if entry.status == "completed" && kind.is_some_and(|k| k.progress_model == "episodic") {
         items.insert(0, run.item(true));
     }
-    // a Completed book or album is read or listened again the same way (issue #11)
-    if entry.status == "completed"
-        && kind.is_some_and(|k| matches!(k.progress_model.as_str(), "paged" | "timed"))
-    {
-        let again = RunMenu {
-            words: RewatchWords::again(kind.and_then(|k| Verb::of_group(&k.group))),
-            ..run.clone()
-        };
-        items.insert(0, again.item(true));
-    }
+    // a Completed book or album is read or listened again the same way (issue #11), from
+    // the bar's own button since DEC-932: the menu does not say it twice
     // the details of an item are the person's to correct (v1-manual); of an item a source
     // answers for, title and year (#16)
     if page.details_editable {
@@ -868,7 +860,14 @@ fn ActionBar(
         step.action.as_str(),
         "finish" | "episode" | "caught_up" | "session"
     );
+    // a Completed book or album: "Read again" / "Listen again" instead of a field whose
+    // "Finished" counted nothing (issue #11, DEC-932)
+    let again = page
+        .entry
+        .as_ref()
+        .is_some_and(|e| again_in_bar(&e.status, &step));
     let controls = match step.action.as_str() {
+        _ if again => view! { <AgainButton info=info.clone()/> }.into_any(),
         "page" => {
             let total = crate::log_form::page_total(&page.item, page.page_total_editable);
             view! { <PagesInline info=info.clone() step=step.clone() draft=ui.inline total=total/> }
@@ -900,6 +899,41 @@ fn ActionBar(
         </section>
     }
     .into_any()
+}
+
+/// "Read again" / "Listen again" of a Completed book or album (issue #11, DEC-932): starts
+/// the run (In progress, the page or position starts again) with the toast and its Undo
+/// ([`log_run_marker`]); the refetched page puts the field and "Finished" in its place. One
+/// click at a time: a second one while the first is on its way does nothing, and the button
+/// waits until the refetch replaces it (it is free again only when the log failed).
+#[component]
+fn AgainButton(info: ItemInfo) -> impl IntoView {
+    let i18n = use_i18n();
+    let words = RewatchWords::again(info.verb);
+    let (label, said) = (i18n.t(words.start), i18n.t(words.started));
+    let ctx = StepCtx::current();
+    let (busy, error) = (RwSignal::new(false), RwSignal::new(None::<String>));
+    let item = (info.item_id.clone(), info.title.clone());
+    let refresh = info.refresh;
+    // runs after the log (and after an Undo), never before the await is over: try_ only
+    let done = Callback::new(move |()| {
+        if error.try_get_untracked().flatten().is_some() {
+            let _ = busy.try_set(false);
+        }
+        let _ = refresh.try_run(());
+    });
+    view! {
+        <Button size=ButtonSize::Lg loading=busy attr:data-next-step="" on:click=move |_| {
+            if busy.get_untracked() {
+                return;
+            }
+            busy.set(true);
+            log_run_marker(ctx.clone(), item.clone(), (rewatch_start(), said.clone()), error, Some(done));
+        }>
+            <Icon name=IconName::Repeat/> {label}
+        </Button>
+        {move || error.get().map(|e| view! { <p role="alert" class="basis-full text-sm text-destructive-text">{e}</p> })}
+    }
 }
 
 /// One-click next step and "Watched with..." (single and episodic models). The button is an

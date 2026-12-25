@@ -87,7 +87,7 @@ security updates of libraries. Three database migrations, 0002, 0003 and 0004, a
 - REST: `PUT /auth/me/content-language`; optional `title` on the item page's episodes,
   `episode_title` on activity rows and next steps, `content_language` on the user (#10).
 - "Read again" and "Listen again" (#11, DEC-892): a Completed book, comic, manga, audiobook or
-  album is gone through again from the beginning (More actions); its pages count in Stats,
+  album is gone through again from the beginning (action bar); its pages count in Stats,
   and finishing it counts once more ("Read 2 times, last on ...").
 - Counts (#11, DEC-893): the library card and list row say "2x", "3x", ... for an item gone
   through more than once, an episode row "2x" for an episode seen more than once.
@@ -105,6 +105,9 @@ security updates of libraries. Three database migrations, 0002, 0003 and 0004, a
 
 ### Fixed
 
+- A Completed book, comic, manga, audiobook or album offers "Read again" / "Listen again" in
+  the action bar instead of the page field and "Finished", which only set Completed again and
+  counted nothing; the entry in the "..." menu moved there (#11, DEC-932).
 - Security updates of two libraries: `lettre` 0.11.26 (RUSTSEC-2026-0665..0669: header and SMTP
   command injection through line breaks, a path traversal of its file transport, quadratic line
   ending conversion, predictable MIME boundaries on wasm) and `serde_json` 1.0.157
