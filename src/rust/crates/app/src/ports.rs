@@ -231,6 +231,9 @@ pub trait EditionRepo: Send + Sync {
     /// Write the fields of a stored edition; ids it holds now and no other edition holds are
     /// added (an id is never taken away).
     async fn update(&self, edition: &Edition) -> RepoResult<()>;
+    /// Take the id `id` from the edition `edition` (an ISBN typed on the wrong book that a
+    /// source answers for another work, R3-11).
+    async fn release_id(&self, edition: EditionId, id: &ExternalId) -> RepoResult<()>;
 }
 
 #[async_trait]

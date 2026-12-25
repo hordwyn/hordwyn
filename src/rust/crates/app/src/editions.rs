@@ -190,28 +190,44 @@ impl App {
     ///
     /// # Errors
     /// Unknown item, a kind without editions, an edition of another work (one of its ids
-    /// belongs to an edition of another item), storage errors.
+    /// belongs to an edition of another item that a source gave; an id only typed by hand
+    /// there is taken from it instead, DEC-918), storage errors.
     pub async fn store_edition(&self, item_id: ItemId, new: NewEdition) -> AppResult<Edition> {
         let item = self.catalog_item(item_id).await?;
         if !self.takes_editions(&item.kind) {
             return Err(DomainError::invalid("edition", "this kind has no editions").into());
         }
-        let mut found = None;
-        for id in &new.external_ids {
-            if let Some(e) = self.repos.editions.by_external_id(id).await? {
-                found = Some(e);
-                break;
+        loop {
+            let mut found = None;
+            for id in &new.external_ids {
+                if let Some(e) = self.repos.editions.by_external_id(id).await? {
+                    found = Some(e);
+                    break;
+                }
             }
-        }
-        if let Some(stored) = found {
-            if stored.item_id != item_id {
+            let Some(stored) = found else {
+                break;
+            };
+            if stored.item_id == item_id {
+                let merged = merge_source(&stored, new);
+                self.repos.editions.update(&merged).await?;
+                return self.edition(merged.id).await;
+            }
+            // an id typed by hand (or imported without a source) on another book gives way
+            // to what a source answers (R3-11, DEC-918): that edition keeps the rest
+            let typed = stored.provenance.values().all(|p| p == USER_PROVENANCE);
+            if !typed || new.source == USER_PROVENANCE {
                 return Err(AppError::Conflict(
                     "the edition belongs to another book".into(),
                 ));
             }
-            let merged = merge_source(&stored, new);
-            self.repos.editions.update(&merged).await?;
-            return self.edition(merged.id).await;
+            for id in new
+                .external_ids
+                .iter()
+                .filter(|id| stored.external_ids.contains(id))
+            {
+                self.repos.editions.release_id(stored.id, id).await?;
+            }
         }
         let edition = Edition {
             id: EditionId(self.uuid()),

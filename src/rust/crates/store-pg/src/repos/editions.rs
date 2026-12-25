@@ -205,6 +205,19 @@ impl EditionRepo for PgStore {
         Ok(None)
     }
 
+    async fn release_id(&self, edition: EditionId, id: &ExternalId) -> Res<()> {
+        sqlx::query!(
+            "DELETE FROM book_edition_ids WHERE edition_id = $1 AND source = $2 AND value = $3",
+            edition.0,
+            id.namespace,
+            id.value
+        )
+        .execute(&self.pool)
+        .await
+        .map_err(be)?;
+        Ok(())
+    }
+
     async fn update(&self, e: &Edition) -> Res<()> {
         let mut tx = self.begin().await?;
         sqlx::query!(

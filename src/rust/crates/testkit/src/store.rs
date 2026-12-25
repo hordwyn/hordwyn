@@ -1292,6 +1292,13 @@ impl SessionRepo for MemStore {
 
 #[async_trait]
 impl EditionRepo for MemStore {
+    async fn release_id(&self, edition: EditionId, id: &ExternalId) -> RepoResult<()> {
+        if let Some(e) = self.state().editions.get_mut(&edition) {
+            e.external_ids.retain(|x| x != id);
+        }
+        Ok(())
+    }
+
     async fn get(&self, id: EditionId) -> RepoResult<Option<Edition>> {
         Ok(self.state().editions.get(&id).cloned())
     }

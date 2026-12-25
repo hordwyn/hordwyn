@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM book_edition_ids WHERE edition_id = $1 AND source = $2 AND value = $3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c30c5a9929168dacfd82dc27165118cec0cf767c4e9759b7d6ff7f196cb7a4be"
+}

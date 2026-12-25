@@ -284,3 +284,46 @@ async fn an_edition_entered_by_hand_is_the_readers_and_audio_is_refused() {
     let entry = env.app.entry(me, item.id).await.unwrap().unwrap();
     assert_eq!(entry.edition, Some(ed.id), "unchanged");
 }
+
+/// R3-11: an ISBN typed on the wrong book does not block the edition a source answers for
+/// the right one: the source wins the ISBN, the hand-entered edition stays without it.
+#[tokio::test]
+async fn an_isbn_typed_on_the_wrong_book_gives_way_to_the_source() {
+    let env = TestEnv::new();
+    let (_, me) = common::user(&env, "robin").await;
+    let (_, ben) = common::user(&env, "ben").await;
+    let wrong = common::item(&env.app, "book", "Some Other Book").await;
+    let manual = ManualEdition {
+        format: Some(EditionFormat::Hardcover),
+        publisher: None,
+        year: None,
+        pages: Some(300),
+        isbn: Some("9781547604173".into()),
+    };
+    let (_, typed) = env
+        .app
+        .set_edition(ben, wrong.id, EditionChoice::Manual(manual), None)
+        .await
+        .unwrap();
+    let typed = typed.unwrap();
+    let item = work(&env).await;
+    let (_, ed) = env
+        .app
+        .set_edition(
+            me,
+            item.id,
+            EditionChoice::Source(Box::new(collectors())),
+            None,
+        )
+        .await
+        .unwrap();
+    let ed = ed.unwrap();
+    assert_eq!(ed.item_id, item.id);
+    assert_eq!(ed.external_id("isbn"), Some("9781547604173"));
+    let kept = env.app.edition(typed.id).await.unwrap();
+    assert_eq!(kept.item_id, wrong.id);
+    assert_eq!(kept.external_id("isbn"), None);
+    assert_eq!(kept.pages, Some(300));
+    let row = env.app.library_row(ben, wrong.id).await.unwrap();
+    assert_eq!(row.entry.edition, Some(typed.id));
+}
