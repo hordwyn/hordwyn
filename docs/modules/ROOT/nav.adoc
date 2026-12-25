@@ -10,6 +10,7 @@
 * xref:staging.adoc[Staging]
 * xref:btrfs.adoc[Hosts on btrfs]
 * xref:releases/index.adoc[Releases]
+** xref:releases/v1.1.0.adoc[1.1.0]
 ** xref:releases/v1.0.1.adoc[1.0.1]
 ** xref:releases/v1.0.0.adoc[1.0.0]
 * xref:white-labelling.adoc[White-labelling]

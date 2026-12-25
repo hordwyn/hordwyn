@@ -7,3 +7,6 @@
 # the v1.0.0 tag so that a change to it is a deliberate edit of this file; from the tag on
 # its line is fixed.
 0001 7b5fc783557aa1a1a05afa83cb8b3a56805a34398c0e366f2d2ea78399e8bf336bfbc17f5ed45a7f033476fffb04867f 0001_v1_baseline.sql
+0002 53acd61dbdb276ba23d7d2d9434dfa5e9513610e6ee3ac82d71f159000c7abfdf8a3f99b82e95695182bfd944e37fea0 0002_book_editions.sql
+0003 d0220e29593785201a6f5c001f09138ceba7549723397b2e2bf9104392c0fd654956728226461fb617866ddf054afc9f 0003_episode_names_and_counts.sql
+0004 be477aa57911a92887e1bef21ebeac536f9946fed8b4fb5658ab85d28b4f7a16f9013a4f9e031caecc0c367f5fa9ac79 0004_sharing.sql

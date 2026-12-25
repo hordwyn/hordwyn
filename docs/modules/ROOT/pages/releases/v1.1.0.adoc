@@ -1,49 +1,61 @@
-= Release notes 1.1.0 (draft)
+= Release notes 1.1.0
 
-// Draft written with package A (book editions, #20), B (episode names and counts, #10,
-// #11, #14) and C (sharing with linked people, #13, #15, #19). The other packages of 1.1.0
-// add their
-// parts; at the release the date, the tag and the routine steps are filled in, "(draft)" and
-// this comment go, and the page is linked from releases/index.adoc and nav.adoc.
-
-Released <YYYY-MM-DD>, tag `v1.1.0`. Changes in detail: `CHANGELOG.md`, section 1.1.0.
+Released 2026-12-25, tag `v1.1.0`. Changes in detail: `CHANGELOG.md`, section 1.1.0. The
+work items are the issues of the milestone 1.1.0 in the project's GitLab (#10, #11, #13 to
+#16, #18 to #20, #35).
 
 == Highlights
 
-* Book editions: a book in your library can name the edition you read. Its page total is
-  the edition's last numbered page (no estimate), its cover is the edition's, and changing
-  the edition while reading carries your page over ("Continue on page N"), which counts no
-  pages read. An ISBN search finds the edition itself.
-* Episode names: every episode row, the log dialog, the History, the next step and the toasts
-  name the episode ("5 - The Fog Bell"), in each person's "Language for titles and names"
-  (Settings > Account, any of 41 languages the sources offer, default the app language),
-  else in the show's original language. "Find an episode" finds one by name or number
-  across the seasons.
-* Counts: "Read again" and "Listen again" for a finished book, comic, manga, audiobook or
-  album (its pages count in Stats, and it counts once more); "2x", "3x" on library cards,
-  list rows and episode rows; "Earlier times (not logged)" on the History tab adds the times
-  before you logged an item to its count, never to Stats.
-* Sharing with linked people: a play or a view "watched with" a linked person arrives in
-  their log by itself, with the episode, the page or the finish (and their own score), and an
-  inbox notice with Undo. Each person chooses per linked person, and as a default in
+* Book editions (#20): a book in your library can name the edition you read. Its page total
+  is the edition's last numbered page (no estimate), its cover is the edition's, and
+  changing the edition while reading carries your page over ("Continue on page N"), which
+  counts no pages read. An ISBN search finds the edition itself. The export carries the
+  edition and the import sets it again.
+* Episode names (#10): every episode row, the log dialog, the History, the next step and the
+  toasts name the episode ("5 - The Fog Bell"), in each person's "Language for titles and
+  names" (Settings > Account, any of 41 languages the sources offer, default the app
+  language), else in the show's original language. "Find an episode" finds one by name or
+  number across the seasons. A new member's language for titles starts as their browser's.
+* Counts (#11, #14): "Read again" and "Listen again" for a finished book, comic, manga,
+  audiobook or album (its pages count in Stats, and it counts once more); "2x", "3x" on
+  library cards, list rows and episode rows; "Earlier times (not logged)" on the History tab
+  adds the times before you logged an item to its count, never to Stats.
+* Sharing with linked people (#19): a play or a view "watched with" a linked person arrives
+  in their log by itself, with the episode, the page or the finish (and their own score), and
+  an inbox notice with Undo. Each person chooses per linked person, and as a default in
   Settings > Privacy: "Add to my log automatically" (the default for new links), "Ask me" (a
   shared row to copy, as before; links from before the upgrade keep it) or "Don't show". A
   step they logged themselves within 3 hours is not counted twice: the copy joins their view.
   A copy goes when you undo the original (within the 24 hours of Undo), unless the other
-  person changed it.
-  After a late link the sessions from before are offered once.
-* Accepting a link request adds the requester to your People ("Add <name> to your people",
-  ticked); "Add people" adds people to a view you logged without logging it again.
-* A new member's "Language for titles and names" starts as their browser's language.
+  person changed it. After a late link the sessions from before are offered once.
+* Linking both ways (#15) and people after the fact (#13): accepting a link request adds the
+  requester to your People ("Add <name> to your people", ticked); "Add people" adds people to
+  a view you logged without logging it again.
+* "Copy to my log" (#35): a copied shared row turns into "In your log" and offers no second
+  copy; the copy is with the person who logged it, with their score and result.
+* Version and About (#18): the running version is shown under the account menu and on the
+  You page; the About page (account menu) shows version and commit, links to the source, the
+  release notes, the documentation and how to report a security problem, the licence, the
+  third-party licence notices (`/about/notices.txt`) and the data sources.
+* Correct year and title (#16): "Edit details" also corrects the title and the year of an
+  item a source answers for; the correction stays when the source updates the item, and "Use
+  the source's title and year" gives it back to the source.
+* Security: `lettre` 0.11.26 (RUSTSEC-2026-0665 to 0669, among them header and SMTP command
+  injection through line breaks), `serde_json` 1.0.157, `url` 2.5.9 and `curve25519-dalek`
+  5.1.0.
 
 == Upgrade steps, routine
 
 From 1.0.1: the steps of xref:operations.adoc#_upgrade[Operations, Upgrade], tried on
-xref:staging.adoc[a staging copy] first.
+xref:staging.adoc[a staging copy] first. In short: backup (database dump and secrets key),
+`git fetch --tags` and `git checkout v1.1.0`, `APP_IMAGE=registry.gitlab.com/hordwyn/hordwyn:1.1.0`
+in `config/.env` and `dc pull` (self-built: `dc build`), `cli migrate --dry-run`,
+`dc up -d --no-build`, check.
 
 == Upgrade steps, release-specific
 
-Database migrations of this release:
+Database migrations of this release. They run by themselves when the new version starts
+(step 4 of the routine steps); `cli migrate --dry-run` lists the three of them.
 
 [cols="1,4"]
 |===
@@ -71,53 +83,100 @@ names refetch, languages and earlier times chosen after the upgrade are lost the
 by time as before. Every entry linked to another account at the upgrade gets "Ask me"
 (`companions.receive`), so those links work as in 1.0; links made after the upgrade add
 automatically (`users.receive_default`). No earlier session is copied without an answer to
-the offer. Going back without the dump:
-the columns and the table can be dropped; copies made after the upgrade stay as ordinary
-sessions.
+the offer. Going back without the dump: the columns and the table can be dropped; copies
+made after the upgrade stay as ordinary sessions.
 |===
 
-Other steps, in the order they are needed:
+Other steps, in the order they are needed, after the new version is up:
 
-. Optional, after the upgrade: `cli editions match` lists the book entries that were added
-  through an ISBN and the edition each would get (and the page totals a person set, which
-  stay on the book); `cli editions match --apply` sets them
-  (xref:operations.adoc[Operations], the catalogue commands).
-. Nothing to run for episode names: the hourly `catalog.episode_names` job fills them for
-  every library show within hours after the upgrade, one source request per season and
-  language in use (xref:operations.adoc#_episode_names_1_1_0[Operations, Episode names]).
+. Book editions, optional: list the book entries that were added through an ISBN and the
+  edition each would get (and the page totals a person set, which stay on the book), read
+  that list, then set them
+  (xref:operations.adoc#_titles_that_never_got_their_data[Operations], `editions match`).
+  It asks Open Library once per ISBN, at the pace of one request a second shared with the
+  running server. Running it twice does no harm.
++
+[source,sh]
+----
+dc exec app cli editions match
+dc exec app cli editions match --apply
+----
+. Episode names: nothing to run. The hourly `catalog.episode_names` job (minute 23,
+  background lane) queues up to 50 library shows per run, so every library show has its
+  names within hours after the upgrade (about four hours for 200 shows), at the sources'
+  pace: one request per season and language in use. Until then a row reads "Episode N"
+  (xref:operations.adoc#_episode_names_1_1_0[Operations, Episode names]).
+. Tell the household:
+** Each person may set "Language for titles and names" in Settings > Account (any of 41
+   languages; "Same as the app language" is a choice too). A person who has not chosen one
+   gets their browser's language at their next sign-in.
+** Links from before the upgrade keep "Ask me": their sessions arrive as shared rows to
+   copy, as in 1.0. The choice is on each linked person's page (People, "Their sessions
+   with you") and as a default in Settings > Privacy. Switching a person to "Add to my log
+   automatically" makes their sessions arrive by themselves from then on and offers the
+   earlier sessions once, to untick from.
 
-. Nothing to run for sharing: links that exist at the upgrade keep "Ask me" (a shared row
-  to copy, as in 1.0); links made afterwards add automatically. Tell the household that the
-  choice is on each person's page (People): switching a linked person to "Add to my log
-  automatically" makes their sessions arrive by themselves and offers the earlier ones once.
+Settings: no new required setting, nothing to change in `config/.env`. New and optional:
 
-Skipping versions: from 1.0.0 the upgrade goes in one step.
+* `server.notices_path` (`APP__SERVER__NOTICES_PATH`, default
+  `/usr/share/doc/app/THIRD-PARTY-NOTICES.txt`, the file the image carries): the
+  third-party licence notices served at `/about/notices.txt`
+  (xref:configuration.adoc[Configuration]).
+* Brand fields in `brand.toml`, for the About page: `source_url`, `docs_url`,
+  `release_notes_url` (`{version}` is replaced with the running version) and
+  `security_url`. The default brand sets all four to the project's GitLab; a custom brand
+  without them shows no such links.
+* `APP_BUILD_COMMIT`, a build argument of the image (CI fills it with the short commit):
+  the About page shows the commit only when it is set, so a self-built image shows none
+  unless it is built with that argument.
+
+The REST API is extended, not changed: new routes and new optional fields only (see
+`CHANGELOG.md`).
+
+Skipping versions: from 1.0.0 the upgrade goes in one step; do the release-specific steps
+of xref:releases/v1.0.1.adoc[1.0.1] as well (sessions left by Undo, TheTVDB shows).
 
 == Known issues
 
-* An export written by 1.1.0 that holds editions is refused by a 1.0 build (its rows have
-  the new optional `edition` key); moving data back to an older version is not supported.
-* Audiobooks stay their own kind: an audio edition is not offered for a book.
-* An export written by 1.1.0 with earlier times (`earlier_passes`) is refused by a 1.0 build.
-* A member whose app language is automatic (the browser's) reads episode names in the
-  instance language until they choose a language for titles and names.
-* TheTVDB's translated episode list was read from its API description only (no key was at
-  hand): where it gives an untranslated episode the original name, that name shows.
-* Sessions logged before 1.1.0 have no step: a copy of one ("Copy to my log", or the offer
-  after a late link) adds a show or a book to the library without the episode or the page,
-  as in 1.0.
+* The limits of xref:v1-scope.adoc#_limits_to_know[Limits to know] still apply.
+* A session cannot be deleted (no page, no REST route): after the 24 hours of Undo a
+  mistaken session stays in your log, and each linked person takes their copy back with the
+  Undo of their inbox notice. A delete action is planned for 1.2.0.
 * The export holds no sessions: a play comes back from it as a play without its people,
   scores and duration, a view "watched with" people as a view alone. Its history entries
   are keyed by their position, so after a backdated log or a copy made or withdrawn in the
   past, importing a newer export of the same instance into another one can log entries
-  again (import-format page).
+  again (xref:import-format.adoc[Import format]). A complete personal archive with plays is
+  planned for 1.2.0 (#40).
+* An export written by 1.1.0 that holds editions (`edition`) or earlier times
+  (`earlier_passes`) is refused by a 1.0.x build; moving data back to an older version is
+  not supported.
+* The offline queue shows episode numbers, not names.
+* Episode names: a show whose source cannot answer (the source switched off, no key, the
+  show gone at the source) keeps its old fetch time and stays at the head of the hourly
+  50-show run, so with many such shows other shows get their names later. Recording the
+  last attempt is planned for 1.2.0.
+* A member who stays signed in and whose app language is automatic reads episode names in
+  the instance language until they sign in again or choose a language for titles.
+* TheTVDB's translated episode list was read from its API description only: where it gives
+  an untranslated episode the original name, that name shows.
+* Sessions logged before 1.1.0 have no step: a copy of one ("Copy to my log", or the offer
+  after a late link) adds a show or a book to the library without the episode or the page,
+  as in 1.0. A backfill is planned for 1.2.0 (#43).
 * A change of a session after it was shared (people added by the sharer) does not travel to
   copies that exist; only an undo does.
-* A session cannot be deleted (no page, no REST route): after the 24 hours of Undo a
-  mistaken session stays in your log, and each linked person takes their copy back with the
-  Undo of their inbox notice. A delete action is planned for 1.2.0.
+* Copying many offered earlier sessions at once runs in the request and can take a while.
+* Audiobooks stay their own kind: an audio edition is not offered for a book.
+* A server panic in the translations (`use_i18n`) was seen once in an isolated test run and
+  not reproduced (#49).
 
 == Rollback
 
 Back to 1.0.1: the database dump taken in the first upgrade step and
 xref:operations.adoc#_going_back[Going back]. Everything entered after that dump is lost.
+The migrations 0002, 0003 and 0004 are additive, but 1.0.1 does not know them and refuses to
+start on a database 1.1.0 has migrated, so going back means restoring that dump; starting
+the older image on the migrated database is not a way back. Editions, episode names,
+earlier times, title languages, sharing choices and copies made after the upgrade are lost
+with it. Without a dump, the rows of the migration table above say what each migration
+added; removing it by hand is not tested.

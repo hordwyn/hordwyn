@@ -9,6 +9,13 @@ lists the changes of every version in one file
 |===
 |Version |Date |Notes
 
+|1.1.0
+|2026-12-25
+|xref:releases/v1.1.0.adoc[Release notes 1.1.0]: book editions, episode names in each
+person's language, counts, sharing with linked people, an About page; three additive
+migrations (0002 to 0004). `cli editions match` after the upgrade; episode names fill in by
+themselves.
+
 |1.0.1
 |2026-11-19
 |xref:releases/v1.0.1.adoc[Release notes 1.0.1]: nine fixes and a security update of the mail

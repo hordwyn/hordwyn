@@ -10,6 +10,14 @@ Every change that is merged after v1 adds its line under "Unreleased" in the sam
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-25
+
+A minor release (GitLab milestone 1.1.0): book editions (#20), episode names in each
+person's language and how often each item and episode was gone through (#10, #11, #14),
+sharing with linked people (#13, #15, #19), the version and an About page (#18), a corrected
+year and title for items from a source (#16) and feedback for "Copy to my log" (#35), plus
+security updates of libraries. Three database migrations, 0002, 0003 and 0004, all additive.
+
 ### Added
 
 - Sessions with linked people arrive in their log by themselves (#19, DEC-896, DEC-900..905):
