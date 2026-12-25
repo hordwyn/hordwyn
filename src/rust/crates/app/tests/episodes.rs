@@ -278,3 +278,66 @@ async fn names_are_asked_in_the_languages_in_use_and_refreshed_within_five_month
     );
     assert!(env.jobs.jobs().iter().any(|j| j.kind == app::EPISODES_JOB));
 }
+
+/// R3-02 part 2: a show whose names stay due (its source is off or dropped it) no longer
+/// keeps the head of the sweep: once picked it waits 6 hours, then 12, ..., so the next
+/// show gets its turn; a fetch that leaves nothing due clears that.
+#[tokio::test]
+async fn shows_that_cannot_be_fetched_do_not_starve_the_name_sweep() {
+    let env = TestEnv::new();
+    let (_, anna) = common::user(&env, "anna").await;
+    let langs = vec!["en".to_string()];
+    let mut shows = Vec::new();
+    for title in ["Harbour Lost", "Harbour Found"] {
+        let mut item = common::item(&env.app, "show", title).await;
+        item.attributes = serde_json::json!({"seasons": [{"number": 1, "episode_count": 1}]});
+        env.store.state().catalog.insert(item.id, item.clone());
+        let key = env
+            .app
+            .seasons_to_fetch(item.id, &langs)
+            .await
+            .unwrap()
+            .remove(0);
+        env.app
+            .store_episodes(
+                item.id,
+                &[SeasonFetch {
+                    languages: langs.clone(),
+                    ..fetch(key, vec![ep(1, 1, day(2025, 1, 1))])
+                }],
+            )
+            .await
+            .unwrap();
+        env.app.add_to_library(anna, item.id, None).await.unwrap();
+        shows.push(item.id);
+        // the first show was fetched a day before the second: it is first in the sweep
+        env.clock.advance(chrono::Duration::days(1));
+    }
+    env.clock
+        .advance(chrono::Duration::days(app::EPISODES_MAX_AGE_DAYS + 1));
+    let hour = chrono::Duration::hours(1);
+    // a batch of one: the oldest show; its fetch fails (nothing settles it)
+    assert_eq!(
+        env.app.episode_names_due(&langs, 1).await.unwrap(),
+        [shows[0]]
+    );
+    env.clock.advance(hour);
+    assert_eq!(
+        env.app.episode_names_due(&langs, 1).await.unwrap(),
+        [shows[1]],
+        "the next hour the other show gets its turn"
+    );
+    env.clock.advance(hour);
+    assert_eq!(env.app.episode_names_due(&langs, 1).await.unwrap(), []);
+    env.clock.advance(chrono::Duration::hours(4));
+    assert_eq!(
+        env.app.episode_names_due(&langs, 1).await.unwrap(),
+        [shows[0]]
+    );
+    // still in its 6 hours, but a fetch that left nothing due clears its misses
+    env.app.episodes_settled(shows[1]).await.unwrap();
+    assert_eq!(
+        env.app.episode_names_due(&langs, 1).await.unwrap(),
+        [shows[1]]
+    );
+}

@@ -115,6 +115,8 @@ fn named(mut e: CatalogEpisode, names: &[(&str, &str)]) -> CatalogEpisode {
 /// Issue #10 (DEC-887): names are stored per language with when each was fetched; a fetch in
 /// some languages keeps the others; a season fetched again replaces its names (the rows go
 /// with their episode); the sweep finds library shows with a language missing or old.
+// one scenario on purpose: the steps share the stored show
+#[allow(clippy::too_many_lines)]
 #[tokio::test]
 async fn episode_names_per_language_round_trip_on_postgres() {
     let Some(env) = common::env().await else {
@@ -185,31 +187,54 @@ async fn episode_names_per_language_round_trip_on_postgres() {
     // the sweep: only shows in somebody's library
     let langs = |l: &[&str]| l.iter().map(|s| (*s).to_string()).collect::<Vec<_>>();
     let now = app.clock.now();
-    let due = |languages: Vec<String>, before| {
+    let hours = chrono::Duration::hours;
+    // `at`: when the sweep runs (a show it picked waits before it is picked again)
+    let due = |languages: Vec<String>, before, at| {
         let catalog = app.repos.catalog.clone();
         async move {
             catalog
-                .episode_names_due(&languages, before, 10)
+                .episode_names_due(&languages, before, at, 10)
                 .await
                 .unwrap()
         }
     };
-    assert_eq!(due(langs(&["fr"]), now).await.len(), 0);
+    assert_eq!(due(langs(&["fr"]), now, now).await.len(), 0);
     let (_, robin) = common::user(app, "robin").await;
     app.add_to_library(robin, show.id, None).await.unwrap();
     assert_eq!(
-        due(langs(&["en", "de", "ru"]), now - chrono::Duration::days(1))
-            .await
-            .len(),
+        due(
+            langs(&["en", "de", "ru"]),
+            now - chrono::Duration::days(1),
+            now
+        )
+        .await
+        .len(),
         0
     );
+    let old = now - chrono::Duration::days(1);
+    assert_eq!(due(langs(&["en", "fr"]), old, now).await, [show.id]);
+    // R3-02 part 2: the pick is remembered. No fetch settled the show (its source cannot
+    // answer), so the sweep leaves it alone for 6 hours, then 12, and so on
+    assert_eq!(due(langs(&["en", "fr"]), old, now + hours(5)).await, []);
     assert_eq!(
-        due(langs(&["en", "fr"]), now - chrono::Duration::days(1)).await,
+        due(langs(&["en", "fr"]), old, now + hours(6)).await,
         [show.id]
     );
+    assert_eq!(due(langs(&["en", "fr"]), old, now + hours(17)).await, []);
+    assert_eq!(
+        due(langs(&["en", "fr"]), old, now + hours(18)).await,
+        [show.id]
+    );
+    // a fetch that left nothing due clears the misses: due again at once when it is
+    app.repos.catalog.episodes_settled(show.id).await.unwrap();
     // older than the limit
     assert_eq!(
-        due(langs(&["en"]), now + chrono::Duration::days(1)).await,
+        due(
+            langs(&["en"]),
+            now + chrono::Duration::days(1),
+            now + hours(19)
+        )
+        .await,
         [show.id]
     );
 

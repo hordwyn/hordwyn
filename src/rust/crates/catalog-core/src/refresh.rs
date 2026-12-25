@@ -146,6 +146,9 @@ fn episode_source(
 /// A season every language fails for is logged and left as it was. Returns the number of
 /// seasons whose stored episodes changed.
 ///
+/// Safe to run twice (#32): the stored seasons are replaced by what the source answers, so a
+/// second run stores the same rows (or asks nothing, when the first left nothing due).
+///
 /// # Errors
 /// Unknown item or storage errors.
 pub async fn refresh_episodes(
@@ -170,7 +173,11 @@ pub async fn refresh_episodes(
         l if l.is_empty() => vec![None],
         l => l.into_iter().map(Some).collect(),
     };
-    for key in app.seasons_to_fetch(id, &members).await? {
+    // whether this run leaves nothing due: every season asked for was stored, in every
+    // language (R3-02 part 2: the sweep then forgets the show's misses)
+    let to_fetch = app.seasons_to_fetch(id, &members).await?;
+    let mut settled = !to_fetch.is_empty();
+    for key in to_fetch {
         let mut answers: Vec<(Option<String>, Vec<domain::catalog::CatalogEpisode>)> = Vec::new();
         for language in &languages {
             let req = EpisodesRequest {
@@ -188,7 +195,9 @@ pub async fn refresh_episodes(
         }
         // the dates of the first answer with episodes (a source without a translation in a
         // language answers none: asked, no names)
+        settled &= answers.len() == languages.len();
         let Some(base) = answers.iter().position(|(_, eps)| !eps.is_empty()) else {
+            settled = false;
             continue;
         };
         let mut episodes = answers[base].1.clone();
@@ -212,7 +221,11 @@ pub async fn refresh_episodes(
             wanted: Some(languages.iter().flatten().cloned().collect()),
         });
     }
-    app.store_episodes(id, &fetched).await
+    let changed = app.store_episodes(id, &fetched).await?;
+    if settled {
+        app.episodes_settled(id).await?;
+    }
+    Ok(changed)
 }
 
 /// Episode names sweep: library shows whose names are due are queued per run.

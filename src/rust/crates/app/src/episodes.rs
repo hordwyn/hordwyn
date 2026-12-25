@@ -21,6 +21,22 @@ pub const EPISODES_JOB: &str = "catalog.episodes";
 /// six months of caching (DEC-887, design Q2).
 pub const EPISODES_MAX_AGE_DAYS: i64 = 150;
 
+/// The first pause of the episode-name sweep for a show whose fetch left a season due.
+pub const SWEEP_PAUSE_HOURS: i64 = 6;
+/// The longest pause (30 days): a show that cannot be fetched is asked about once a month.
+pub const SWEEP_PAUSE_MAX_HOURS: i64 = 720;
+
+/// How long the episode-name sweep leaves a show alone after picking it, by the picks in a
+/// row that did not settle it (R3-02 part 2): 6 hours, doubling, at most 30 days; none for a
+/// show without misses.
+#[must_use]
+pub fn sweep_pause_hours(misses: u32) -> i64 {
+    if misses == 0 {
+        return 0;
+    }
+    (SWEEP_PAUSE_HOURS << (misses.min(8) - 1)).min(SWEEP_PAUSE_MAX_HOURS)
+}
+
 /// One regular season as the item's `seasons` attribute describes it; a fetch is keyed by it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SeasonKey {
@@ -347,6 +363,12 @@ impl App {
     /// `languages` are missing or older than [`EPISODES_MAX_AGE_DAYS`], the longest unfetched
     /// first, queue [`EPISODES_JOB`]. Returns the items queued.
     ///
+    /// A show the sweep picked and whose fetch then left a season due (its source is off,
+    /// lost its key, dropped the show, or a stored season is gone from the item) waits
+    /// [`sweep_pause_hours`] before it is picked again, longer each time (R3-02 part 2), so
+    /// such shows cannot fill the batch for ever. Safe to run twice (#32): a second run does
+    /// not pick the shows the first one picked, and the queue holds one job per show.
+    ///
     /// # Errors
     /// Storage errors.
     pub async fn episode_names_due(
@@ -354,12 +376,13 @@ impl App {
         languages: &[String],
         limit: u32,
     ) -> AppResult<Vec<ItemId>> {
-        let before = self.now() - chrono::Duration::days(EPISODES_MAX_AGE_DAYS);
+        let now = self.now();
+        let before = now - chrono::Duration::days(EPISODES_MAX_AGE_DAYS);
         let mut queued = Vec::new();
         for id in self
             .repos
             .catalog
-            .episode_names_due(languages, before, limit)
+            .episode_names_due(languages, before, now, limit)
             .await?
         {
             if self.queue_episode_refresh(id, languages).await? {
@@ -367,6 +390,14 @@ impl App {
             }
         }
         Ok(queued)
+    }
+
+    /// A fetch of the show's episodes left nothing due: the sweep's misses are cleared.
+    ///
+    /// # Errors
+    /// Storage errors.
+    pub async fn episodes_settled(&self, id: ItemId) -> AppResult<()> {
+        Ok(self.repos.catalog.episodes_settled(id).await?)
     }
 
     /// The names to show of these episodes `(item, season, number)` for `viewer`: in their

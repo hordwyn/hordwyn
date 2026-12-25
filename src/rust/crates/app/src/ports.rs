@@ -189,12 +189,21 @@ pub trait CatalogRepo: Send + Sync {
     /// Items in somebody's library with stored episodes whose names are due (DEC-887): an
     /// episode has no name row in one of `languages`, or a season or a name was fetched
     /// before `before`. The longest unfetched first, at most `limit`.
+    ///
+    /// Every show picked is marked as picked at `now` in the same statement, with one more
+    /// miss (R3-02 part 2): until [`CatalogRepo::episodes_settled`] clears them, a show
+    /// with misses is left out for [`crate::sweep_pause_hours`], so shows that
+    /// cannot be fetched wait longer each time and do not keep the head of the sweep.
     async fn episode_names_due(
         &self,
         languages: &[String],
         before: Timestamp,
+        now: Timestamp,
         limit: u32,
     ) -> RepoResult<Vec<ItemId>>;
+    /// A fetch stored every season it was asked for, in every language: the show's misses
+    /// of the sweep are cleared.
+    async fn episodes_settled(&self, item: ItemId) -> RepoResult<()>;
     /// Set the cover asset of an item that has none, in one statement (#32); `false` and
     /// nothing changed when it has one already (another run set it).
     async fn set_cover_asset_if_none(&self, item: ItemId, asset: &str) -> RepoResult<bool>;

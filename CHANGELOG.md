@@ -145,6 +145,10 @@ security updates of libraries. Three database migrations, 0002, 0003 and 0004, a
   restart, so a new version starts in it. Operations > Upgrade switches it on before the
   dump and off after the check. REST: `GET` and `PUT /admin/maintenance`; the admin overview
   carries `maintenance`. Migration 0005.
+- Episode names: a show whose source cannot answer (switched off, without its key, or the
+  show is gone there) is asked about after 6 hours, then 12, up to once a month, instead of
+  every hour at the head of the sweep, so it no longer keeps other shows from getting their
+  names (code review round 3, R3-02 part 2, DEC-930, migration 0005).
 
 ## [1.0.1] - 2026-11-19
 

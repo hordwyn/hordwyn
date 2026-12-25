@@ -165,6 +165,8 @@ catalog_items.provenance jsonb not null default '{}'::jsonb
 catalog_items.provider_data_at timestamp with time zone
 catalog_items.provider_refetch_after timestamp with time zone
 catalog_items.popularity double precision
+catalog_items.episodes_checked_at timestamp with time zone
+catalog_items.episodes_misses smallint not null default 0
 catalog_match_log.id bigint not null identity always
 catalog_match_log.matched_at timestamp with time zone not null default now()
 catalog_match_log.item_id uuid not null
@@ -680,6 +682,7 @@ catalog_episodes catalog_episodes_pkey PRIMARY KEY (item_id, season, number)
 catalog_episodes catalog_episodes_runtime_minutes_check CHECK ((runtime_minutes > 0))
 catalog_episodes catalog_episodes_season_not_null NOT NULL season
 catalog_items catalog_items_attributes_not_null NOT NULL attributes
+catalog_items catalog_items_episodes_misses_not_null NOT NULL episodes_misses
 catalog_items catalog_items_id_not_null NOT NULL id
 catalog_items catalog_items_kind_not_null NOT NULL kind
 catalog_items catalog_items_pkey PRIMARY KEY (id)

@@ -44,6 +44,9 @@ pub struct State {
     pub game_groups: HashMap<GameGroupId, GameGroup>,
     /// Fetched seasons per item, by season number (WP4-7).
     pub episodes: HashMap<ItemId, std::collections::BTreeMap<u32, EpisodeSeason>>,
+    /// The episode-name sweep: when it last picked a show and the picks in a row that did not
+    /// settle it (R3-02 part 2).
+    pub episode_sweeps: HashMap<ItemId, (domain::Timestamp, u32)>,
     /// When each item's connector data was obtained (catalog retention, DEC-453).
     pub provider_data_at: HashMap<ItemId, domain::Timestamp>,
     /// Purged items and from when they may be fetched again (UX4-9).
@@ -620,13 +623,19 @@ impl CatalogRepo for MemStore {
         &self,
         languages: &[String],
         before: domain::Timestamp,
+        now: domain::Timestamp,
         limit: u32,
     ) -> RepoResult<Vec<ItemId>> {
-        let s = self.state();
+        let mut s = self.state();
         let mut due: Vec<(domain::Timestamp, ItemId)> = s
             .episodes
             .iter()
             .filter(|(id, _)| s.library.values().any(|e| e.item_id == **id))
+            .filter(|(id, _)| {
+                s.episode_sweeps.get(*id).is_none_or(|(at, misses)| {
+                    *at + chrono::Duration::hours(app::sweep_pause_hours(*misses)) <= now
+                })
+            })
             .filter(|(_, seasons)| {
                 seasons.values().any(|season| {
                     season.fetched_at < before
@@ -640,11 +649,21 @@ impl CatalogRepo for MemStore {
             .filter_map(|(id, seasons)| Some((seasons.values().map(|x| x.fetched_at).min()?, *id)))
             .collect();
         due.sort_by_key(|(at, id)| (*at, id.0));
-        Ok(due
+        let picked: Vec<ItemId> = due
             .into_iter()
             .take(usize::try_from(limit).unwrap_or(usize::MAX))
             .map(|(_, id)| id)
-            .collect())
+            .collect();
+        for id in &picked {
+            let sweep = s.episode_sweeps.entry(*id).or_insert((now, 0));
+            *sweep = (now, sweep.1 + 1);
+        }
+        Ok(picked)
+    }
+
+    async fn episodes_settled(&self, item: ItemId) -> RepoResult<()> {
+        self.state().episode_sweeps.remove(&item);
+        Ok(())
     }
 
     async fn set_cover_asset_if_none(&self, item: ItemId, asset: &str) -> RepoResult<bool> {

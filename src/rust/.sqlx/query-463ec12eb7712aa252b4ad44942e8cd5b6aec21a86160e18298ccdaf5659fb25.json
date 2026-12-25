@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE catalog_items SET episodes_misses = 0 WHERE id = $1 AND episodes_misses <> 0",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "463ec12eb7712aa252b4ad44942e8cd5b6aec21a86160e18298ccdaf5659fb25"
+}

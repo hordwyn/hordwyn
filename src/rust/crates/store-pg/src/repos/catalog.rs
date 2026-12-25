@@ -527,9 +527,21 @@ impl CatalogRepo for PgStore {
         &self,
         languages: &[String],
         before: domain::Timestamp,
+        now: domain::Timestamp,
         limit: u32,
     ) -> Res<Vec<ItemId>> {
-        episodes::names_due(self, languages, before, limit).await
+        episodes::names_due(self, languages, before, now, limit).await
+    }
+
+    async fn episodes_settled(&self, item: ItemId) -> Res<()> {
+        sqlx::query!(
+            "UPDATE catalog_items SET episodes_misses = 0 WHERE id = $1 AND episodes_misses <> 0",
+            item.0
+        )
+        .execute(&self.pool)
+        .await
+        .map_err(be)?;
+        Ok(())
     }
 
     async fn set_cover_asset_if_none(&self, item: ItemId, asset: &str) -> Res<bool> {
@@ -782,12 +794,21 @@ mod episodes {
         store: &PgStore,
         languages: &[String],
         before: chrono::DateTime<chrono::Utc>,
+        now: chrono::DateTime<chrono::Utc>,
         limit: u32,
     ) -> Res<Vec<ItemId>> {
+        // One statement picks and marks (R3-02 part 2, #32): a show with misses waits
+        // `app::sweep_pause_hours` after its last pick, and two sweeps at once
+        // cannot count one pick twice without the second one waiting for the first.
         let rows = sqlx::query_scalar!(
-            r#"SELECT s.item_id AS "item_id!"
+            r#"WITH due AS (
+               SELECT s.item_id, MIN(s.fetched_at) AS oldest
                FROM catalog_episode_seasons s
+               JOIN catalog_items c ON c.id = s.item_id
                WHERE EXISTS (SELECT 1 FROM library_entries e WHERE e.item_id = s.item_id)
+                 AND (c.episodes_misses = 0 OR c.episodes_checked_at IS NULL
+                      OR c.episodes_checked_at + make_interval(hours => LEAST(
+                             $5::int << (LEAST(c.episodes_misses, 8) - 1)::int, $6::int)) <= $4)
                  AND (s.fetched_at < $2
                       OR EXISTS (SELECT 1 FROM catalog_episode_titles t
                                  WHERE t.item_id = s.item_id AND t.season = s.season
@@ -801,10 +822,18 @@ mod episodes {
                                          AND t.language = l.language)))
                GROUP BY s.item_id
                ORDER BY MIN(s.fetched_at), s.item_id
-               LIMIT $3"#,
+               LIMIT $3),
+               marked AS (
+               UPDATE catalog_items c
+               SET episodes_checked_at = $4, episodes_misses = LEAST(c.episodes_misses + 1, 100)
+               FROM due WHERE c.id = due.item_id)
+               SELECT item_id AS "item_id!" FROM due ORDER BY oldest, item_id"#,
             languages,
             before,
-            i64::from(limit)
+            i64::from(limit),
+            now,
+            i32::try_from(app::SWEEP_PAUSE_HOURS).unwrap_or(6),
+            i32::try_from(app::SWEEP_PAUSE_MAX_HOURS).unwrap_or(720)
         )
         .fetch_all(&store.pool)
         .await
