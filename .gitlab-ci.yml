@@ -149,7 +149,8 @@ test:
       alias: postgres
       # throwaway test database: no disk syncing; the runner host's disk made COMMITs take
       # seconds and timed out e2e waits (OT-39, #33). The tests check the same things.
-      command: ["postgres", "-c", "fsync=off", "-c", "synchronous_commit=off", "-c", "full_page_writes=off"]
+      # A statement that waits a second for a lock is logged with both sides (DEC-927).
+      command: ["postgres", "-c", "fsync=off", "-c", "synchronous_commit=off", "-c", "full_page_writes=off", "-c", "log_lock_waits=on", "-c", "deadlock_timeout=1s"]
     - name: getmeili/meilisearch:v1.56.1
       alias: meilisearch
     # S3-compatible test server (RustFS, DEC-202). The console stays enabled so both exposed
@@ -197,7 +198,8 @@ upgrade-test:
       alias: postgres
       # throwaway test database: no disk syncing; the runner host's disk made COMMITs take
       # seconds and timed out e2e waits (OT-39, #33). The tests check the same things.
-      command: ["postgres", "-c", "fsync=off", "-c", "synchronous_commit=off", "-c", "full_page_writes=off"]
+      # A statement that waits a second for a lock is logged with both sides (DEC-927).
+      command: ["postgres", "-c", "fsync=off", "-c", "synchronous_commit=off", "-c", "full_page_writes=off", "-c", "log_lock_waits=on", "-c", "deadlock_timeout=1s"]
   variables:
     GIT_DEPTH: "0"
     TEST_DATABASE_URL: "postgres://app:app@postgres:5432/app_test"
@@ -225,9 +227,12 @@ e2e:
       alias: postgres
       # throwaway test database: no disk syncing; the runner host's disk made COMMITs take
       # seconds and timed out e2e waits (OT-39, #33). The tests check the same things.
-      command: ["postgres", "-c", "fsync=off", "-c", "synchronous_commit=off", "-c", "full_page_writes=off"]
+      # A statement that waits a second for a lock is logged with both sides (DEC-927).
+      command: ["postgres", "-c", "fsync=off", "-c", "synchronous_commit=off", "-c", "full_page_writes=off", "-c", "log_lock_waits=on", "-c", "deadlock_timeout=1s", "-c", "log_min_duration_statement=1000", "-c", "log_parameter_max_length=0", "-c", "log_checkpoints=on"]
   variables:
     E2E_DATABASE_URL: "postgres://app:app@postgres:5432/app_test"
+    # the log of the service (lock waits, statements over a second, checkpoints) in the job log
+    CI_DEBUG_SERVICES: "true"
   script:
     - apt-get install -y -qq --no-install-recommends nodejs npm >/dev/null
     # the specs set up state with `psql` (tests/helpers.ts `sql`); the client matches the
@@ -248,7 +253,10 @@ e2e:
     - |
       export E2E_SERVER_LOG=/tmp/e2e-server.log
       status=0
+      # a slow disk of the shared runner shows as I/O pressure around the run (#33)
+      if [ -r /proc/pressure/io ]; then echo "io pressure before:"; cat /proc/pressure/io; fi
       CI=1 npx playwright test || status=1
+      if [ -r /proc/pressure/io ]; then echo "io pressure after:"; cat /proc/pressure/io; fi
       (cd ../rust && cargo xtask e2e-scan "$E2E_SERVER_LOG") || status=1
       if [ "$status" != 0 ]; then mkdir -p test-results && cp "$E2E_SERVER_LOG" test-results/ || true; fi
       exit "$status"
@@ -260,6 +268,9 @@ leptos-build:
   extends: .rust
   stage: build
   rules: !reference [.heavy-rules, rules]
+  # one of the two big builds at a time, in one pipeline and across pipelines: together
+  # they need more memory than the shared runner has (#33, DEC-927)
+  resource_group: big-build
   script:
     - sh ../sh/ci-tools.sh leptos wasm-bindgen tailwind
     - rustup target add wasm32-unknown-unknown
@@ -280,6 +291,9 @@ docker-image:
   # a cold build (no layer cache yet) took about 55 minutes on the project runner (DEC-846)
   timeout: 2h
   rules: !reference [.heavy-rules, rules]
+  # never beside `leptos-build` (see there): this job was killed for memory while both
+  # ran on the shared runner
+  resource_group: big-build
   script:
     - mkdir -p /kaniko/.docker
     - printf '{"auths":{"%s":{"username":"%s","password":"%s"}}}' "$CI_REGISTRY" "$CI_REGISTRY_USER" "$CI_REGISTRY_PASSWORD" > /kaniko/.docker/config.json

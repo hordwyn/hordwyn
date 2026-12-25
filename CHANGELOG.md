@@ -125,6 +125,12 @@ security updates of libraries. Three database migrations, 0002, 0003 and 0004, a
   copy, also after a reload; the copy is with the person who logged it when you have them in
   People, with their score and result, and it is not shared back to them (#35, DEC-867).
 
+### Maintenance (1.2.0)
+
+- CI: the test databases log lock waits, the browser-test job also slow statements,
+  checkpoints and I/O pressure; the two big build jobs (`leptos-build`, `docker-image`) no
+  longer run at the same time on the shared runner (#33, DEC-927).
+
 ## [1.0.1] - 2026-11-19
 
 A patch release: nine fixes found in the first days of use (GitLab milestone 1.0.1, issues 1
