@@ -574,3 +574,77 @@ async fn admin_view_counts_lanes_lists_dead_jobs_and_retries_them() {
     assert_eq!(cron.len(), 1);
     assert_eq!(cron[0].name, "audit.retention");
 }
+
+/// #23: with maintenance mode on, no worker claims a job and the cron tick enqueues
+/// nothing; switched off, the job runs and the occurrence that came due is enqueued once.
+#[tokio::test]
+async fn maintenance_mode_pauses_claims_and_cron() {
+    let Some(q) = queue().await else { return };
+    let t0 = chrono::DateTime::parse_from_rfc3339("2026-03-01T08:00:30Z")
+        .unwrap()
+        .to_utc();
+    q.schedule(
+        "nightly",
+        "*/10 * * * *",
+        Lane::BackgroundRefresh,
+        "nightly",
+        serde_json::json!({}),
+        t0,
+    )
+    .await
+    .unwrap();
+    let id = q
+        .push(job(Lane::Interactive, "refresh", None))
+        .await
+        .unwrap();
+    assert_eq!(q.maintenance().await.unwrap(), None);
+
+    assert!(q.maintenance_on("cli", Some("upgrade"), t0).await.unwrap());
+    assert!(
+        !q.maintenance_on("robin", None, t0 + chrono::Duration::minutes(1))
+            .await
+            .unwrap(),
+        "on already: the first switch stays"
+    );
+    let m = q.maintenance().await.unwrap().unwrap();
+    assert_eq!(
+        (m.since, m.by.as_str(), m.note.as_deref()),
+        (t0, "cli", Some("upgrade"))
+    );
+
+    let lanes = [Lane::Interactive, Lane::BackgroundRefresh];
+    assert_eq!(
+        q.claim(&lanes, Duration::from_secs(60)).await.unwrap(),
+        None,
+        "nothing is claimed in maintenance mode"
+    );
+    let t1 = t0 + chrono::Duration::minutes(25);
+    assert_eq!(q.tick_cron(t1).await.unwrap(), 0, "cron is paused");
+    assert_eq!(state(&q, id).await.0, "queued");
+
+    assert!(q.maintenance_off().await.unwrap());
+    assert!(!q.maintenance_off().await.unwrap(), "off already");
+    assert_eq!(q.maintenance().await.unwrap(), None);
+    assert_eq!(
+        q.tick_cron(t1).await.unwrap(),
+        1,
+        "the occurrence that came due meanwhile, once"
+    );
+    assert_eq!(q.tick_cron(t1).await.unwrap(), 0);
+    let claimed = q
+        .claim(&lanes, Duration::from_secs(60))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(claimed.id, id);
+    assert_eq!(q.running().await.unwrap(), 1);
+    assert!(q.complete(&claimed).await.unwrap());
+    assert_eq!(q.running().await.unwrap(), 0);
+}
+
+/// #23 and #34: the list of kinds that run in maintenance mode is the hook for the task
+/// executor's dry runs. It is empty until a kind that only reads is added on purpose.
+#[test]
+fn no_job_kind_runs_in_maintenance_mode_yet() {
+    assert_eq!(jobs::RUNS_IN_MAINTENANCE, &[] as &[&str]);
+}

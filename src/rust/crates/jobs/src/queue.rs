@@ -103,12 +103,18 @@ impl PgQueue {
 
     /// Claim the most important ready job in `lanes`, holding it for `lease`.
     /// Jobs whose lease expired (crashed worker) are claimable again.
+    /// In maintenance mode (#23) nothing is claimed but the kinds of
+    /// [`crate::RUNS_IN_MAINTENANCE`].
     ///
     /// # Errors
     /// Database errors.
     pub async fn claim(&self, lanes: &[Lane], lease: Duration) -> Result<Option<Job>, QueueError> {
         let lanes: Vec<i16> = lanes.iter().map(|l| lane_num(*l)).collect();
         let lease_ms = i64::try_from(lease.as_millis()).unwrap_or(i64::MAX);
+        let in_maintenance: Vec<String> = crate::RUNS_IN_MAINTENANCE
+            .iter()
+            .map(ToString::to_string)
+            .collect();
         let row = sqlx::query!(
             "UPDATE jobs SET state = 'running', attempts = attempts + 1, updated_at = now(),
                              locked_until = now() + make_interval(secs => $2::bigint / 1000.0)
@@ -117,12 +123,16 @@ impl PgQueue {
                  WHERE lane = ANY($1)
                    AND ((state = 'queued' AND run_at <= now())
                         OR (state = 'running' AND locked_until < now()))
+                   AND (kind = ANY($3)
+                        OR NOT EXISTS (SELECT 1 FROM instance_settings
+                                       WHERE maintenance_since IS NOT NULL))
                  ORDER BY lane, priority DESC, run_at, id
                  LIMIT 1
                  FOR UPDATE SKIP LOCKED)
              RETURNING id, lane, kind, payload, dedupe_key, attempts, max_attempts",
             &lanes,
-            lease_ms
+            lease_ms,
+            &in_maintenance
         )
         .fetch_optional(&self.pool)
         .await?;
@@ -269,6 +279,8 @@ impl PgQueue {
 
     /// Enqueue every schedule due at `now` (once per occurrence, deduped by name + time) and
     /// advance it. Safe to call from several workers concurrently. Returns jobs enqueued.
+    /// In maintenance mode (#23) nothing is enqueued and no schedule advances: an occurrence
+    /// that came due is enqueued once, by the first tick after it is switched off.
     ///
     /// # Errors
     /// Database errors or a schedule that no longer parses.
@@ -276,7 +288,10 @@ impl PgQueue {
         let mut tx = self.pool.begin().await?;
         let due = sqlx::query!(
             "SELECT name, schedule, lane, kind, payload, next_run_at FROM cron_schedules
-             WHERE next_run_at <= $1 FOR UPDATE SKIP LOCKED",
+             WHERE next_run_at <= $1
+               AND NOT EXISTS (SELECT 1 FROM instance_settings
+                               WHERE maintenance_since IS NOT NULL)
+             FOR UPDATE SKIP LOCKED",
             now
         )
         .fetch_all(&mut *tx)
@@ -322,7 +337,20 @@ fn next_run(cron: &str, after: DateTime<Utc>) -> Result<DateTime<Utc>, QueueErro
 
 #[async_trait]
 impl JobQueue for PgQueue {
+    /// In maintenance mode (#23) a page view queues no refresh: an `app::REFRESH_JOB` on
+    /// the interactive lane is refused (its callers ignore the error and the next view
+    /// queues it again).
     async fn enqueue(&self, job: NewJob) -> Result<Uuid, PortError> {
+        if job.lane == Lane::Interactive
+            && job.kind == app::REFRESH_JOB
+            && self
+                .maintenance()
+                .await
+                .map_err(|e| PortError(e.to_string()))?
+                .is_some()
+        {
+            return Err(PortError("maintenance mode: not queued".into()));
+        }
         self.push(job).await.map_err(|e| PortError(e.to_string()))
     }
 }

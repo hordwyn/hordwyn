@@ -416,6 +416,7 @@ pub fn AppShell(children: Children) -> impl IntoView {
         </a>
         <TopBar current=current/>
         <OfflineBanner online=online waiting=waiting width=width/>
+        {cfg.maintenance.then(|| view! { <MaintenanceBanner width=width/> })}
         <main id="main" tabindex="-1" class=main_class>
             {children()}
         </main>
@@ -887,6 +888,19 @@ fn provide_online() -> RwSignal<bool> {
     let _ = window_event_listener(leptos::ev::offline, move |_| online.set(false));
     provide_context(Online(online));
     online
+}
+
+/// Maintenance mode (#23): every page says so; the one-click logs wait in the browser's
+/// queue, other changes are refused until it is off.
+#[component]
+fn MaintenanceBanner(width: Signal<PageWidth>) -> impl IntoView {
+    view! {
+        <div data-testid="maintenance-banner" role="status" class=move || format!("mx-auto w-full {} px-4", width.get().class())>
+            <Alert variant=AlertVariant::Warning role=AlertRole::None class="mt-4" title=t("maintenance-banner-title")>
+                <p>{t("maintenance-banner-body")}</p>
+            </Alert>
+        </div>
+    }
 }
 
 /// Offline banner (design.md 6.15), a polite live region that is always in the page so the

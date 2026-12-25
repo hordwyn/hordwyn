@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT name, schedule, lane, kind, payload, next_run_at FROM cron_schedules\n             WHERE next_run_at <= $1 FOR UPDATE SKIP LOCKED",
+  "query": "SELECT name, schedule, lane, kind, payload, next_run_at FROM cron_schedules\n             WHERE next_run_at <= $1\n               AND NOT EXISTS (SELECT 1 FROM instance_settings\n                               WHERE maintenance_since IS NOT NULL)\n             FOR UPDATE SKIP LOCKED",
   "describe": {
     "columns": [
       {
@@ -84,5 +84,5 @@
       false
     ]
   },
-  "hash": "bff487c4b1aec63520b43d5de1c8260a6be52bd2520149669075247c9d10c30b"
+  "hash": "a72b22af6d3806e87749a577adef6b6c02b54da86ec9296781e313a892ca1961"
 }

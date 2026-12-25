@@ -53,7 +53,14 @@ const USAGE: &str = "usage: cli [--config <file>] <command>
   setup reopen                     open the setup wizard again
   secrets status                   key versions and how many values each encrypts
   secrets rotate                   add a new active key to the key file (then SIGHUP)
-  secrets prune                    drop key versions no stored value uses (after SIGHUP)";
+  secrets prune                    drop key versions no stored value uses (after SIGHUP)
+  maintenance on [--note <text>] [--wait]
+                                   maintenance mode: workers start no job, writes are
+                                   refused (503), reads and sign-in work; --wait returns
+                                   once no job runs (take the backup then)
+  maintenance off                  leave maintenance mode
+  maintenance status               exit code 0: on and no job runs, 3: on and jobs still
+                                   run, 1: off";
 
 #[derive(Debug, PartialEq, Eq)]
 enum Cmd {
@@ -75,6 +82,9 @@ enum Cmd {
     SecretsStatus,
     SecretsRotate,
     SecretsPrune,
+    MaintenanceOn { note: Option<String>, wait: bool },
+    MaintenanceOff,
+    MaintenanceStatus,
     Help,
 }
 
@@ -87,19 +97,24 @@ struct Args {
 fn parse(args: &[String]) -> Result<Args> {
     let mut config = None;
     let mut kind = None;
+    let mut note = None;
     let mut rest = Vec::new();
     let mut it = args.iter();
     while let Some(a) = it.next() {
         match a.as_str() {
             "--config" => config = Some(PathBuf::from(it.next().context("--config needs a path")?)),
             "--kind" => kind = Some(it.next().context("--kind needs a kind id")?.clone()),
+            "--note" => note = Some(it.next().context("--note needs a text")?.clone()),
             _ => rest.push(a.as_str()),
         }
     }
     let (flags, words): (Vec<&str>, Vec<&str>) = rest.iter().partition(|a| a.starts_with("--"));
-    let cmd = command(&words, &flags, &mut kind)?;
+    let cmd = command(&words, &flags, &mut kind, &mut note)?;
     if kind.is_some() {
         bail!("--kind belongs to refresh-failed\n\n{USAGE}");
+    }
+    if note.is_some() {
+        bail!("--note belongs to maintenance on\n\n{USAGE}");
     }
     Ok(Args { config, cmd })
 }
@@ -108,7 +123,12 @@ fn parse(args: &[String]) -> Result<Args> {
 /// by the command it belongs to.
 // one arm per command; splitting the table buys nothing
 #[allow(clippy::too_many_lines)]
-fn command(words: &[&str], flags: &[&str], kind: &mut Option<String>) -> Result<Cmd> {
+fn command(
+    words: &[&str],
+    flags: &[&str],
+    kind: &mut Option<String>,
+    note: &mut Option<String>,
+) -> Result<Cmd> {
     let known = |allowed: &[&str]| -> Result<()> {
         for f in flags {
             if !allowed.contains(f) {
@@ -206,6 +226,21 @@ fn command(words: &[&str], flags: &[&str], kind: &mut Option<String>) -> Result<
         ["secrets", "prune"] => {
             known(&[])?;
             Cmd::SecretsPrune
+        }
+        ["maintenance", "on"] => {
+            known(&["--wait"])?;
+            Cmd::MaintenanceOn {
+                note: note.take(),
+                wait: flags.contains(&"--wait"),
+            }
+        }
+        ["maintenance", "off"] => {
+            known(&[])?;
+            Cmd::MaintenanceOff
+        }
+        ["maintenance", "status"] => {
+            known(&[])?;
+            Cmd::MaintenanceStatus
         }
         [] | ["help"] => Cmd::Help,
         _ => bail!("unknown command `{}`\n\n{USAGE}", words.join(" ")),
@@ -579,10 +614,55 @@ fn budget(cfg: &config::AppConfig, pool: &sqlx::PgPool) -> Result<assets::Storag
     )?)
 }
 
+/// `maintenance on|off|status` (#23); `None` for the other commands, else the exit code.
+async fn maintenance(cmd: &Cmd, cfg: &config::AppConfig) -> Result<Option<i32>> {
+    use server::escape::MaintenanceCli;
+    let m = match cmd {
+        Cmd::MaintenanceOn { .. } | Cmd::MaintenanceOff | Cmd::MaintenanceStatus => {
+            MaintenanceCli::open(cfg).await?
+        }
+        _ => return Ok(None),
+    };
+    match cmd {
+        Cmd::MaintenanceOn { note, wait } => {
+            if m.on(note.as_deref()).await? {
+                println!("maintenance mode is on: workers start no job, writes are refused");
+            } else {
+                println!("maintenance mode was on already");
+            }
+            if *wait {
+                m.wait(|n| println!("waiting for {n} running jobs")).await?;
+                println!("no job runs: the backup may start");
+            }
+            Ok(Some(0))
+        }
+        Cmd::MaintenanceOff => {
+            if m.off().await? {
+                println!("maintenance mode is off: writes are saved and jobs run again");
+            } else {
+                println!("maintenance mode was off already");
+            }
+            Ok(Some(0))
+        }
+        _ => {
+            let r = m.status().await?;
+            println!("{}", r.text());
+            Ok(Some(r.exit_code()))
+        }
+    }
+}
+
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    run(parse(&args)?).await
+    let args = parse(&args)?;
+    if args.cmd != Cmd::Help {
+        let cfg = config::AppConfig::load(args.config.as_deref())?;
+        if let Some(code) = maintenance(&args.cmd, &cfg).await? {
+            std::process::exit(code);
+        }
+    }
+    run(args).await
 }
 
 #[cfg(test)]
@@ -591,6 +671,30 @@ mod tests {
 
     fn p(s: &str) -> Result<Args> {
         parse(&s.split_whitespace().map(String::from).collect::<Vec<_>>())
+    }
+
+    /// #23: `maintenance on [--note <text>] [--wait]`, `off`, `status`.
+    #[test]
+    fn parses_maintenance() {
+        assert_eq!(
+            p("maintenance on --wait --note upgrade").unwrap().cmd,
+            Cmd::MaintenanceOn {
+                note: Some("upgrade".into()),
+                wait: true
+            }
+        );
+        assert_eq!(
+            p("maintenance on").unwrap().cmd,
+            Cmd::MaintenanceOn {
+                note: None,
+                wait: false
+            }
+        );
+        assert_eq!(p("maintenance off").unwrap().cmd, Cmd::MaintenanceOff);
+        assert_eq!(p("maintenance status").unwrap().cmd, Cmd::MaintenanceStatus);
+        assert!(p("maintenance off --wait").is_err());
+        assert!(p("maintenance status --note x").is_err());
+        assert!(p("maintenance on --note").is_err());
     }
 
     #[test]

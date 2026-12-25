@@ -15,7 +15,8 @@ use contracts::admin::{
     StorageJobsDto, UserCredentialDto,
 };
 use contracts::admin::{
-    MailPasswordDto, MailSettingsDto, MailTestDto, MailTestInputDto, SourceEnabledDto,
+    MailPasswordDto, MailSettingsDto, MailTestDto, MailTestInputDto, MaintenanceDto,
+    MaintenanceInputDto, SourceEnabledDto,
 };
 use contracts::{ErrorDto, SessionDto, SignUpDto};
 use serde::Deserialize;
@@ -66,6 +67,7 @@ pub(crate) fn routes() -> OpenApiRouter<ApiState> {
         .routes(routes!(security))
         .routes(routes!(rewrap))
         .routes(routes!(confirm_key_backup))
+        .routes(routes!(maintenance, set_maintenance))
         .routes(routes!(audit))
         .routes(routes!(audit_csv))
 }
@@ -589,4 +591,26 @@ async fn send_test_mail(
     Json(b): Json<MailTestInputDto>,
 ) -> ApiResult<Json<MailTestDto>> {
     Ok(Json(admin::send_test_mail(&s, a, b).await?))
+}
+
+/// Maintenance mode (#23): on or off, who switched it on, and the jobs still running.
+#[utoipa::path(get, path = "/admin/maintenance", tag = "admin",
+    responses((status = 200, body = MaintenanceDto), (status = 403, body = ErrorDto)))]
+async fn maintenance(
+    State(s): State<ApiState>,
+    Authed(a): Authed,
+) -> ApiResult<Json<MaintenanceDto>> {
+    Ok(Json(admin::maintenance::status(&s, a).await?))
+}
+
+/// Switch maintenance mode on or off (fresh proof). While it is on, workers start no job
+/// and writes are answered `503` with `Retry-After`; this route stays open.
+#[utoipa::path(put, path = "/admin/maintenance", tag = "admin", request_body = MaintenanceInputDto,
+    responses((status = 200, body = MaintenanceDto), (status = 403, body = ErrorDto)))]
+async fn set_maintenance(
+    State(s): State<ApiState>,
+    t: AuthedToken,
+    Json(b): Json<MaintenanceInputDto>,
+) -> ApiResult<Json<MaintenanceDto>> {
+    Ok(Json(admin::maintenance::set(&s, caller(&t), b).await?))
 }

@@ -272,6 +272,9 @@ instance_settings.sign_in_mode text
 instance_settings.usage_funnel boolean
 instance_settings.operator_contact text
 instance_settings.usage_funnel_reported date
+instance_settings.maintenance_since timestamp with time zone
+instance_settings.maintenance_by text
+instance_settings.maintenance_note text
 integrations.id uuid not null
 integrations.user_id uuid not null
 integrations.name text not null
@@ -797,6 +800,7 @@ instance_settings instance_settings_id_check CHECK (id)
 instance_settings instance_settings_id_not_null NOT NULL id
 instance_settings instance_settings_mail_port_check CHECK (((mail_port >= 1) AND (mail_port <= 65535)))
 instance_settings instance_settings_mail_security_check CHECK ((mail_security = ANY (ARRAY['tls'::text, 'starttls'::text, 'none'::text])))
+instance_settings instance_settings_maintenance_note_check CHECK (((maintenance_note IS NULL) OR (char_length(maintenance_note) <= 500)))
 instance_settings instance_settings_operator_contact_check CHECK (((operator_contact IS NULL) OR ((char_length(operator_contact) >= 1) AND (char_length(operator_contact) <= 200))))
 instance_settings instance_settings_pkey PRIMARY KEY (id)
 instance_settings instance_settings_session_days_check CHECK ((session_days > 0))
@@ -1542,7 +1546,7 @@ health_probes 0 d41d8cd98f00b204e9800998ecf8427e
 http_cache 0 d41d8cd98f00b204e9800998ecf8427e
 import_rows 0 d41d8cd98f00b204e9800998ecf8427e
 imports 0 d41d8cd98f00b204e9800998ecf8427e
-instance_settings 1 cd4de22bb90c27731547085e8c24980d
+instance_settings 1 66a0e742ae770961eab5032c76bb1784
 integrations 0 d41d8cd98f00b204e9800998ecf8427e
 invites 0 d41d8cd98f00b204e9800998ecf8427e
 jobs 0 d41d8cd98f00b204e9800998ecf8427e

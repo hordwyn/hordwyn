@@ -335,11 +335,16 @@ pub fn storage_key(username: &str) -> String {
 // ---------------------------------------------------------------- in the browser
 
 /// Did a server function fail because the request never reached the server (offline, the
-/// connection dropped)? Server answers, even errors, are not network failures.
+/// connection dropped)? Server answers, even errors, are not network failures, except the
+/// refusal of maintenance mode (#23): the change is kept in the queue like an offline one and
+/// sent when the instance takes writes again.
 #[must_use]
 pub fn network_error(e: &ServerFnError) -> bool {
-    matches!(e, ServerFnError::Request(_))
+    matches!(e, ServerFnError::Request(_)) || crate::api::error_code(e) == MAINTENANCE
 }
+
+/// The error code of a write refused in maintenance mode.
+pub const MAINTENANCE: &str = "maintenance";
 
 /// The queue in context (the shell provides it for a signed-in person).
 #[derive(Clone, Copy)]
@@ -928,5 +933,17 @@ mod tests {
             "already gone"
         );
         assert_eq!(undo_queued(&mut s, &ops, true), UndoOutcome::Sent);
+    }
+
+    /// #23: a write refused in maintenance mode is queued like an offline one; other
+    /// server answers are not.
+    #[test]
+    fn a_maintenance_refusal_counts_as_a_network_failure() {
+        let refused = ServerFnError::ServerError("maintenance;retry_after=300".into());
+        assert!(network_error(&refused));
+        assert!(network_error(&ServerFnError::Request("offline".into())));
+        assert!(!network_error(&ServerFnError::ServerError(
+            "not_found".into()
+        )));
     }
 }

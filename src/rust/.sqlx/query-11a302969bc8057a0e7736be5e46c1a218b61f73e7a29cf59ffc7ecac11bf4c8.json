@@ -1,0 +1,50 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT maintenance_since, maintenance_by, maintenance_note\n             FROM instance_settings WHERE id AND maintenance_since IS NOT NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "maintenance_since",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "instance_settings",
+            "name": "maintenance_since"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "maintenance_by",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "instance_settings",
+            "name": "maintenance_by"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "maintenance_note",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "instance_settings",
+            "name": "maintenance_note"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "11a302969bc8057a0e7736be5e46c1a218b61f73e7a29cf59ffc7ecac11bf4c8"
+}

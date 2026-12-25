@@ -2671,3 +2671,18 @@ about-open-source-lead = Diese Software baut auf Open-Source-Teilen und offenen 
 about-notices = Lizenzhinweise der Fremdbestandteile (Text)
 about-data-sources = Datenquellen und ihre Nennungen
 about-licence = Lizenz
+
+## Wartungsmodus (#23)
+maintenance-banner-title = Wartung
+maintenance-banner-body = Diese Instanz wird gewartet. Erfasste Schritte bleiben in deinem Browser und werden danach gesendet; andere Änderungen können gerade nicht gespeichert werden, versuch es später noch einmal.
+admin-maintenance-title = Wartungsmodus
+admin-maintenance-lead = Vor einer Sicherung oder einem Upgrade einschalten: Kein Hintergrundjob startet und jede Änderung wird abgelehnt, bis er aus ist, so enthält die Sicherung alles. Seiten bleiben lesbar und Anmelden geht weiter.
+admin-maintenance-state-off = Aus.
+admin-maintenance-state-on = An seit { $since }, eingeschaltet von { $by }. Noch laufende Jobs: { $jobs }.
+admin-maintenance-note = Notiz (optional)
+admin-maintenance-note-hint = Wird in der Verwaltung gezeigt, solange er an ist, etwa „Upgrade auf die nächste Version“.
+admin-maintenance-switch-on = Wartungsmodus einschalten
+admin-maintenance-switch-off = Wartungsmodus ausschalten
+admin-maintenance-switched-on = Der Wartungsmodus ist an. Seiten zeigen den Hinweis ab dem nächsten Laden.
+admin-maintenance-switched-off = Der Wartungsmodus ist aus. Änderungen werden wieder gespeichert und Jobs laufen.
+admin-maintenance-open = Wartungsmodus unter Instanz

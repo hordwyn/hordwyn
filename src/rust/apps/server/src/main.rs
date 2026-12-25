@@ -118,6 +118,11 @@ async fn run() -> anyhow::Result<()> {
     });
 
     if role.runs_web() {
+        {
+            let stop = stop.clone();
+            let server = server.clone();
+            tokio::spawn(async move { server.run_maintenance_watch(stop).await });
+        }
         let secure = server.api.admin.as_ref().map_or(
             server.config.auth.secure_cookies,
             api::admin::AdminApi::secure_cookies,

@@ -12,9 +12,9 @@ use contracts::UserDto;
 use contracts::admin::{
     AdminInviteCreatedDto, AdminInviteDto, AdminOverviewDto, AdminSourceDto, AdminUserDto,
     AuditPageDto, AuditQueryDto, BrandCardDto, EvictionDto, InstanceSettingsDto, LinkedIdentityDto,
-    MailSettingsDto, NotificationDefaultsDto, OidcAdminDto, OidcButtonDto, ReauthStatusDto,
-    RecoveryCodesDto, RewrapDto, SecurityDto, SetupStateDto, SourceStatusPageDto, SourceTestDto,
-    StorageJobsDto, TotpEnrolmentDto, UserCredentialDto,
+    MailSettingsDto, MaintenanceDto, MaintenanceInputDto, NotificationDefaultsDto, OidcAdminDto,
+    OidcButtonDto, ReauthStatusDto, RecoveryCodesDto, RewrapDto, SecurityDto, SetupStateDto,
+    SourceStatusPageDto, SourceTestDto, StorageJobsDto, TotpEnrolmentDto, UserCredentialDto,
 };
 use leptos::prelude::*;
 use leptos::server_fn::codec::Json;
@@ -380,6 +380,21 @@ pub async fn rewrap_secrets() -> Result<RewrapDto, ServerFnError> {
 pub async fn confirm_key_backup() -> Result<(), ServerFnError> {
     let (a, t) = server::admin_token().await?;
     a.confirm_key_backup(&t).await.map_err(server::code)
+}
+
+/// Maintenance mode on Admin > Instance (#23).
+#[server(prefix = "/_fn")]
+pub async fn maintenance_status() -> Result<MaintenanceDto, ServerFnError> {
+    let (a, t) = server::admin_token().await?;
+    a.maintenance(&t).await.map_err(server::code)
+}
+
+/// Switch maintenance mode (needs a fresh proof: `reauth_required`). Stays open while it is
+/// on, so an admin can switch it off.
+#[server(prefix = "/_fn", input = Json)]
+pub async fn set_maintenance(input: MaintenanceInputDto) -> Result<MaintenanceDto, ServerFnError> {
+    let (a, t) = server::admin_token().await?;
+    a.set_maintenance(&t, input).await.map_err(server::code)
 }
 
 #[server(prefix = "/_fn", input = Json)]

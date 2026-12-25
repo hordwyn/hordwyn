@@ -7,7 +7,9 @@
 
 use std::collections::BTreeMap;
 
-use contracts::admin::{MailSettingsDto, MailTestDto, SettingDto};
+use contracts::admin::{
+    MailSettingsDto, MailTestDto, MaintenanceDto, MaintenanceInputDto, SettingDto,
+};
 use leptos::prelude::*;
 use serde_json::{Value, json};
 use ui::{
@@ -60,6 +62,7 @@ fn InstanceBody() -> impl IntoView {
                 <section class="mb-8 max-w-2xl"><SignupForm s=x/></section>
             })}
             <PublicAddress url=s.public_url.clone()/>
+            <Maintenance/>
         })}
         <div class="grid max-w-3xl gap-4">
             <Disclosure id="adm-mail" title=t("admin-mail-title") summary=t("admin-mail-summary")
@@ -373,6 +376,85 @@ fn MailField(s: SettingDto, value: RwSignal<String>, editable: bool) -> impl Int
         </FormField>
     }
     .into_any()
+}
+
+type MaintenanceData = Resource<Result<MaintenanceDto, ServerFnError>>;
+
+/// Maintenance mode (#23): switched before an upgrade, so the backup holds every change. A
+/// gated switch (DEC-191) with an optional note; while it is on, no job starts and every
+/// write is refused (`503`), this switch excepted.
+#[component]
+fn Maintenance() -> impl IntoView {
+    let data: MaintenanceData = Resource::new(|| (), |()| admin_api::maintenance_status());
+    // here, not in the switch: the refetch after a switch renders the switch anew
+    let message: Message = RwSignal::new(None);
+    view! {
+        <section aria-labelledby="adm-maintenance-h" class="mb-8 max-w-2xl" data-testid="maintenance">
+            <h2 id="adm-maintenance-h" class="mb-2 text-lg font-semibold">{t("admin-maintenance-title")}</h2>
+            <p class="mb-3 text-sm text-muted-foreground">{t("admin-maintenance-lead")}</p>
+            <Outcome message=message/>
+            {loaded(data, move |m| view! { <MaintenanceSwitch m=m data=data message=message/> })}
+        </section>
+    }
+}
+
+#[component]
+fn MaintenanceSwitch(m: MaintenanceDto, data: MaintenanceData, message: Message) -> impl IntoView {
+    let i18n = use_i18n();
+    let reauth = use_reauth();
+    let busy = RwSignal::new(false);
+    let note = RwSignal::new(String::new());
+    let on = m.on;
+    let state = if on {
+        let by = m.by.clone().unwrap_or_default();
+        let since = m.since.clone().unwrap_or_default();
+        i18n.t_args(
+            "admin-maintenance-state-on",
+            &[
+                ("by", by.into()),
+                ("since", since.into()),
+                ("jobs", m.running_jobs.into()),
+            ],
+        )
+    } else {
+        i18n.t("admin-maintenance-state-off")
+    };
+    let switch = move |_| {
+        let texts = i18n.clone();
+        let input = MaintenanceInputDto {
+            on: !on,
+            note: (!on).then(|| note.get_untracked()),
+        };
+        gated(
+            reauth,
+            busy,
+            move || admin_api::set_maintenance(input.clone()),
+            Callback::new(move |r: Result<MaintenanceDto, String>| {
+                message.set(Some(r.map(|m| {
+                    texts.t(if m.on {
+                        "admin-maintenance-switched-on"
+                    } else {
+                        "admin-maintenance-switched-off"
+                    })
+                })));
+                data.refetch();
+            }),
+        );
+    };
+    view! {
+        <div class="grid gap-3">
+            <p data-testid="maintenance-state" class="text-sm font-medium">{state}</p>
+            {m.note.clone().map(|n| view! { <p class="text-sm text-muted-foreground">{n}</p> })}
+            {(!on).then(|| view! {
+                <FormField id="adm-maintenance-note" label=t("admin-maintenance-note") description=t("admin-maintenance-note-hint")>
+                    <Input id="adm-maintenance-note" value=note described_by=field_described_by("adm-maintenance-note")/>
+                </FormField>
+            })}
+            <Button class="w-fit" loading=busy on:click=switch>
+                {t(if on { "admin-maintenance-switch-off" } else { "admin-maintenance-switch-on" })}
+            </Button>
+        </div>
+    }
 }
 
 #[cfg(test)]

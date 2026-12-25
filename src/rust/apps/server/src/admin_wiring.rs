@@ -294,6 +294,7 @@ pub async fn with_admin(
             key_file: cfg.secrets.key_file.clone(),
         },
         usage_limiter: Arc::default(),
+        maintenance: Arc::default(),
         secret_rows: p.secret_rows,
         budget: Some(p.budget),
         queue: Some(p.queue),
@@ -324,6 +325,15 @@ pub async fn with_admin(
         contact: p.contact,
         mail: Some(Arc::new(EmailTransport(p.mailer))),
     });
+    // a restart keeps maintenance mode: the new version starts in it until an admin
+    // switches it off (#23)
+    if let Some(a) = &api.admin
+        && api::admin::maintenance::refresh(a)
+            .await
+            .map_err(|e| anyhow::anyhow!("maintenance state: {e}"))?
+    {
+        tracing::warn!("the instance is in maintenance mode: writes are refused, no job runs");
+    }
     api::admin::load_settings(&api)
         .await
         .map_err(|e| anyhow::anyhow!("instance settings: {}", e.message))?;

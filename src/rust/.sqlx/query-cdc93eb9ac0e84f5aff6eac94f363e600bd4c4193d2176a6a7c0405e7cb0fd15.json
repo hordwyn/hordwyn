@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO instance_settings (id, maintenance_since, maintenance_by, maintenance_note)\n             VALUES (true, $1, $2, $3)\n             ON CONFLICT (id) DO UPDATE SET maintenance_since = EXCLUDED.maintenance_since,\n                 maintenance_by = EXCLUDED.maintenance_by,\n                 maintenance_note = EXCLUDED.maintenance_note\n             WHERE instance_settings.maintenance_since IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Timestamptz",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "cdc93eb9ac0e84f5aff6eac94f363e600bd4c4193d2176a6a7c0405e7cb0fd15"
+}

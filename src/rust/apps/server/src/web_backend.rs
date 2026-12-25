@@ -63,6 +63,10 @@ impl Backend for WebBackend {
         self.0.cookie_secure()
     }
 
+    fn maintenance(&self) -> bool {
+        self.0.admin.as_ref().is_some_and(|a| a.maintenance.is_on())
+    }
+
     fn session_days(&self) -> u32 {
         self.0.auth.settings().session_days
     }

@@ -5,6 +5,7 @@
 //! functions call these operations.
 
 mod mail;
+pub mod maintenance;
 mod oidc;
 mod probes;
 mod setup;
@@ -259,6 +260,8 @@ pub struct AdminApi {
     pub mail: Option<SharedTransport>,
     /// Usage beacons per person and minute (WP4-5).
     pub usage_limiter: Arc<crate::usage::Limiter>,
+    /// The maintenance state as this process last read it (#23).
+    pub maintenance: Arc<maintenance::Flag>,
 }
 
 impl AdminApi {
@@ -1812,8 +1815,10 @@ pub async fn overview(s: &ApiState, actor: Actor) -> ApiResult<AdminOverviewDto>
         .collect();
     let hosted_banner = a.hosted() && sources::licence_missing(s).await?;
     let key_backup = key_backup_due(a).await?;
+    let maintenance = maintenance::overview_row(a).await?;
     Ok(AdminOverviewDto {
         key_backup,
+        maintenance,
         health,
         attention,
         recent,

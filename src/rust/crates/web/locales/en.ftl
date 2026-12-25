@@ -2681,3 +2681,18 @@ about-open-source-lead = This software is built on open source parts and open da
 about-notices = Licence notices of the third-party parts (text)
 about-data-sources = Data sources and their credits
 about-licence = Licence
+
+## Maintenance mode (#23)
+maintenance-banner-title = Maintenance
+maintenance-banner-body = This instance is in maintenance. Logged steps are kept in your browser and sent afterwards; other changes cannot be saved now, try again later.
+admin-maintenance-title = Maintenance mode
+admin-maintenance-lead = Switch it on before a backup or an upgrade: no background job starts and every change is refused until it is off, so the backup holds everything. Pages can still be read and people can sign in.
+admin-maintenance-state-off = Off.
+admin-maintenance-state-on = On since { $since }, switched on by { $by }. Jobs still running: { $jobs }.
+admin-maintenance-note = Note (optional)
+admin-maintenance-note-hint = Shown in Admin while it is on, such as "upgrade to the next version".
+admin-maintenance-switch-on = Switch maintenance mode on
+admin-maintenance-switch-off = Switch maintenance mode off
+admin-maintenance-switched-on = Maintenance mode is on. Pages show the notice from their next load.
+admin-maintenance-switched-off = Maintenance mode is off. Changes are saved again and jobs run.
+admin-maintenance-open = Maintenance mode in Instance

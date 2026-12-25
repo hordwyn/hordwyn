@@ -441,3 +441,142 @@ impl Escape {
         &self.pool
     }
 }
+
+/// `cli maintenance ...` (#23, DEC-929): the same flag Admin > Instance switches. It
+/// connects without migrating: before an upgrade the old version's CLI switches it on.
+pub struct MaintenanceCli {
+    queue: jobs::PgQueue,
+    admin: PgAdminStore,
+}
+
+/// What `cli maintenance status` found.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MaintenanceReport {
+    pub state: Option<jobs::Maintenance>,
+    /// Jobs a worker still holds.
+    pub running: u64,
+}
+
+impl MaintenanceReport {
+    /// The exit code of `cli maintenance status`: 0 when it is on and no job runs (a backup
+    /// may start), 3 when it is on and jobs still run, 1 when it is off.
+    #[must_use]
+    pub fn exit_code(&self) -> i32 {
+        match (&self.state, self.running) {
+            (None, _) => 1,
+            (Some(_), 0) => 0,
+            (Some(_), _) => 3,
+        }
+    }
+
+    #[must_use]
+    pub fn text(&self) -> String {
+        match &self.state {
+            None => "maintenance mode is off".into(),
+            Some(m) => format!(
+                "maintenance mode is on since {} (by {}{}); jobs still running: {}",
+                m.since.to_rfc3339(),
+                m.by,
+                m.note
+                    .as_deref()
+                    .map(|n| format!(", note: {n}"))
+                    .unwrap_or_default(),
+                self.running
+            ),
+        }
+    }
+}
+
+/// How long `--wait` waits after the last job ended: longer than the web process takes to
+/// read the flag again plus a write request that passed just before.
+pub const MAINTENANCE_GRACE_SECS: u64 = api::admin::maintenance::POLL_SECS * 3;
+
+impl MaintenanceCli {
+    /// Connect with the server's configuration (no migration).
+    ///
+    /// # Errors
+    /// Unreachable database.
+    pub async fn open(cfg: &AppConfig) -> anyhow::Result<Self> {
+        let pool = store_pg::connect(&cfg.database.url, 2)
+            .await
+            .context("connect to Postgres")?;
+        let cipher: Arc<dyn app::ports::SecretCipher> = Arc::new(KeyRing::generate().0);
+        Ok(Self {
+            queue: jobs::PgQueue::new(pool.clone()),
+            admin: PgAdminStore::new(pool, cipher),
+        })
+    }
+
+    /// # Errors
+    /// Database errors (a database without migration 0005: upgrade first).
+    pub async fn status(&self) -> anyhow::Result<MaintenanceReport> {
+        let state = self.queue.maintenance().await.map_err(port)?;
+        let running = self.queue.running().await.map_err(port)?;
+        Ok(MaintenanceReport { state, running })
+    }
+
+    /// Switch it on (audit row `maintenance.on`); `false` when it was on already.
+    ///
+    /// # Errors
+    /// Database errors.
+    pub async fn on(&self, note: Option<&str>) -> anyhow::Result<bool> {
+        if note.is_some_and(|n| n.chars().count() > api::admin::maintenance::NOTE_MAX) {
+            bail!(
+                "the note has at most {} characters",
+                api::admin::maintenance::NOTE_MAX
+            );
+        }
+        let on = self
+            .queue
+            .maintenance_on("cli", note, chrono::Utc::now())
+            .await
+            .map_err(port)?;
+        if on {
+            self.audit("maintenance.on", json!({ "note": note }))
+                .await?;
+        }
+        Ok(on)
+    }
+
+    /// Switch it off (audit row `maintenance.off`); `false` when it was off already.
+    ///
+    /// # Errors
+    /// Database errors.
+    pub async fn off(&self) -> anyhow::Result<bool> {
+        let off = self.queue.maintenance_off().await.map_err(port)?;
+        if off {
+            self.audit("maintenance.off", json!({})).await?;
+        }
+        Ok(off)
+    }
+
+    /// Wait until no job runs, then [`MAINTENANCE_GRACE_SECS`] more; `progress` is told the
+    /// running count while it waits.
+    ///
+    /// # Errors
+    /// Database errors, or maintenance mode was switched off meanwhile.
+    pub async fn wait(&self, progress: impl Fn(u64)) -> anyhow::Result<()> {
+        loop {
+            let r = self.status().await?;
+            if r.state.is_none() {
+                bail!("maintenance mode was switched off while waiting");
+            }
+            if r.running == 0 {
+                break;
+            }
+            progress(r.running);
+            tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+        }
+        tokio::time::sleep(std::time::Duration::from_secs(MAINTENANCE_GRACE_SECS)).await;
+        Ok(())
+    }
+
+    async fn audit(&self, action: &str, detail: Value) -> anyhow::Result<()> {
+        self.admin
+            .audit(&Escape::entry(action, None, detail))
+            .await
+            .map_err(|e| {
+                anyhow::anyhow!("{action}: done, but the audit row could not be written: {e}")
+            })
+    }
+}

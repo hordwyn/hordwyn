@@ -10,9 +10,10 @@ use contracts::admin::{
     AdminInviteCreatedDto, AdminInviteDto, AdminOverviewDto, AdminSourceDto, AdminUserDto,
     AskAdminDto, AuditPageDto, AuditQueryDto, BrandCardDto, CredentialInputDto, EvictionDto,
     HostingInputDto, InstanceSettingsDto, LicenceInputDto, LinkedIdentityDto, MailSettingsDto,
-    NewAdminInviteDto, NotificationDefaultsDto, OidcAdminDto, ReauthInputDto, ReauthStatusDto,
-    RecoveryCodesDto, RewrapDto, SecurityDto, SettingsPatchDto, SetupStateDto, SourceStatusPageDto,
-    SourceTestDto, SourceTestInputDto, StorageJobsDto, TotpEnrolmentDto, UserCredentialDto,
+    MaintenanceDto, MaintenanceInputDto, NewAdminInviteDto, NotificationDefaultsDto, OidcAdminDto,
+    ReauthInputDto, ReauthStatusDto, RecoveryCodesDto, RewrapDto, SecurityDto, SettingsPatchDto,
+    SetupStateDto, SourceStatusPageDto, SourceTestDto, SourceTestInputDto, StorageJobsDto,
+    TotpEnrolmentDto, UserCredentialDto,
 };
 use contracts::{ErrorDto, SessionDto, SignUpDto};
 use domain::user::Actor;
@@ -299,6 +300,20 @@ impl AdminBackend for WebAdmin {
     async fn confirm_key_backup(&self, token: &str) -> BResult<()> {
         let c = self.caller(token).await?;
         admin::confirm_key_backup(&self.0, c).await.map_err(err)
+    }
+
+    async fn maintenance(&self, token: &str) -> BResult<MaintenanceDto> {
+        let a = self.actor(token).await?;
+        admin::maintenance::status(&self.0, a).await.map_err(err)
+    }
+
+    async fn set_maintenance(
+        &self,
+        token: &str,
+        b: MaintenanceInputDto,
+    ) -> BResult<MaintenanceDto> {
+        let c = self.caller(token).await?;
+        admin::maintenance::set(&self.0, c, b).await.map_err(err)
     }
 
     async fn audit(&self, token: &str, q: AuditQueryDto) -> BResult<AuditPageDto> {

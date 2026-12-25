@@ -296,6 +296,33 @@ pub struct AdminOverviewDto {
     /// overview shows the reminder.
     #[serde(default)]
     pub key_backup: Option<KeyBackupDto>,
+    /// Set while the instance is in maintenance mode (#23): the overview's attention row.
+    #[serde(default)]
+    pub maintenance: Option<MaintenanceDto>,
+}
+
+/// Maintenance mode (#23): jobs paused, writes refused with `503`, reads served.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
+pub struct MaintenanceDto {
+    pub on: bool,
+    /// When it was switched on (RFC 3339); `None` while off.
+    pub since: Option<String>,
+    /// Who switched it on: an admin's user name or `cli`.
+    pub by: Option<String>,
+    pub note: Option<String>,
+    /// Jobs a worker still holds (they finish; no new job starts while it is on).
+    pub running_jobs: u64,
+}
+
+/// Switch maintenance mode on or off (`PUT /admin/maintenance`, fresh proof).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
+pub struct MaintenanceInputDto {
+    pub on: bool,
+    /// At most 500 characters; shown in Admin.
+    #[serde(default)]
+    pub note: Option<String>,
 }
 
 /// The secrets key an admin is asked to back up.

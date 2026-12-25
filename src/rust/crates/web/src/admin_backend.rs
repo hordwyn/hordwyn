@@ -8,9 +8,10 @@ use async_trait::async_trait;
 use contracts::admin::{
     AdminInviteCreatedDto, AdminInviteDto, AdminOverviewDto, AdminSourceDto, AdminUserDto,
     AskAdminDto, AuditPageDto, AuditQueryDto, BrandCardDto, EvictionDto, InstanceSettingsDto,
-    LinkedIdentityDto, MailSettingsDto, NewAdminInviteDto, NotificationDefaultsDto, OidcAdminDto,
-    ReauthInputDto, ReauthStatusDto, RecoveryCodesDto, RewrapDto, SecurityDto, SetupStateDto,
-    SourceStatusPageDto, SourceTestDto, StorageJobsDto, TotpEnrolmentDto, UserCredentialDto,
+    LinkedIdentityDto, MailSettingsDto, MaintenanceDto, MaintenanceInputDto, NewAdminInviteDto,
+    NotificationDefaultsDto, OidcAdminDto, ReauthInputDto, ReauthStatusDto, RecoveryCodesDto,
+    RewrapDto, SecurityDto, SetupStateDto, SourceStatusPageDto, SourceTestDto, StorageJobsDto,
+    TotpEnrolmentDto, UserCredentialDto,
 };
 use contracts::{SessionDto, SignUpDto};
 
@@ -106,6 +107,10 @@ pub trait AdminBackend: Send + Sync {
     async fn rewrap(&self, token: &str) -> BResult<RewrapDto>;
     /// "I have backed up the key" on the overview (gated, OPS-4).
     async fn confirm_key_backup(&self, token: &str) -> BResult<()>;
+    /// Maintenance mode (#23): the state, and the gated switch.
+    async fn maintenance(&self, token: &str) -> BResult<MaintenanceDto>;
+    async fn set_maintenance(&self, token: &str, b: MaintenanceInputDto)
+    -> BResult<MaintenanceDto>;
     async fn audit(&self, token: &str, q: AuditQueryDto) -> BResult<AuditPageDto>;
 
     // phase 3 (WP3-4): sign-in pages, linked sign-ins, Instance and Sign-in and SSO

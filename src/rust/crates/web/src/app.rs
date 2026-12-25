@@ -57,6 +57,9 @@ pub struct ClientConfig {
     pub docs_url: Option<String>,
     pub release_notes_url: Option<String>,
     pub security_url: Option<String>,
+    /// The instance is in maintenance mode (#23): every page shows the banner, writes are
+    /// refused with `503`.
+    pub maintenance: bool,
 }
 
 impl ClientConfig {
@@ -143,6 +146,7 @@ fn server_config() -> ClientConfig {
             .filter(|_| signed_in)
             .map(|u| u.replace("{version}", env!("CARGO_PKG_VERSION"))),
         security_url: brand.as_ref().and_then(|b| b.security_url.clone()),
+        maintenance: backend.as_ref().is_some_and(|b| b.maintenance()),
     }
 }
 

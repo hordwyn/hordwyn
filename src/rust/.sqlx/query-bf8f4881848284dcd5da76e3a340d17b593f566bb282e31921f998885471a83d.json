@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE instance_settings SET maintenance_since = NULL, maintenance_by = NULL,\n                 maintenance_note = NULL\n             WHERE id AND maintenance_since IS NOT NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "bf8f4881848284dcd5da76e3a340d17b593f566bb282e31921f998885471a83d"
+}

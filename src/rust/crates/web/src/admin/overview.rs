@@ -148,6 +148,14 @@ fn OverviewBody() -> impl IntoView {
                     </Attention>
                 })}
                 {o.key_backup.clone().map(|k| view! { <KeyBackup k=k data=data message=backup_message/> })}
+                {o.maintenance.clone().map(|m| view! {
+                    <div data-testid="maintenance-attention">
+                        <Alert variant=AlertVariant::Warning role=AlertRole::None class="mb-6 max-w-3xl" title=t("admin-maintenance-title")>
+                            {use_i18n().t_args("admin-maintenance-state-on", &[("by", m.by.unwrap_or_default().into()), ("since", m.since.unwrap_or_default().into()), ("jobs", m.running_jobs.into())])}
+                            " " <a class="underline" href="/admin/instance">{t("admin-maintenance-open")}</a>
+                        </Alert>
+                    </div>
+                })}
                 {o.hosted_banner.then(|| view! {
                     <Alert variant=AlertVariant::Info role=AlertRole::None class="mb-6 max-w-3xl">
                         {t("admin-overview-hosted")} " " <a class="underline" href="/admin/sources">{t("admin-nav-sources")}</a>

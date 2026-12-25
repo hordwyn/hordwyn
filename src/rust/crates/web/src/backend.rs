@@ -98,6 +98,10 @@ pub trait Backend: Send + Sync {
     fn session_cookie(&self) -> String;
     fn secure_cookies(&self) -> bool;
     fn session_days(&self) -> u32;
+    /// Is the instance in maintenance mode (#23)? Every page shows a banner then.
+    fn maintenance(&self) -> bool {
+        false
+    }
 
     async fn me(&self, token: &str) -> Option<UserDto>;
     /// The shell's view of the session; `None` when the token is not a valid session.

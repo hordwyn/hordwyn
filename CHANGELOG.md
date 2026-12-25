@@ -136,6 +136,15 @@ security updates of libraries. Three database migrations, 0002, 0003 and 0004, a
   runs of one import no longer both work through the file (the second waits and finishes
   what is left); a refresh run twice no longer pins a cover for ever. Migration 0005 (#32,
   DEC-928).
+- Maintenance mode before an upgrade or a backup (#23, DEC-929): `cli maintenance on
+  [--note <text>] [--wait] | off | status` or the switch in Admin > Instance (fresh proof,
+  audited). While it is on, no background job starts, every change is refused with `503`
+  and `Retry-After` (REST, server functions, the sync push, the watched webhook), pages can
+  be read and people can sign in; every page shows a notice, a one-click log waits in the
+  browser and is sent afterwards, and Admin > Overview has an attention row. It survives a
+  restart, so a new version starts in it. Operations > Upgrade switches it on before the
+  dump and off after the check. REST: `GET` and `PUT /admin/maintenance`; the admin overview
+  carries `maintenance`. Migration 0005.
 
 ## [1.0.1] - 2026-11-19
 

@@ -9,10 +9,12 @@
 #![deny(unsafe_code)]
 
 mod admin;
+mod maintenance;
 mod queue;
 mod worker;
 
 pub use admin::{CronEntry, DeadJob, LaneCounts};
+pub use maintenance::{Maintenance, RUNS_IN_MAINTENANCE};
 pub use queue::{Job, PgQueue, QueueError, backoff};
 pub use worker::{Handler, Worker, WorkerConfig};
 

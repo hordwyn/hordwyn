@@ -9,6 +9,7 @@ pub mod editions_match;
 pub mod escape;
 mod handlers;
 pub mod infra;
+pub mod maintenance;
 mod outbound;
 pub mod read_timeout;
 pub mod security_headers;
@@ -630,6 +631,10 @@ impl Server {
             read_timeout::layer,
         ))
         .layer(axum::middleware::from_fn_with_state(
+            self.maintenance_flag(),
+            maintenance::guard,
+        ))
+        .layer(axum::middleware::from_fn_with_state(
             csrf::public_origin(&self.config.server.public_url),
             csrf::guard,
         ))
@@ -647,6 +652,38 @@ impl Server {
     #[must_use]
     pub fn worker(&self) -> jobs::Worker {
         handlers::worker(self)
+    }
+
+    /// The maintenance flag the middleware reads (#23); one that is never on without the
+    /// admin area.
+    #[must_use]
+    pub fn maintenance_flag(&self) -> Arc<api::admin::maintenance::Flag> {
+        self.api
+            .admin
+            .as_ref()
+            .map_or_else(Arc::default, |a| a.maintenance.clone())
+    }
+
+    /// Read the maintenance flag from the database every
+    /// [`api::admin::maintenance::POLL_SECS`] until `stop` (the web role): a switch by the
+    /// CLI or another process reaches the middleware within that time.
+    pub async fn run_maintenance_watch(&self, stop: CancellationToken) {
+        let Some(a) = self.api.admin.clone() else {
+            return;
+        };
+        let every = Duration::from_secs(api::admin::maintenance::POLL_SECS);
+        loop {
+            tokio::select! {
+                () = stop.cancelled() => break,
+                () = tokio::time::sleep(every) => {}
+            }
+            let was = a.maintenance.is_on();
+            match api::admin::maintenance::refresh(&a).await {
+                Ok(on) if on != was => tracing::warn!(on, "maintenance mode switched"),
+                Ok(_) => {}
+                Err(e) => tracing::warn!(error = %e, "reading the maintenance flag failed"),
+            }
+        }
     }
 
     /// Register the cron entries of the admin jobs (audit retention, re-wrap); the worker

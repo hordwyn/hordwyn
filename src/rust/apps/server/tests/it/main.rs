@@ -26,6 +26,7 @@ mod item_page;
 mod latency;
 mod library_page;
 mod load;
+mod maintenance;
 mod manual;
 mod member_pin;
 mod notifications;

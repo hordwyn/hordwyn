@@ -42,7 +42,7 @@ export default defineConfig({
       name: "chromium",
       use: { ...devices["Desktop Chrome"] },
       dependencies: ["setup"],
-      testIgnore: /(signin|contact)\.spec\.ts/,
+      testIgnore: /(signin|contact|maintenance)\.spec\.ts/,
     },
     // the operator contact is an instance setting the other specs need (Wikidata, board games):
     // the spec that takes it away runs alone, after them, and puts it back
@@ -60,6 +60,15 @@ export default defineConfig({
       use: { ...devices["Desktop Chrome"] },
       dependencies: ["contact"],
       testMatch: /signin\.spec\.ts/,
+      fullyParallel: false,
+    },
+    // maintenance mode refuses every write of every spec while it is on (#23): its spec runs
+    // alone, last, and switches it off again
+    {
+      name: "maintenance",
+      use: { ...devices["Desktop Chrome"] },
+      dependencies: ["sso"],
+      testMatch: /maintenance\.spec\.ts/,
       fullyParallel: false,
     },
   ],

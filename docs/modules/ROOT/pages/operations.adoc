@@ -46,13 +46,26 @@ The routine procedure for every release. Before it:
 * Read the release notes of every version between the one you run and the new one, oldest
   first (xref:releases/index.adoc[Releases]). Their "Upgrade steps, release-specific" say
   what a release needs beyond these steps, and when.
-* Upgrade a copy first: xref:staging.adoc[Staging]. Its checklist is the check of step 6.
+* Upgrade a copy first: xref:staging.adoc[Staging]. Its checklist is the check of step 5.
 
 Then, in the production checkout:
 
-. Take the backup of the Backup section first, at least the database dump and the secrets
-  key. It is the only way back: an older build refuses to start on a database a newer build
-  has migrated.
+. Switch maintenance mode on, then take the backup of the Backup section, at least the
+  database dump and the secrets key. It is the only way back: an older build refuses to
+  start on a database a newer build has migrated.
++
+[source,shell]
+----
+dc exec app cli maintenance on --note "upgrade" --wait
+dc exec app cli maintenance status   # exit code 0: on, and no job runs
+----
++
+In maintenance mode no background job starts and every change is refused (`503`, the
+pages show a notice; a logged step waits in the browser and is sent afterwards), while
+pages can be read and people can sign in. `--wait` returns once the running jobs have
+finished, so the dump holds everything entered until then. Admins can switch it in Admin >
+Instance too. A version before 1.2.0 has no maintenance mode: take the backup at a quiet
+moment instead.
 . Get the new version: `git fetch --tags`, `git checkout vX.Y.Z`, then set the same version
   in `config/.env` (`APP_IMAGE=registry.gitlab.com/hordwyn/hordwyn:X.Y.Z`) and `dc pull`.
   The old containers keep running until step 4. When you build the image yourself
@@ -73,14 +86,16 @@ new image while the old containers are still up.
   database and the blob store. If you start worker containers by another route than this
   compose file, stop them before this step and start them from the new image. The
   migrations run before the port opens; `dc logs -f app` shows each one and then
-  `listening`.
-. Do the release-specific steps of the release notes that come after the start (for
-  example `dc exec app cli reindex` when a note asks for it).
+  `listening`. The new version starts in maintenance mode (it is kept in the database).
 . Check: sign in, open a title, search for one. Nobody needs a hard reload after an
   upgrade: the files of the application bundle under `/pkg` carry a hash of their content
   in their names, a page is never stored by the browser and names the files of the build
   that rendered it. A tab that was open during the upgrade runs the old bundle until it is
   reloaded.
+. Switch maintenance mode off (`dc exec app cli maintenance off`, or in Admin > Instance),
+  then do the release-specific steps of the release notes that come after the start (for
+  example `dc exec app cli reindex` when a note asks for it; queued work runs once jobs
+  run again).
 
 The way back is its own section, "Going back".
 
@@ -103,6 +118,8 @@ dc exec -T postgres pg_restore --no-owner -U app -d app < backup/app-<date>.dump
 . Go back to the version you came from and start it: `git checkout <version>`, set
   `APP_IMAGE` in `config/.env` back to that version, `dc pull`, `dc up -d --no-build` (with
   a self-built image: `dc build`, `dc up -d`). The rest of `config/.env` stays as it is.
+. A dump taken in maintenance mode starts in it: check the instance, then
+  `dc exec app cli maintenance off`.
 . The search index may still list titles added after the dump; `dc exec app cli reindex
   --clear` rebuilds it.
 
