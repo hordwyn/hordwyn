@@ -145,12 +145,12 @@ test:
   stage: test
   rules: !reference [.code-rules, rules]
   services:
-    - name: postgres:18.6-alpine
+    - name: postgres:18.7-alpine
       alias: postgres
       # throwaway test database: no disk syncing; the runner host's disk made COMMITs take
       # seconds and timed out e2e waits (OT-39, #33). The tests check the same things.
       command: ["postgres", "-c", "fsync=off", "-c", "synchronous_commit=off", "-c", "full_page_writes=off"]
-    - name: getmeili/meilisearch:v1.56.1
+    - name: getmeili/meilisearch:v1.60.2
       alias: meilisearch
     # S3-compatible test server (RustFS, DEC-202). The console stays enabled so both exposed
     # ports (9000, 9001) open and the runner's service readiness wait succeeds.
@@ -193,7 +193,7 @@ upgrade-test:
   extends: .rust
   stage: test
   services:
-    - name: postgres:18.6-alpine
+    - name: postgres:18.7-alpine
       alias: postgres
       # throwaway test database: no disk syncing; the runner host's disk made COMMITs take
       # seconds and timed out e2e waits (OT-39, #33). The tests check the same things.
@@ -221,7 +221,7 @@ e2e:
   stage: test
   rules: !reference [.heavy-rules, rules]
   services:
-    - name: postgres:18.6-alpine
+    - name: postgres:18.7-alpine
       alias: postgres
       # throwaway test database: no disk syncing; the runner host's disk made COMMITs take
       # seconds and timed out e2e waits (OT-39, #33). The tests check the same things.

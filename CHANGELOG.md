@@ -10,6 +10,18 @@ Every change that is merged after v1 adds its line under "Unreleased" in the sam
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-26
+
+A patch release: newer database and search images after a container scan of 1.1.0. No
+database migration; the search index is rebuilt once (release notes, upgrade steps).
+
+### Security
+
+- The compose file and CI use `postgres:18.7-alpine` (was 18.6) and
+  `getmeili/meilisearch:v1.60.2` (was v1.56.1): the old images carried known
+  vulnerabilities in their system libraries (Go standard library, krb5, zlib, busybox,
+  OpenSSL, libxml2, libxslt) and in PostgreSQL 18.6 (DEC-934).
+
 ## [1.1.0] - 2026-12-25
 
 A minor release (GitLab milestone 1.1.0): book editions (#20), episode names in each
