@@ -10,6 +10,36 @@ Every change that is merged after v1 adds its line under "Unreleased" in the sam
 
 ## [Unreleased]
 
+### Maintenance (1.2.0)
+
+- CI: the test databases log lock waits, the browser-test job also slow statements,
+  checkpoints and I/O pressure; the two big build jobs (`leptos-build`, `docker-image`) no
+  longer run at the same time on the shared runner (#33, DEC-927).
+- Background jobs are safe to run twice (a job runs again when its worker is slow or
+  crashed): the daily usage summary is logged once per day and catches up on days the worker
+  was down; the nightly re-encryption writes its audit row only when it moved a value; two
+  runs of one import no longer both work through the file (the second waits and finishes
+  what is left); a refresh run twice no longer pins a cover for ever. Migration 0005 (#32,
+  DEC-928).
+- Maintenance mode before an upgrade or a backup (#23, DEC-929): `cli maintenance on
+  [--note <text>] [--wait] | off | status` or the switch in Admin > Instance (fresh proof,
+  audited). While it is on, no background job starts, every change is refused with `503`
+  and `Retry-After` (REST, server functions, the sync push, the watched webhook), pages can
+  be read and people can sign in; every page shows a notice, a one-click log waits in the
+  browser and is sent afterwards, and Admin > Overview has an attention row. It survives a
+  restart, so a new version starts in it. Operations > Upgrade switches it on before the
+  dump and off after the check. REST: `GET` and `PUT /admin/maintenance`; the admin overview
+  carries `maintenance`. Migration 0005.
+- Episode names: a show whose source cannot answer (switched off, without its key, or the
+  show is gone there) is asked about after 6 hours, then 12, up to once a month, instead of
+  every hour at the head of the sweep, so it no longer keeps other shows from getting their
+  names (code review round 3, R3-02 part 2, DEC-930, migration 0005).
+- Time zones come from the tz database built into the release (jiff) instead of chrono-tz,
+  so local days, statistics buckets, goals, quiet hours and digest times no longer depend
+  on the container image; tests pin the rules across clock changes, and timestamps on the
+  REST API keep their spelling (#31 part 1, DEC-931). The chrono-tz advisory exception is
+  gone; chrono's stays while sign-in through an identity provider needs it.
+
 ## [1.1.0] - 2026-12-25
 
 A minor release (GitLab milestone 1.1.0): book editions (#20), episode names in each
@@ -124,36 +154,6 @@ security updates of libraries. Three database migrations, 0002, 0003 and 0004, a
 - "Copy to my log" on a shared row now turns the row into "In your log" and offers no second
   copy, also after a reload; the copy is with the person who logged it when you have them in
   People, with their score and result, and it is not shared back to them (#35, DEC-867).
-
-### Maintenance (1.2.0)
-
-- CI: the test databases log lock waits, the browser-test job also slow statements,
-  checkpoints and I/O pressure; the two big build jobs (`leptos-build`, `docker-image`) no
-  longer run at the same time on the shared runner (#33, DEC-927).
-- Background jobs are safe to run twice (a job runs again when its worker is slow or
-  crashed): the daily usage summary is logged once per day and catches up on days the worker
-  was down; the nightly re-encryption writes its audit row only when it moved a value; two
-  runs of one import no longer both work through the file (the second waits and finishes
-  what is left); a refresh run twice no longer pins a cover for ever. Migration 0005 (#32,
-  DEC-928).
-- Maintenance mode before an upgrade or a backup (#23, DEC-929): `cli maintenance on
-  [--note <text>] [--wait] | off | status` or the switch in Admin > Instance (fresh proof,
-  audited). While it is on, no background job starts, every change is refused with `503`
-  and `Retry-After` (REST, server functions, the sync push, the watched webhook), pages can
-  be read and people can sign in; every page shows a notice, a one-click log waits in the
-  browser and is sent afterwards, and Admin > Overview has an attention row. It survives a
-  restart, so a new version starts in it. Operations > Upgrade switches it on before the
-  dump and off after the check. REST: `GET` and `PUT /admin/maintenance`; the admin overview
-  carries `maintenance`. Migration 0005.
-- Episode names: a show whose source cannot answer (switched off, without its key, or the
-  show is gone there) is asked about after 6 hours, then 12, up to once a month, instead of
-  every hour at the head of the sweep, so it no longer keeps other shows from getting their
-  names (code review round 3, R3-02 part 2, DEC-930, migration 0005).
-- Time zones come from the tz database built into the release (jiff) instead of chrono-tz,
-  so local days, statistics buckets, goals, quiet hours and digest times no longer depend
-  on the container image; tests pin the rules across clock changes, and timestamps on the
-  REST API keep their spelling (#31 part 1, DEC-931). The chrono-tz advisory exception is
-  gone; chrono's stays while sign-in through an identity provider needs it.
 
 ## [1.0.1] - 2026-11-19
 
