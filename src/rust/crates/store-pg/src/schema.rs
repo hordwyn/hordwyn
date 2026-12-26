@@ -96,6 +96,8 @@ fn sections() -> Vec<(&'static str, Order, String)> {
              AND c.relkind IN ('r', 'p', 'v', 'm', 'f') AND c.relname <> '_sqlx_migrations'"
                 .into(),
         ),
+        // column options without the entries Postgres keeps for itself (`pg_*`: 18.7 stores
+        // `pg_attver=<n>`, different in every database; DEC-935)
         (
             "columns",
             Order::Query,
@@ -106,7 +108,8 @@ fn sections() -> Vec<(&'static str, Order, String)> {
              || COALESCE(' default ' || pg_get_expr(d.adbin, d.adrelid), '') \
              || CASE a.attidentity WHEN 'a' THEN ' identity always' WHEN 'd' THEN ' identity by default' ELSE '' END \
              || CASE a.attgenerated WHEN 's' THEN ' generated stored' WHEN 'v' THEN ' generated virtual' ELSE '' END \
-             || COALESCE(' with ' || array_to_string(a.attoptions, ','), '') \
+             || COALESCE(' with ' || NULLIF(array_to_string(ARRAY(SELECT o FROM unnest(a.attoptions) o \
+             WHERE o NOT LIKE 'pg\\_%'), ','), ''), '') \
              FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid \
              JOIN pg_type t ON t.oid = a.atttypid \
              LEFT JOIN pg_collation co ON co.oid = a.attcollation \

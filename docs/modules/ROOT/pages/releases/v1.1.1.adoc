@@ -1,0 +1,54 @@
+= Release notes 1.1.1
+
+Released 2026-12-26, tag `v1.1.1`. Changes in detail: `CHANGELOG.md`, section 1.1.1.
+
+== Highlights
+
+* Security: the database and search images of the compose file move to newer builds. A
+  container scan of 1.1.0 found known vulnerabilities in the system libraries of
+  `postgres:18.6-alpine` and `getmeili/meilisearch:v1.56.1` (Go standard library, krb5,
+  zlib, busybox, OpenSSL, libxml2, libxslt, PostgreSQL 18.6 itself). 1.1.1 uses
+  `postgres:18.7-alpine` and `getmeili/meilisearch:v1.60.2` (DEC-934). The application
+  image and the application are unchanged.
+
+== Upgrade steps, routine
+
+From 1.1.0: the steps of xref:operations.adoc#_upgrade[Operations, Upgrade]. In short: backup
+(database dump and secrets key), `git fetch --tags` and `git checkout v1.1.1`,
+`APP_IMAGE=...:1.1.1` in `config/.env` and `dc pull`, then the steps below.
+
+== Upgrade steps, release-specific
+
+Database migrations of this release: none.
+
+Other steps, in the order they are needed:
+
+. Postgres 18.6 to 18.7 is a minor update of the same major version: the new image starts on
+  the existing data volume, no dump and restore is needed.
+. Meilisearch 1.56 to 1.60 changes its on-disk format; the search index is not data of its
+  own (it is rebuilt from the database), so the index volume is emptied and rebuilt:
++
+[source,shell]
+----
+dc rm -sf app meilisearch                 # stop and remove both containers (volumes stay)
+docker volume ls | grep meili            # the index volume; tracker_meili-data by default
+docker volume rm tracker_meili-data
+dc up -d --no-build
+dc exec app cli reindex --clear --now
+----
++
+Search answers from the database while the index is empty; the rebuild takes about a minute
+for a few thousand items.
+
+Skipping versions: from 1.0.x, upgrade to 1.1.0 first (its migrations and steps), then
+follow these steps; or go straight to 1.1.1 with the steps of both release notes.
+
+== Known issues
+
+* The known issues of xref:releases/v1.1.0.adoc[1.1.0] apply unchanged.
+
+== Rollback
+
+Back to 1.1.0: `git checkout v1.1.0`, `APP_IMAGE=...:1.1.0`, and the Meilisearch step above
+again (1.56 cannot read the index of 1.60). Postgres 18.7 data is read by 18.6 (same major
+version); still, take the dump of the first upgrade step.

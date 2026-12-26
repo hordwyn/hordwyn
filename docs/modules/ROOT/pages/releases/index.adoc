@@ -9,6 +9,10 @@ lists the changes of every version in one file
 |===
 |Version |Date |Notes
 
+|1.1.1
+|2026-12-26
+|xref:releases/v1.1.1.adoc[Release notes 1.1.1]: newer database and search images (security).
+
 |1.1.0
 |2026-12-25
 |xref:releases/v1.1.0.adoc[Release notes 1.1.0]: book editions, episode names in each
