@@ -15,7 +15,13 @@ export async function hydrated(page: Page) {
 }
 
 export async function expectNoA11yViolations(page: Page, where = "") {
+  // axe measures the colours on screen: in the middle of a colour transition (a button that
+  // was just pressed) it reads an in-between colour (DEC-936). With reduced motion the app's
+  // transitions take 1 ms (input.css), so the check sees the colours a person ends up with.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   const results = await new AxeBuilder({ page }).withTags(WCAG_A_AA).analyze();
+  await page.emulateMedia({ reducedMotion: null });
   expect(
     results.violations.map(
       (v) => `${where} ${v.id}: ${v.help} -> ${v.nodes.map((n) => `${n.target.join(" ")} ${n.failureSummary ?? ""}`).join("; ")}`,
