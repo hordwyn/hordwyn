@@ -2707,6 +2707,7 @@ connections-connect = Connect a server
 connections-list = Connected servers
 connections-kind = Server
 connections-url = Address
+connections-url-placeholder = https://abs.example.org
 connections-url-hint = For example https://abs.example.org. A server in your home network works only when the person who runs this app has allowed it.
 connections-key = API key
 connections-key-hint = Ask your Audiobookshelf admin for an API key for your user, or make one yourself if you are the admin.

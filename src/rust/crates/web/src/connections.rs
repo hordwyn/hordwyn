@@ -142,7 +142,7 @@ fn ConnectForm(
                 <Select id="cs-kind" value=kind options=options/>
             </FormField>
             <FormField id="cs-url" label=t("connections-url") description=t("connections-url-hint")>
-                <Input id="cs-url" value=url placeholder="https://abs.example.org" autocomplete="url"
+                <Input id="cs-url" value=url placeholder=t("connections-url-placeholder") autocomplete="url"
                     described_by=field_described_by("cs-url")/>
             </FormField>
             <FormField id="cs-key" label=t("connections-key")

@@ -110,6 +110,8 @@ const WEB_FAMILIES: &[&str] = &[
     "names-lang-",
     // #19: how sessions of linked people arrive (`auto`, `ask`, `hide`)
     "sharing-receive-",
+    // the category of a problem with a connected server (package F)
+    "connections-problem-",
 ];
 
 #[test]
