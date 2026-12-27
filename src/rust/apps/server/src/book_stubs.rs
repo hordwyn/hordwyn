@@ -1104,6 +1104,7 @@ mod tests {
             complete: false,
             popularity: None,
             edition: None,
+            titles: Vec::new(),
         };
         let austen = [row(&["Jane Austen", "A. Editor"])];
         assert!(pick("Persuasion", None, Some("jane austen"), &austen).is_ok());

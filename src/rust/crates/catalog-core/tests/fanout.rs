@@ -200,6 +200,7 @@ impl Search for IsbnSource {
                 language: Some("eng".into()),
                 cover_url: None,
             }),
+            titles: Vec::new(),
         }])
     }
 }

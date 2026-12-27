@@ -167,6 +167,7 @@ async fn the_episode_names_job_queues_library_shows_without_names() {
                     connector: "tmdb".into(),
                     languages: Vec::new(),
                     wanted: None,
+                    names: std::collections::BTreeMap::new(),
                     episodes: vec![domain::catalog::CatalogEpisode::new(
                         1,
                         1,

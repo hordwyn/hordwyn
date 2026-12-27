@@ -44,6 +44,9 @@ pub struct State {
     pub game_groups: HashMap<GameGroupId, GameGroup>,
     /// Fetched seasons per item, by season number (WP4-7).
     pub episodes: HashMap<ItemId, std::collections::BTreeMap<u32, EpisodeSeason>>,
+    /// Other titles per item: (source, title).
+    pub item_titles: HashMap<ItemId, Vec<(String, domain::catalog::ItemTitle)>>,
+    pub user_titles: Vec<domain::catalog::UserTitle>,
     /// The episode-name sweep: when it last picked a show and the picks in a row that did not
     /// settle it (R3-02 part 2).
     pub episode_sweeps: HashMap<ItemId, (domain::Timestamp, u32)>,
@@ -419,6 +422,7 @@ impl CatalogRepo for MemStore {
         let mut s = self.state();
         s.provider_data_at.remove(&id);
         s.episodes.remove(&id);
+        s.item_titles.remove(&id);
         let Some(item) = s.catalog.get_mut(&id) else {
             return Ok(None);
         };
@@ -644,6 +648,7 @@ impl CatalogRepo for MemStore {
                             .episodes
                             .iter()
                             .any(|e| languages.iter().any(|l| !e.titles.contains_key(l)))
+                        || languages.iter().any(|l| !season.names.contains_key(l))
                 })
             })
             .filter_map(|(id, seasons)| Some((seasons.values().map(|x| x.fetched_at).min()?, *id)))
@@ -780,6 +785,82 @@ impl CatalogRepo for MemStore {
             .retain(|(_, u), end| *u != user || *end >= now);
         s.item_watchers.insert((id, user), until);
         Ok(())
+    }
+
+    async fn item_titles(
+        &self,
+        ids: &[ItemId],
+    ) -> RepoResult<Vec<(ItemId, domain::catalog::ItemTitle)>> {
+        let s = self.state();
+        Ok(ids
+            .iter()
+            .flat_map(|id| {
+                s.item_titles
+                    .get(id)
+                    .into_iter()
+                    .flatten()
+                    .map(move |(_, t)| (*id, t.clone()))
+            })
+            .collect())
+    }
+
+    async fn put_item_titles(
+        &self,
+        item: ItemId,
+        source: &str,
+        titles: &[domain::catalog::ItemTitle],
+        _at: domain::Timestamp,
+    ) -> RepoResult<()> {
+        let mut s = self.state();
+        if !s.catalog.contains_key(&item) {
+            return Ok(());
+        }
+        let rows = s.item_titles.entry(item).or_default();
+        rows.retain(|(src, _)| src != source);
+        for t in titles {
+            if !rows.iter().any(|(src, x)| src == source && x == t) {
+                rows.push((source.to_string(), t.clone()));
+            }
+        }
+        Ok(())
+    }
+
+    async fn user_titles(
+        &self,
+        user: UserId,
+        items: Option<&[ItemId]>,
+    ) -> RepoResult<Vec<domain::catalog::UserTitle>> {
+        let mut out: Vec<_> = self
+            .state()
+            .user_titles
+            .iter()
+            .filter(|t| t.user_id == user && items.is_none_or(|i| i.contains(&t.item_id)))
+            .cloned()
+            .collect();
+        out.sort_by(|a, b| {
+            (a.item_id, a.created_at, &a.title).cmp(&(b.item_id, b.created_at, &b.title))
+        });
+        Ok(out)
+    }
+
+    async fn add_user_title(&self, t: &domain::catalog::UserTitle) -> RepoResult<bool> {
+        let mut s = self.state();
+        if s.user_titles
+            .iter()
+            .any(|x| x.user_id == t.user_id && x.item_id == t.item_id && x.title == t.title)
+        {
+            return Ok(false);
+        }
+        s.user_titles.push(t.clone());
+        Ok(true)
+    }
+
+    async fn remove_user_title(&self, user: UserId, item: ItemId, title: &str) -> RepoResult<bool> {
+        let mut s = self.state();
+        let before = s.user_titles.len();
+        s.user_titles
+            .retain(|x| !(x.user_id == user && x.item_id == item && x.title == title));
+        Ok(s.user_titles.len() < before)
     }
 }
 

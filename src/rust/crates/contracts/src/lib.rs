@@ -285,6 +285,21 @@ pub struct SearchResponseDto {
     /// Kind groups of the query with no working source at all.
     #[serde(default)]
     pub groups_without_source: Vec<String>,
+    /// Named seasons of the local results the query names (#12 B: "Indigo League" finds
+    /// Pokemon, season 1), or a season the searcher's own title stands for (#12 C);
+    /// choosing one opens the item at that season.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub seasons: Vec<SeasonHitDto>,
+}
+
+/// A season found by its name (#12 B) or by the searcher's own title (#12 C).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
+pub struct SeasonHitDto {
+    pub item_id: String,
+    pub season: u32,
+    /// The season's name in the searcher's title language, else the one that matched.
+    pub name: String,
 }
 
 /// Payload of a `search.results` event.

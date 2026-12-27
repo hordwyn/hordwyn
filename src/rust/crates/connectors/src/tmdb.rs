@@ -6,7 +6,7 @@ use catalog_core::{
     Details, DetailsRequest, ImageKind, ImageRef, KeySlot, RateLimit, Search, SearchRequest,
     Snapshot,
 };
-use domain::catalog::{CatalogEpisode, ExternalId};
+use domain::catalog::{CatalogEpisode, ExternalId, ItemTitle};
 use kinds::builtin::{MovieAttributes, SeasonInfo, ShowAttributes};
 use serde::Deserialize;
 
@@ -60,6 +60,7 @@ impl Tmdb {
                 Capability::Details,
                 Capability::Images,
                 Capability::Episodes,
+                Capability::Translations,
             ],
             rate_limit: RateLimit { per_second: 20, burst: 10, max_concurrency: 8 },
             auth: Auth::Bearer { env: API_KEY_ENV.into() },
@@ -168,6 +169,10 @@ struct MovieDetails {
     poster_path: Option<String>,
     backdrop_path: Option<String>,
     vote_count: Option<u32>,
+    #[serde(default)]
+    translations: Option<Translations>,
+    #[serde(default)]
+    alternative_titles: Option<AlternativeTitles>,
 }
 
 #[derive(Deserialize)]
@@ -182,6 +187,9 @@ struct Season {
 /// are read (WP4-7, issue #10, docs/connectors/tmdb.md).
 #[derive(Deserialize)]
 struct SeasonDetails {
+    /// The season's name in the asked language (#12 B); "Season 1" when it has none.
+    #[serde(default)]
+    name: Option<String>,
     #[serde(default)]
     episodes: Vec<SeasonEpisode>,
 }
@@ -212,6 +220,84 @@ struct ShowDetails {
     poster_path: Option<String>,
     backdrop_path: Option<String>,
     vote_count: Option<u32>,
+    #[serde(default)]
+    translations: Option<Translations>,
+    #[serde(default)]
+    alternative_titles: Option<AlternativeTitles>,
+}
+
+/// `translations` appended to the details call (`append_to_response`, L5): every language
+/// TMDB has, as language and country; `data.title` (movies) or `data.name` (shows), often
+/// empty.
+#[derive(Deserialize, Default)]
+struct Translations {
+    #[serde(default)]
+    translations: Vec<Translation>,
+}
+
+#[derive(Deserialize)]
+struct Translation {
+    iso_639_1: Option<String>,
+    iso_3166_1: Option<String>,
+    #[serde(default)]
+    data: TranslationData,
+}
+
+#[derive(Deserialize, Default)]
+struct TranslationData {
+    title: Option<String>,
+    name: Option<String>,
+}
+
+/// `alternative_titles` appended to the details call (#12 A): `titles` for movies,
+/// `results` for shows; a country, no language.
+#[derive(Deserialize, Default)]
+struct AlternativeTitles {
+    #[serde(default)]
+    titles: Vec<AlternativeTitle>,
+    #[serde(default)]
+    results: Vec<AlternativeTitle>,
+}
+
+#[derive(Deserialize)]
+struct AlternativeTitle {
+    iso_3166_1: Option<String>,
+    title: Option<String>,
+}
+
+/// The other titles of a details answer: translations in the offered languages (an empty
+/// one: TMDB has none in that language and country) and the alternative titles.
+fn other_titles(
+    translations: Option<Translations>,
+    alternatives: Option<AlternativeTitles>,
+) -> Vec<ItemTitle> {
+    let mut out = Vec::new();
+    for t in translations.unwrap_or_default().translations {
+        let Some(language) = t
+            .iso_639_1
+            .as_deref()
+            .and_then(domain::language::content_language)
+        else {
+            continue;
+        };
+        let text = t.data.title.or(t.data.name).unwrap_or_default();
+        out.push(ItemTitle::translation(
+            language,
+            t.iso_3166_1.as_deref().unwrap_or_default(),
+            &text,
+        ));
+    }
+    let alternatives = alternatives.unwrap_or_default();
+    for a in alternatives.titles.into_iter().chain(alternatives.results) {
+        if let Some(title) = non_empty(a.title) {
+            out.push(ItemTitle::alternative(
+                "",
+                a.iso_3166_1.as_deref().unwrap_or_default(),
+                &title,
+            ));
+        }
+    }
+    out
 }
 
 fn snake(s: &str) -> String {
@@ -273,6 +359,7 @@ impl Search for Tmdb {
                     complete: false,
                     popularity: h.vote_count.map(f64::from),
                     edition: None,
+                    titles: Vec::new(),
                 }
             })
             .collect())
@@ -284,7 +371,14 @@ impl Details for Tmdb {
     async fn details(&self, ctx: &Ctx, req: &DetailsRequest) -> Result<Snapshot, ConnectorError> {
         let path = Self::tmdb_path(&req.kind)?;
         let lang = req.language.as_deref().unwrap_or("en-US");
-        let url = self.url(&format!("/3/{path}/{}", req.id), &[("language", lang)])?;
+        // the other titles ride on the same request (L5, #12 A; 2 of the 20 appends allowed)
+        let url = self.url(
+            &format!("/3/{path}/{}", req.id),
+            &[
+                ("language", lang),
+                ("append_to_response", "translations,alternative_titles"),
+            ],
+        )?;
         if req.kind == "movie" {
             let m: MovieDetails = get_json(ctx, ID, "details", &url, self.headers()?).await?;
             let mut external_ids = vec![ExternalId::new(ID, m.id.to_string())];
@@ -307,6 +401,7 @@ impl Details for Tmdb {
                 complete: true,
                 popularity: m.vote_count.map(f64::from),
                 edition: None,
+                titles: other_titles(m.translations, m.alternative_titles),
             })
         } else {
             let s: ShowDetails = get_json(ctx, ID, "details", &url, self.headers()?).await?;
@@ -339,6 +434,7 @@ impl Details for Tmdb {
                 complete: true,
                 popularity: s.vote_count.map(f64::from),
                 edition: None,
+                titles: other_titles(s.translations, s.alternative_titles),
             })
         }
     }
@@ -362,6 +458,16 @@ impl catalog_core::Episodes for Tmdb {
         ctx: &Ctx,
         req: &catalog_core::EpisodesRequest,
     ) -> Result<Vec<CatalogEpisode>, ConnectorError> {
+        Ok(catalog_core::Episodes::season(self, ctx, req)
+            .await?
+            .episodes)
+    }
+
+    async fn season(
+        &self,
+        ctx: &Ctx,
+        req: &catalog_core::EpisodesRequest,
+    ) -> Result<catalog_core::SeasonAnswer, ConnectorError> {
         if req.kind != "show" {
             return Err(ConnectorError::Unsupported(format!("kind `{}`", req.kind)));
         }
@@ -376,7 +482,8 @@ impl catalog_core::Episodes for Tmdb {
             &[("language", req.language.as_deref().unwrap_or("en-US"))],
         )?;
         let s: SeasonDetails = get_json(ctx, ID, "season", &url, self.headers()?).await?;
-        Ok(s.episodes
+        let episodes = s
+            .episodes
             .into_iter()
             .map(|e| CatalogEpisode {
                 season: req.season,
@@ -389,7 +496,12 @@ impl catalog_core::Episodes for Tmdb {
                     .filter_map(|l| Some((l.clone(), non_empty(e.name.clone())?)))
                     .collect(),
             })
-            .collect())
+            .collect();
+        Ok(catalog_core::SeasonAnswer {
+            // only in the asked language: without one TMDB answers English
+            name: req.language.as_ref().and_then(|_| non_empty(s.name)),
+            episodes,
+        })
     }
 }
 

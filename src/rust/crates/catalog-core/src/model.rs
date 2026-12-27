@@ -136,6 +136,11 @@ pub struct Snapshot {
     /// item stays the work, the edition comes along.
     #[serde(default)]
     pub edition: Option<EditionSnapshot>,
+    /// The item's titles in other languages and its alternative titles, when the details
+    /// answer gives them (TMDB `translations`, `alternative_titles`; `TheTVDB` translations and
+    /// aliases; L5, #12 A).
+    #[serde(default)]
+    pub titles: Vec<domain::catalog::ItemTitle>,
 }
 
 /// What a connector knows about one edition of a book (issue #20); the app stores it as a
@@ -182,4 +187,12 @@ pub enum ConnectorError {
     Parse(String),
     #[error("unsupported: {0}")]
     Unsupported(String),
+}
+
+/// One season as a source answers it (#12 B): its name in the asked language, when it has
+/// one, and its episodes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SeasonAnswer {
+    pub name: Option<String>,
+    pub episodes: Vec<domain::catalog::CatalogEpisode>,
 }

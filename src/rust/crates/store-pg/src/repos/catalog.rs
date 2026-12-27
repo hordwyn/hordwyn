@@ -296,6 +296,12 @@ impl CatalogRepo for PgStore {
         .execute(&mut *tx)
         .await
         .map_err(be)?;
+        // the other titles are the source's too (review G-2); season names go with their
+        // seasons (foreign key cascade)
+        sqlx::query!("DELETE FROM catalog_item_titles WHERE item_id = $1", id.0)
+            .execute(&mut *tx)
+            .await
+            .map_err(be)?;
         record(&mut tx, "catalog_item", id.0, Op::Upsert, &[]).await?;
         // the library documents in the search index carry the title too
         sqlx::query!(
@@ -618,6 +624,177 @@ impl CatalogRepo for PgStore {
         .map_err(be)?;
         Ok(())
     }
+
+    async fn item_titles(&self, ids: &[ItemId]) -> Res<Vec<(ItemId, domain::catalog::ItemTitle)>> {
+        let ids: Vec<uuid::Uuid> = ids.iter().map(|i| i.0).collect();
+        let rows = sqlx::query!(
+            "SELECT item_id, type AS kind, language, country, title FROM catalog_item_titles
+             WHERE item_id = ANY($1) ORDER BY item_id, type, language, country, title",
+            &ids
+        )
+        .fetch_all(&self.pool)
+        .await
+        .map_err(be)?;
+        rows.into_iter()
+            .map(|r| {
+                let kind = domain::catalog::TitleType::parse(&r.kind)
+                    .ok_or_else(|| corrupt("title type", &r.kind))?;
+                Ok((
+                    ItemId(r.item_id),
+                    domain::catalog::ItemTitle {
+                        kind,
+                        language: r.language,
+                        country: r.country,
+                        title: r.title,
+                    },
+                ))
+            })
+            .collect()
+    }
+
+    async fn put_item_titles(
+        &self,
+        item: ItemId,
+        source: &str,
+        titles: &[domain::catalog::ItemTitle],
+        at: domain::Timestamp,
+    ) -> Res<()> {
+        let mut tx = self.begin().await?;
+        sqlx::query!(
+            "DELETE FROM catalog_item_titles WHERE item_id = $1 AND source = $2",
+            item.0,
+            source
+        )
+        .execute(&mut *tx)
+        .await
+        .map_err(be)?;
+        let (mut kinds, mut languages, mut countries, mut texts) =
+            (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+        for t in titles {
+            kinds.push(t.kind.as_str().to_string());
+            languages.push(t.language.clone());
+            countries.push(t.country.clone());
+            texts.push(t.title.clone());
+        }
+        sqlx::query!(
+            "INSERT INTO catalog_item_titles (item_id, source, type, language, country, title,
+                                              fetched_at)
+             SELECT $1, $2, k, l, c, t, $7
+             FROM UNNEST($3::text[], $4::text[], $5::text[], $6::text[]) AS x (k, l, c, t)
+             WHERE EXISTS (SELECT 1 FROM catalog_items WHERE id = $1)
+             ON CONFLICT DO NOTHING",
+            item.0,
+            source,
+            &kinds,
+            &languages,
+            &countries,
+            &texts,
+            at
+        )
+        .execute(&mut *tx)
+        .await
+        .map_err(be)?;
+        // the search documents carry the other titles (#12 A)
+        record(&mut tx, "catalog_item", item.0, Op::Upsert, &[]).await?;
+        sqlx::query!(
+            "INSERT INTO outbox (entity, entity_id, op, user_id)
+             SELECT 'library_entry', e.id, 'upsert', e.user_id
+             FROM library_entries e WHERE e.item_id = $1",
+            item.0
+        )
+        .execute(&mut *tx)
+        .await
+        .map_err(be)?;
+        tx.commit().await.map_err(be)
+    }
+
+    async fn user_titles(
+        &self,
+        user: UserId,
+        items: Option<&[ItemId]>,
+    ) -> Res<Vec<domain::catalog::UserTitle>> {
+        let ids: Option<Vec<uuid::Uuid>> = items.map(|i| i.iter().map(|x| x.0).collect());
+        let rows = sqlx::query!(
+            "SELECT item_id, title, season, created_at FROM user_item_titles
+             WHERE user_id = $1 AND ($2::uuid[] IS NULL OR item_id = ANY($2))
+             ORDER BY item_id, created_at, title",
+            user.0,
+            ids.as_deref()
+        )
+        .fetch_all(&self.pool)
+        .await
+        .map_err(be)?;
+        rows.into_iter()
+            .map(|r| {
+                Ok(domain::catalog::UserTitle {
+                    user_id: user,
+                    item_id: ItemId(r.item_id),
+                    title: r.title,
+                    season: crate::conv::to_u32(r.season)?,
+                    created_at: r.created_at,
+                })
+            })
+            .collect()
+    }
+
+    async fn add_user_title(&self, t: &domain::catalog::UserTitle) -> Res<bool> {
+        let mut tx = self.begin().await?;
+        let season = crate::conv::to_i32(t.season)?;
+        let added = sqlx::query!(
+            "INSERT INTO user_item_titles (user_id, item_id, title, season, created_at)
+             VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING",
+            t.user_id.0,
+            t.item_id.0,
+            t.title,
+            season,
+            t.created_at
+        )
+        .execute(&mut *tx)
+        .await
+        .map_err(be)?
+        .rows_affected()
+            > 0;
+        user_title_outbox(&mut tx, t.user_id, t.item_id).await?;
+        tx.commit().await.map_err(be)?;
+        Ok(added)
+    }
+
+    async fn remove_user_title(&self, user: UserId, item: ItemId, title: &str) -> Res<bool> {
+        let mut tx = self.begin().await?;
+        let removed = sqlx::query!(
+            "DELETE FROM user_item_titles WHERE user_id = $1 AND item_id = $2 AND title = $3",
+            user.0,
+            item.0,
+            title
+        )
+        .execute(&mut *tx)
+        .await
+        .map_err(be)?
+        .rows_affected()
+            > 0;
+        user_title_outbox(&mut tx, user, item).await?;
+        tx.commit().await.map_err(be)?;
+        Ok(removed)
+    }
+}
+
+/// The person's library document of the item carries their own titles (#12 C).
+async fn user_title_outbox(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    user: UserId,
+    item: ItemId,
+) -> Res<()> {
+    sqlx::query!(
+        "INSERT INTO outbox (entity, entity_id, op, user_id)
+         SELECT 'library_entry', e.id, 'upsert', e.user_id
+         FROM library_entries e WHERE e.user_id = $1 AND e.item_id = $2",
+        user.0,
+        item.0
+    )
+    .execute(&mut **tx)
+    .await
+    .map_err(be)?;
+    Ok(())
 }
 
 /// Per-episode release dates (WP4-7, the v1 baseline migration).
@@ -628,6 +805,7 @@ mod episodes {
     use domain::ids::ItemId;
 
     use crate::conv::{to_i32, to_u32};
+    use crate::tx::{Op, record};
     use crate::{PgStore, Res, be};
 
     fn int(v: u32) -> Res<i32> {
@@ -663,6 +841,21 @@ mod episodes {
         .fetch_all(&store.pool)
         .await
         .map_err(be)?;
+        let names = sqlx::query!(
+            "SELECT season, language, title FROM catalog_season_titles WHERE item_id = $1
+             ORDER BY season, language",
+            item.0
+        )
+        .fetch_all(&store.pool)
+        .await
+        .map_err(be)?;
+        let mut season_names: BTreeMap<u32, BTreeMap<String, String>> = BTreeMap::new();
+        for n in names {
+            season_names
+                .entry(uint(n.season)?)
+                .or_default()
+                .insert(n.language, n.title);
+        }
         let mut out = Vec::with_capacity(rows.len());
         for r in rows {
             let season = uint(r.season)?;
@@ -697,6 +890,7 @@ mod episodes {
                 fetched_at: r.fetched_at,
                 episodes,
                 titles_fetched,
+                names: season_names.remove(&season).unwrap_or_default(),
             });
         }
         Ok(out)
@@ -786,8 +980,54 @@ mod episodes {
             .execute(&mut *tx)
             .await
             .map_err(be)?;
+            put_names(&mut tx, item, s).await?;
+        }
+        if seasons
+            .iter()
+            .any(|s| s.names.values().any(|n| !n.is_empty()))
+        {
+            // season names are searchable (#12 B)
+            record(&mut tx, "catalog_item", item.0, Op::Upsert, &[]).await?;
         }
         tx.commit().await.map_err(be)
+    }
+
+    /// The season's names per language (#12 B): replaced with the season.
+    async fn put_names(
+        tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+        item: ItemId,
+        s: &EpisodeSeason,
+    ) -> Res<()> {
+        let season = int(s.season)?;
+        sqlx::query!(
+            "DELETE FROM catalog_season_titles WHERE item_id = $1 AND season = $2",
+            item.0,
+            season
+        )
+        .execute(&mut **tx)
+        .await
+        .map_err(be)?;
+        let (languages, titles): (Vec<String>, Vec<String>) =
+            s.names.iter().map(|(l, t)| (l.clone(), t.clone())).unzip();
+        let at: Vec<chrono::DateTime<chrono::Utc>> = languages
+            .iter()
+            .map(|l| s.titles_fetched.get(l).copied().unwrap_or(s.fetched_at))
+            .collect();
+        sqlx::query!(
+            "INSERT INTO catalog_season_titles (item_id, season, language, title, fetched_at)
+             SELECT $1, $2, l, t, a
+             FROM UNNEST($3::text[], $4::text[], $5::timestamptz[]) AS x (l, t, a)
+             ON CONFLICT DO NOTHING",
+            item.0,
+            season,
+            &languages,
+            &titles,
+            &at
+        )
+        .execute(&mut **tx)
+        .await
+        .map_err(be)?;
+        Ok(())
     }
 
     pub(super) async fn names_due(
@@ -819,7 +1059,13 @@ mod episodes {
                                        SELECT 1 FROM catalog_episode_titles t
                                        WHERE t.item_id = ep.item_id AND t.season = ep.season
                                          AND t.number = ep.number
-                                         AND t.language = l.language)))
+                                         AND t.language = l.language))
+                      -- the season's name in a language in use was never asked (#12 B)
+                      OR EXISTS (SELECT 1 FROM UNNEST($1::text[]) AS l (language)
+                                 WHERE NOT EXISTS (
+                                     SELECT 1 FROM catalog_season_titles st
+                                     WHERE st.item_id = s.item_id AND st.season = s.season
+                                       AND st.language = l.language)))
                GROUP BY s.item_id
                ORDER BY MIN(s.fetched_at), s.item_id
                LIMIT $3),

@@ -42,6 +42,7 @@ pub fn env_on(pool: sqlx::PgPool) -> PgEnv {
         events: Arc::new(RecordingEvents::default()),
         jobs: Arc::new(MemJobs::default()),
         notifications: Arc::new(testkit::RecordingNotifications::default()),
+        instance_language: app::InstanceLanguage::default(),
     };
     PgEnv { app, store }
 }

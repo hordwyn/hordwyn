@@ -225,6 +225,33 @@ pub trait CatalogRepo: Send + Sync {
         until: Timestamp,
         now: Timestamp,
     ) -> RepoResult<()>;
+    /// The other titles of these items its sources gave (`catalog_item_titles`, L5, #12 A),
+    /// empty translations included, in any order.
+    async fn item_titles(
+        &self,
+        ids: &[ItemId],
+    ) -> RepoResult<Vec<(ItemId, domain::catalog::ItemTitle)>>;
+    /// Replace every title `source` gave for an item with `titles` (fetched at `at`) and
+    /// queue the item and its library entries for the search index.
+    async fn put_item_titles(
+        &self,
+        item: ItemId,
+        source: &str,
+        titles: &[domain::catalog::ItemTitle],
+        at: Timestamp,
+    ) -> RepoResult<()>;
+    /// A person's own titles (#12 C): of these items, or of every item with `None`; by
+    /// item, then when added.
+    async fn user_titles(
+        &self,
+        user: UserId,
+        items: Option<&[ItemId]>,
+    ) -> RepoResult<Vec<domain::catalog::UserTitle>>;
+    /// Add an own title; `false` when the person has it on the item already. Queues the
+    /// person's library entry of the item for the search index.
+    async fn add_user_title(&self, t: &domain::catalog::UserTitle) -> RepoResult<bool>;
+    /// Remove an own title; `false` when there was none.
+    async fn remove_user_title(&self, user: UserId, item: ItemId, title: &str) -> RepoResult<bool>;
 }
 
 /// Editions of books (issue #20): shared records linked to their work item.

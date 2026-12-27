@@ -157,6 +157,7 @@ impl catalog_core::Details for DetailsSpy {
             complete: true,
             popularity: None,
             edition: None,
+            titles: Vec::new(),
         })
     }
 }

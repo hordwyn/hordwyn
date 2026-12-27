@@ -405,6 +405,7 @@ async fn episodes_fetched_after_a_detail_request_reach_the_requester() {
                 connector: "tmdb".into(),
                 languages: Vec::new(),
                 wanted: None,
+                names: std::collections::BTreeMap::new(),
                 episodes: vec![episode],
             }],
         )

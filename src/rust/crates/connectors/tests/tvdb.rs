@@ -48,6 +48,19 @@ async fn search_details_and_login_once() {
             .contains(&ExternalId::new("imdb", "tt0903747"))
     );
     assert!(d.external_ids.contains(&ExternalId::new("tmdb", "1396")));
+    // L5, #12 A: the names in every language and the aliases come with `meta=translations`;
+    // a language the app does not offer is dropped
+    assert_eq!(
+        domain::catalog::translated_title(&d.titles, "de"),
+        Some("Breaking Bad (de)")
+    );
+    assert!(d.titles.iter().any(|t| t.language == "ru"));
+    assert!(!d.titles.iter().any(|t| t.title == "Klingon"));
+    assert!(d.titles.contains(&domain::catalog::ItemTitle::alternative(
+        "de",
+        "",
+        "Breaking Bad - Die Serie"
+    )));
     assert_eq!(d.attributes["network"], "AMC");
     assert_eq!(d.attributes["airing_status"], "ended");
     // OT-27 (#3): the counts and first air dates come from the aired-order episode list,

@@ -120,6 +120,23 @@ pub struct EpisodeSeason {
     /// episodes): a copy older than five months is fetched again (TMDB allows six, DEC-887).
     #[serde(default)]
     pub titles_fetched: std::collections::BTreeMap<String, Timestamp>,
+    /// The season's name per language it was asked in (#12 option B, DEC-950 L6); an empty
+    /// name: none, or only "Season N" (stored empty like a made-up episode name, DEC-888).
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub names: std::collections::BTreeMap<String, String>,
+}
+
+impl EpisodeSeason {
+    /// The season's name to show: the first language of `languages` with a name.
+    #[must_use]
+    pub fn name_in(&self, languages: &[&str]) -> Option<&str> {
+        languages.iter().find_map(|l| {
+            self.names
+                .get(*l)
+                .map(|t| t.trim())
+                .filter(|t| !t.is_empty())
+        })
+    }
 }
 
 impl CatalogItem {
@@ -144,10 +161,110 @@ impl CatalogItem {
     }
 }
 
+/// What kind of other title a source gives for an item (L5, #12 option A).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TitleType {
+    /// The title in one language (TMDB translations, a `TheTVDB` translation); an empty title:
+    /// asked, none.
+    Translation,
+    /// Another name (TMDB alternative titles per country, `TheTVDB` aliases).
+    Alternative,
+}
+
+impl TitleType {
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Translation => "translation",
+            Self::Alternative => "alternative",
+        }
+    }
+
+    #[must_use]
+    pub fn parse(s: &str) -> Option<Self> {
+        match s {
+            "translation" => Some(Self::Translation),
+            "alternative" => Some(Self::Alternative),
+            _ => None,
+        }
+    }
+}
+
+/// One other title of an item, as its source gave it (`catalog_item_titles`).
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct ItemTitle {
+    #[serde(rename = "type")]
+    pub kind: TitleType,
+    /// ISO 639-1 from the 41 title languages; empty when the source names only a country.
+    #[serde(default)]
+    pub language: String,
+    /// ISO 3166-1, when the source gives one.
+    #[serde(default)]
+    pub country: String,
+    pub title: String,
+}
+
+impl ItemTitle {
+    #[must_use]
+    pub fn translation(language: &str, country: &str, title: &str) -> Self {
+        Self {
+            kind: TitleType::Translation,
+            language: language.to_string(),
+            country: country.to_string(),
+            title: title.trim().to_string(),
+        }
+    }
+
+    #[must_use]
+    pub fn alternative(language: &str, country: &str, title: &str) -> Self {
+        Self {
+            kind: TitleType::Alternative,
+            language: language.to_string(),
+            country: country.to_string(),
+            title: title.trim().to_string(),
+        }
+    }
+}
+
+/// The title of an item in `language` from its stored other titles (L5, DEC-953): the
+/// non-empty translation in that language, the one of the language's home country first
+/// (`crate::language::home_country`: `pt-PT` before `pt-BR`, `zh-CN` before `zh-TW`), then
+/// the other countries in order. `None`: no translation, the stored title stands.
+#[must_use]
+pub fn translated_title<'a>(titles: &'a [ItemTitle], language: &str) -> Option<&'a str> {
+    let home = crate::language::home_country(language);
+    let mut found: Vec<&ItemTitle> = titles
+        .iter()
+        .filter(|t| t.kind == TitleType::Translation && t.language == language)
+        .filter(|t| !t.title.trim().is_empty())
+        .collect();
+    found.sort_by_key(|t| (t.country != home, t.country.is_empty(), t.country.clone()));
+    found.first().map(|t| t.title.trim())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use chrono::{Duration, TimeZone, Utc};
+
+    #[test]
+    fn a_translation_of_the_home_country_wins() {
+        let titles = vec![
+            ItemTitle::translation("pt", "BR", "La Casa (BR)"),
+            ItemTitle::translation("pt", "PT", "La Casa (PT)"),
+            ItemTitle::translation("de", "DE", ""),
+            ItemTitle::alternative("de", "", "Haus"),
+            ItemTitle::translation("zh", "TW", "TW"),
+            ItemTitle::translation("zh", "CN", "CN"),
+        ];
+        assert_eq!(translated_title(&titles, "pt"), Some("La Casa (PT)"));
+        assert_eq!(translated_title(&titles, "zh"), Some("CN"));
+        assert_eq!(translated_title(&titles, "de"), None, "empty: asked, none");
+        assert_eq!(translated_title(&titles, "ru"), None);
+        let only_br = vec![ItemTitle::translation("pt", "BR", "BR")];
+        assert_eq!(translated_title(&only_br, "pt"), Some("BR"));
+    }
 
     fn item(state: EntityState, fresh_until: Option<Timestamp>) -> CatalogItem {
         CatalogItem {
@@ -184,3 +301,17 @@ mod tests {
         assert!(!item(EntityState::Failed, None).needs_refresh(now));
     }
 }
+
+/// A person's own "also known as" title of an item (#12 option C, DEC-950 L6): private to
+/// them, searchable for them, optionally naming the season it stands for.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UserTitle {
+    pub user_id: crate::ids::UserId,
+    pub item_id: ItemId,
+    pub title: String,
+    pub season: Option<u32>,
+    pub created_at: Timestamp,
+}
+
+/// The longest own title (characters).
+pub const USER_TITLE_MAX: usize = 200;

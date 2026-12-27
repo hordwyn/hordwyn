@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM user_item_titles WHERE user_id = $1 AND item_id = $2 AND title = $3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6c97a2972377e3e86cf93fad7f0cbc8111f1b773755e4c3923a833e4b3f956b7"
+}

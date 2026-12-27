@@ -165,6 +165,7 @@ impl OpenLibrary {
             // a tie-break between rows only (DEC-611)
             popularity: doc.edition_count.map(f64::from),
             edition: None,
+            titles: Vec::new(),
         })
     }
 
@@ -301,6 +302,7 @@ impl OpenLibrary {
             complete: false,
             popularity: None,
             edition: None,
+            titles: Vec::new(),
         });
         snapshot
             .external_ids
@@ -800,6 +802,7 @@ impl Details for OpenLibrary {
             complete: true,
             popularity: editions.map(f64::from),
             edition: None,
+            titles: Vec::new(),
         })
     }
 }

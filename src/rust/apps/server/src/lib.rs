@@ -348,6 +348,7 @@ async fn core(config: &AppConfig, brand: &brand::Brand, role: ServerRole) -> any
         events: Arc::new(bus.clone()),
         jobs: Arc::new(queue.clone()),
         notifications: engine.clone(),
+        instance_language: app::InstanceLanguage::new(&brand.default_locale),
     };
     let budget = storage_budget(config, &pool, &bus, &engine, &clock, &queue)?;
     Ok(Core {
@@ -533,8 +534,9 @@ impl Server {
             .with_stats(stats.clone())
             .with_contact(contact.clone())
             // the instance language: what a refresh asks the sources in, and a search of a
-            // member who left their language automatic (WD-2, LB-35)
-            .with_language(&brand.default_locale);
+            // member who left their language automatic (WD-2, LB-35); shared with the use-cases,
+            // so an admin's change (#17) applies at once
+            .with_instance_language(c.app.instance_language.clone());
         let (http, oidc_hosts): (Arc<dyn HttpFetch>, _) = match o.http {
             Some(h) => (h, None),
             None => outbound::governed_http(

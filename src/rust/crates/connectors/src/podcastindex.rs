@@ -206,6 +206,7 @@ fn snapshot(f: Feed, complete: bool) -> Snapshot {
         complete,
         popularity: None,
         edition: None,
+        titles: Vec::new(),
     }
 }
 

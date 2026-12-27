@@ -549,6 +549,7 @@ async fn library(t: &T, alice: Actor, bob: Actor) {
             // 1.1.0 (#10): names per language, the second episode without a German one
             languages: vec!["en".into(), "de".into()],
             wanted: None,
+            names: std::collections::BTreeMap::new(),
             episodes: (1..=2)
                 .map(|n| {
                     let mut titles = std::collections::BTreeMap::new();

@@ -16,7 +16,7 @@ use catalog_core::{
     Details, DetailsRequest, ImageKind, ImageRef, KeySlot, RateLimit, Search, SearchRequest,
     Snapshot,
 };
-use domain::catalog::{CatalogEpisode, ExternalId};
+use domain::catalog::{CatalogEpisode, ExternalId, ItemTitle};
 use kinds::builtin::{SeasonInfo, ShowAttributes};
 use serde::Deserialize;
 
@@ -73,6 +73,7 @@ impl Tvdb {
                     Capability::Details,
                     Capability::Images,
                     Capability::Episodes,
+                    Capability::Translations,
                 ],
                 rate_limit: RateLimit {
                     per_second: 5,
@@ -356,6 +357,67 @@ struct Series {
     seasons: Vec<Season>,
     #[serde(default)]
     remote_ids: Vec<RemoteId>,
+    /// Other names per language (`Alias`, #12 A).
+    #[serde(default)]
+    aliases: Vec<Alias>,
+    /// With `meta=translations`: the name in every language `TheTVDB` has (L5).
+    #[serde(default)]
+    translations: Option<SeriesTranslations>,
+}
+
+#[derive(Deserialize)]
+struct Alias {
+    language: Option<String>,
+    name: Option<String>,
+}
+
+/// `TranslationExtended` of the spec: `nameTranslations` are `Translation` records.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SeriesTranslations {
+    #[serde(default)]
+    name_translations: Vec<NameTranslation>,
+}
+
+#[derive(Deserialize)]
+struct NameTranslation {
+    language: Option<String>,
+    name: Option<String>,
+}
+
+/// The other titles of an extended record: a translation per offered language (ISO 639-2
+/// mapped to the 639-1 code) and the aliases (an alias in a language not offered keeps no
+/// language).
+fn other_titles(translations: Option<SeriesTranslations>, aliases: Vec<Alias>) -> Vec<ItemTitle> {
+    let mut out = Vec::new();
+    for t in translations
+        .map(|t| t.name_translations)
+        .unwrap_or_default()
+    {
+        let Some(language) = t
+            .language
+            .as_deref()
+            .and_then(domain::language::content_language)
+        else {
+            continue;
+        };
+        out.push(ItemTitle::translation(
+            language,
+            "",
+            t.name.as_deref().unwrap_or_default(),
+        ));
+    }
+    for a in aliases {
+        if let Some(name) = non_empty(a.name) {
+            let language = a
+                .language
+                .as_deref()
+                .and_then(domain::language::content_language)
+                .unwrap_or_default();
+            out.push(ItemTitle::alternative(language, "", &name));
+        }
+    }
+    out
 }
 
 /// `data` of `GET /series/{id}/episodes/{season-type}` (getSeriesEpisodes, v4 spec 4.7.10).
@@ -487,6 +549,7 @@ impl Search for Tvdb {
                     complete: false,
                     popularity: None,
                     edition: None,
+                    titles: Vec::new(),
                 })
             })
             .collect())
@@ -501,10 +564,15 @@ impl Details for Tvdb {
             .id
             .parse()
             .map_err(|_| ConnectorError::Parse(format!("tvdb id `{}`", req.id)))?;
-        let url = self.url(&format!("/series/{id}/extended"), &[])?;
+        // the names in every language ride on the same request (L5)
+        let url = self.url(
+            &format!("/series/{id}/extended"),
+            &[("meta", "translations")],
+        )?;
         let headers = self.headers(ctx).await?;
         let s: Envelope<Series> = get_json(ctx, ID, "details", &url, headers).await?;
         let s = s.data;
+        let titles = other_titles(s.translations, s.aliases);
         let mut external_ids = vec![ExternalId::new(ID, s.id.to_string())];
         for r in &s.remote_ids {
             match r.source_name.as_deref() {
@@ -562,6 +630,7 @@ impl Details for Tvdb {
             complete: true,
             popularity: None,
             edition: None,
+            titles,
         })
     }
 }

@@ -197,8 +197,8 @@ impl SearchFanout {
                 // the member's chosen language, else the instance language (WD-2, LB-35)
                 language: user_keys
                     .language()
-                    .or(self.registry.language())
-                    .map(String::from),
+                    .map(String::from)
+                    .or_else(|| self.registry.language()),
                 limit,
             };
             pending.push(async move {

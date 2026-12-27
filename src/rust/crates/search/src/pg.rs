@@ -78,7 +78,14 @@ impl SearchIndex for PgSearch {
         let mut tx = self.pool.begin().await.map_err(pe)?;
         for d in docs {
             let [a, b, c] = weighted(index, &d.fields);
-            let body = format!("{a} {b}");
+            // the other titles and season names are matched as text too (#12), not only as
+            // whole words
+            let others = ["aka", "seasons"]
+                .iter()
+                .filter_map(|f| d.fields.get(*f).map(text_of))
+                .collect::<Vec<_>>()
+                .join(" ");
+            let body = format!("{a} {b} {others}");
             sqlx::query!(
                 "INSERT INTO search_docs (index_name, id, owner_id, fields, body, tsv)
                  VALUES ($1, $2, $3, $4, $5,

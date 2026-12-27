@@ -126,6 +126,7 @@ async fn show(srv: &Server) -> String {
                 connector: "tmdb".into(),
                 languages: vec!["en".into(), "de".into()],
                 wanted: None,
+                names: std::collections::BTreeMap::new(),
                 episodes: vec![
                     ep(1, &[("en", "The Battle"), ("de", "Die Schlacht")]),
                     ep(2, &[("en", "The Harbour")]),

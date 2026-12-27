@@ -37,6 +37,7 @@ async fn season_episodes_round_trip_on_postgres() {
         connector: "tmdb".into(),
         languages: Vec::new(),
         wanted: None,
+        names: std::collections::BTreeMap::new(),
         episodes: vec![
             ep(1, 2, day(2025, 3, 8), None),
             ep(1, 1, day(2025, 3, 1), Some(45)),
@@ -47,6 +48,7 @@ async fn season_episodes_round_trip_on_postgres() {
         connector: "tmdb".into(),
         languages: Vec::new(),
         wanted: None,
+        names: std::collections::BTreeMap::new(),
         episodes: vec![ep(2, 1, None, Some(50))],
     };
     assert_eq!(
@@ -90,6 +92,7 @@ async fn season_episodes_round_trip_on_postgres() {
         connector: "tvdb".into(),
         languages: Vec::new(),
         wanted: None,
+        names: std::collections::BTreeMap::new(),
         episodes: vec![ep(1, 1, day(2025, 3, 2), None)],
     };
     assert_eq!(app.store_episodes(show.id, &[fewer]).await.unwrap(), 1);
@@ -135,6 +138,7 @@ async fn episode_names_per_language_round_trip_on_postgres() {
         connector: "tmdb".into(),
         languages: languages.iter().map(|l| (*l).to_string()).collect(),
         wanted: None,
+        names: std::collections::BTreeMap::new(),
         episodes,
     };
     let first = fetch(

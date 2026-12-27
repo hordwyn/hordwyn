@@ -1,0 +1,33 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH due AS (\n               SELECT s.item_id, MIN(s.fetched_at) AS oldest\n               FROM catalog_episode_seasons s\n               JOIN catalog_items c ON c.id = s.item_id\n               WHERE EXISTS (SELECT 1 FROM library_entries e WHERE e.item_id = s.item_id)\n                 AND (c.episodes_misses = 0 OR c.episodes_checked_at IS NULL\n                      OR c.episodes_checked_at + make_interval(hours => LEAST(\n                             $5::int << (LEAST(c.episodes_misses, 8) - 1)::int, $6::int)) <= $4)\n                 AND (s.fetched_at < $2\n                      OR EXISTS (SELECT 1 FROM catalog_episode_titles t\n                                 WHERE t.item_id = s.item_id AND t.season = s.season\n                                   AND t.fetched_at < $2)\n                      OR EXISTS (SELECT 1 FROM catalog_episodes ep, UNNEST($1::text[]) AS l (language)\n                                 WHERE ep.item_id = s.item_id AND ep.season = s.season\n                                   AND NOT EXISTS (\n                                       SELECT 1 FROM catalog_episode_titles t\n                                       WHERE t.item_id = ep.item_id AND t.season = ep.season\n                                         AND t.number = ep.number\n                                         AND t.language = l.language))\n                      -- the season's name in a language in use was never asked (#12 B)\n                      OR EXISTS (SELECT 1 FROM UNNEST($1::text[]) AS l (language)\n                                 WHERE NOT EXISTS (\n                                     SELECT 1 FROM catalog_season_titles st\n                                     WHERE st.item_id = s.item_id AND st.season = s.season\n                                       AND st.language = l.language)))\n               GROUP BY s.item_id\n               ORDER BY MIN(s.fetched_at), s.item_id\n               LIMIT $3),\n               marked AS (\n               UPDATE catalog_items c\n               SET episodes_checked_at = $4, episodes_misses = LEAST(c.episodes_misses + 1, 100)\n               FROM due WHERE c.id = due.item_id)\n               SELECT item_id AS \"item_id!\" FROM due ORDER BY oldest, item_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "item_id!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "catalog_episode_seasons",
+            "name": "item_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "TextArray",
+        "Timestamptz",
+        "Int8",
+        "Timestamptz",
+        "Int4",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "5809b76ada2c05d2b47e8b62c1a765b3fb2cd21f752529751756be21a94d0ddf"
+}

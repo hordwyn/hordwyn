@@ -35,6 +35,7 @@ fn fetch(key: SeasonKey, episodes: Vec<CatalogEpisode>) -> SeasonFetch {
         connector: "tmdb".into(),
         languages: Vec::new(),
         wanted: None,
+        names: std::collections::BTreeMap::new(),
         episodes,
     }
 }

@@ -27,6 +27,7 @@ mod sessions;
 mod sharing;
 mod stats;
 pub mod time_zone;
+mod titles;
 mod users;
 
 use std::sync::Arc;
@@ -58,7 +59,7 @@ pub use episodes::{
 pub use error::{AppError, AppResult};
 pub use game_groups::{GameGroupInput, GameGroupView};
 pub use goals::{ComparePair, GoalProgress, NewGoal, YearCompare, same_day_last_year};
-pub use library::{MAX_EARLIER_PASSES, UNDO_WINDOW_HOURS};
+pub use library::{MAX_EARLIER_PASSES, UNDO_WINDOW_HOURS, last_view_language};
 pub use manual::{
     ItemDetails, MAX_COVER_URL_CHARS, MAX_TITLED, MAX_YEARS_AHEAD, checked_cover_url,
 };
@@ -73,6 +74,7 @@ pub use stats::{
     Amounts, Bucket, GroupTotals, KindAmounts, KindTotals, MonthAmounts, SeriesPoint, StatsTotals,
     Totals, UNDATED, month_amounts, window_amounts,
 };
+pub use titles::{InstanceLanguage, UI_LANGUAGES, cleaned_titles, search_titles};
 
 use domain::Timestamp;
 use domain::hlc::Hlc;
@@ -111,6 +113,9 @@ pub struct App {
     pub events: Arc<dyn EventBus>,
     pub jobs: Arc<dyn JobQueue>,
     pub notifications: Arc<dyn Notifications>,
+    /// The instance language (#17), shared with the source registry and the notification
+    /// texts.
+    pub instance_language: InstanceLanguage,
 }
 
 impl App {

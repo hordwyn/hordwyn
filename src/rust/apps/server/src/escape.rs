@@ -35,6 +35,7 @@ pub(crate) fn shell_app(pool: &sqlx::PgPool) -> App {
         events: Arc::new(realtime::Bus::local()),
         jobs: Arc::new(jobs::PgQueue::new(pool.clone())),
         notifications: Arc::new(Silent),
+        instance_language: app::InstanceLanguage::default(),
     }
 }
 

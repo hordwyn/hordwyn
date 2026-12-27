@@ -821,7 +821,7 @@ impl App {
             item,
             (progress, Some(at), Some(op)),
             None,
-            crate::run_rules::Source::Import,
+            (crate::run_rules::Source::Import, Some(String::new())),
         )
         .await
     }

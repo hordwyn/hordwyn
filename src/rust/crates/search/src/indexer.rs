@@ -156,23 +156,28 @@ impl Indexer {
     ) -> Result<(), PortError> {
         match entity {
             "catalog_item" => match self.app.repos.catalog.get(ItemId(id)).await.map_err(pe)? {
-                Some(i) if op != "delete" => b.upsert(
-                    CATALOG,
-                    SearchDoc {
-                        id: id.to_string(),
-                        owner: None,
-                        fields: json!({
-                            "title": i.title,
-                            "original_title": i.original_title,
-                            "description": i.description,
-                            "kind": i.kind.as_str(),
-                            "year": i.year,
-                            // always a number: Meilisearch leaves the order of documents
-                            // without the attribute of a custom ranking rule undefined
-                            "popularity": i.popularity.unwrap_or(0.0),
-                        }),
-                    },
-                ),
+                Some(i) if op != "delete" => {
+                    let (aka, seasons) = self.other_titles(&i).await?;
+                    b.upsert(
+                        CATALOG,
+                        SearchDoc {
+                            id: id.to_string(),
+                            owner: None,
+                            fields: json!({
+                                "title": i.title,
+                                "original_title": i.original_title,
+                                "aka": aka,
+                                "seasons": seasons,
+                                "description": i.description,
+                                "kind": i.kind.as_str(),
+                                "year": i.year,
+                                // always a number: Meilisearch leaves the order of documents
+                                // without the attribute of a custom ranking rule undefined
+                                "popularity": i.popularity.unwrap_or(0.0),
+                            }),
+                        },
+                    );
+                }
                 _ => b.delete(CATALOG, id.to_string()),
             },
             "library_entry" => self.library_doc(b, EntryId(id)).await?,
@@ -238,6 +243,20 @@ impl Indexer {
             .await
             .map_err(pe)?
             .map(|r| r.body);
+        let (mut aka, seasons) = self.other_titles(&item).await?;
+        // the person's own titles: in their document only (#12 C)
+        for t in self
+            .app
+            .repos
+            .catalog
+            .user_titles(e.user_id, Some(&[e.item_id]))
+            .await
+            .map_err(pe)?
+        {
+            if !aka.contains(&t.title) {
+                aka.push(t.title);
+            }
+        }
         b.upsert(
             LIBRARY,
             SearchDoc {
@@ -247,6 +266,8 @@ impl Indexer {
                     "item_id": e.item_id.0.to_string(),
                     "title": item.title,
                     "original_title": item.original_title,
+                    "aka": aka,
+                    "seasons": seasons,
                     "kind": e.kind.as_str(),
                     "status": e.status.value.as_str(),
                     "rating": e.rating.value.map(domain::library::Rating::value),
@@ -257,5 +278,43 @@ impl Indexer {
             },
         );
         Ok(())
+    }
+}
+
+impl Indexer {
+    /// The titles an item is also found by (#12 A: translations and alternative titles) and
+    /// its season names in every language (#12 B), each once.
+    async fn other_titles(
+        &self,
+        item: &domain::catalog::CatalogItem,
+    ) -> Result<(Vec<String>, Vec<String>), PortError> {
+        let titles = self
+            .app
+            .repos
+            .catalog
+            .item_titles(&[item.id])
+            .await
+            .map_err(pe)?
+            .into_iter()
+            .map(|(_, t)| t)
+            .collect::<Vec<_>>();
+        let aka = app::search_titles(item, &titles);
+        let mut seasons: Vec<String> = Vec::new();
+        for s in self
+            .app
+            .repos
+            .catalog
+            .episode_seasons(item.id)
+            .await
+            .map_err(pe)?
+        {
+            for name in s.names.values() {
+                let name = name.trim();
+                if !name.is_empty() && !seasons.iter().any(|x| x == name) {
+                    seasons.push(name.to_string());
+                }
+            }
+        }
+        Ok((aka, seasons))
     }
 }

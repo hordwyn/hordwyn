@@ -7,7 +7,7 @@
   },
   "request": {
     "method": "GET",
-    "url": "https://api.themoviedb.org/3/movie/11?language=en-US"
+    "url": "https://api.themoviedb.org/3/movie/11?language=en-US&append_to_response=translations%2Calternative_titles"
   },
   "status": 200,
   "headers": [
@@ -86,6 +86,17 @@
     "title": "Star Wars",
     "video": false,
     "vote_average": 8.2,
-    "vote_count": 22061
+    "vote_count": 22061,
+    "translations": {
+      "translations": [
+        {"iso_3166_1": "DE", "iso_639_1": "de", "name": "Deutsch", "english_name": "German", "data": {"title": "Krieg der Sterne", "overview": "", "homepage": "", "runtime": 121, "tagline": ""}}
+      ]
+    },
+    "alternative_titles": {
+      "id": 11,
+      "titles": [
+        {"iso_3166_1": "US", "title": "Star Wars: Episode IV - A New Hope", "type": ""}
+      ]
+    }
   }
 }

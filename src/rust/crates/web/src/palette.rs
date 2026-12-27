@@ -1461,6 +1461,7 @@ mod tests {
             pending: pending.iter().map(ToString::to_string).collect(),
             skipped: Vec::new(),
             groups_without_source: Vec::new(),
+            seasons: Vec::new(),
         }
     }
 

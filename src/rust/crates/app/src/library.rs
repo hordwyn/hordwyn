@@ -255,6 +255,7 @@ impl App {
                 stamp: self.stamp(stamp),
                 from_stamp: Some(entry.status.stamp),
             }),
+            language: None,
         };
         let stored = self.repos.progress.append(&event).await?;
         if let Some(c) = &stored.status_change
@@ -392,7 +393,33 @@ impl App {
         client_op_id: Option<uuid::Uuid>,
     ) -> AppResult<ProgressEvent> {
         let log = (progress, occurred_at, client_op_id);
-        self.log_from(actor, item_id, log, None, Source::Import)
+        self.log_from(
+            actor,
+            item_id,
+            log,
+            None,
+            (Source::Import, Some(String::new())),
+        )
+        .await
+    }
+
+    /// [`App::import_progress`] with the language the file names for the view (#22); `None`:
+    /// none (an import never takes the language of an earlier view).
+    ///
+    /// # Errors
+    /// As [`App::log_progress`]; a language that is not offered.
+    pub async fn import_progress_in(
+        &self,
+        actor: Actor,
+        item_id: ItemId,
+        progress: Progress,
+        occurred_at: Option<Timestamp>,
+        client_op_id: Option<uuid::Uuid>,
+        language: Option<String>,
+    ) -> AppResult<ProgressEvent> {
+        let log = (progress, occurred_at, client_op_id);
+        let language = Some(language.unwrap_or_default());
+        self.log_from(actor, item_id, log, None, (Source::Import, language))
             .await
     }
 
@@ -412,7 +439,27 @@ impl App {
         status_hlc: Option<Hlc>,
     ) -> AppResult<ProgressEvent> {
         let log = (progress, occurred_at, client_op_id);
-        self.log_from(actor, item_id, log, status_hlc, Source::Live)
+        self.log_from(actor, item_id, log, status_hlc, (Source::Live, None))
+            .await
+    }
+
+    /// [`App::log_progress_stamped`] with the language of the view (#22, DEC-950 L1): `None`
+    /// takes the language of the person's last view of the item that has one (the quick
+    /// "Watched" buttons, a client that does not know the field); `Some("")` logs it without
+    /// one; else one of the 41 title languages.
+    ///
+    /// # Errors
+    /// As [`App::log_progress`]; a language that is not offered (`invalid`).
+    pub async fn log_progress_in(
+        &self,
+        actor: Actor,
+        item_id: ItemId,
+        (progress, occurred_at, client_op_id): (Progress, Option<Timestamp>, Option<uuid::Uuid>),
+        status_hlc: Option<Hlc>,
+        language: Option<String>,
+    ) -> AppResult<ProgressEvent> {
+        let log = (progress, occurred_at, client_op_id);
+        self.log_from(actor, item_id, log, status_hlc, (Source::Live, language))
             .await
     }
 
@@ -461,11 +508,12 @@ impl App {
         item_id: ItemId,
         (mut progress, sent, client_op_id): (Progress, Option<Timestamp>, Option<uuid::Uuid>),
         status_hlc: Option<Hlc>,
-        source: Source,
+        (source, language): (Source, Option<String>),
     ) -> AppResult<ProgressEvent> {
         let item = self.catalog_item(item_id).await?;
         let kind = self.kind(&item.kind)?;
         progress.validate_for(kind.progress_model)?;
+        let language = view_language(language.as_deref())?;
         let user = actor.user_id;
         let replayed = |history: &[ProgressEvent]| {
             let op = client_op_id?;
@@ -515,7 +563,11 @@ impl App {
             client_op_id,
             recorded_at: now,
             status_change: None,
+            language: None,
         };
+        event.language = self
+            .language_of(user, item_id, language, &event.progress, &history)
+            .await?;
         // the episode that makes a running rewatch run whole gives Completed back (DEC-587),
         // and so does the stop marker of an open run (it was refused above without one)
         let closes = match event.progress {
@@ -673,6 +725,7 @@ impl App {
             client_op_id: Some(uuid::Uuid::new_v5(&id.0, b"undo")),
             recorded_at: now,
             status_change: revert.as_ref().map(|(_, c)| c.clone()),
+            language: None,
         };
         let stored = self.repos.progress.append(&undo).await?;
         if stored.id != undo.id {
@@ -795,4 +848,110 @@ impl App {
         }
         Ok(())
     }
+}
+
+/// Does this progress carry the language of a view (#22)? A view, a finish, a page, a
+/// position or a session; not a marker or an undo.
+fn counts_language(p: &Progress) -> bool {
+    matches!(
+        p,
+        Progress::Finished
+            | Progress::Episode { .. }
+            | Progress::Paged { .. }
+            | Progress::Position { .. }
+            | Progress::Session { .. }
+    )
+}
+
+/// The language a log names (#22).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum ViewLanguage {
+    /// It names none: the default applies ([`App::default_view_language`]).
+    Default,
+    /// "Without a language" (an empty text).
+    Unset,
+    /// One of the 41 title languages.
+    Set(String),
+}
+
+/// # Errors
+/// A language that is not one of the 41 title languages (DEC-888).
+pub(crate) fn view_language(sent: Option<&str>) -> AppResult<ViewLanguage> {
+    match sent.map(str::trim) {
+        None => Ok(ViewLanguage::Default),
+        Some("") => Ok(ViewLanguage::Unset),
+        Some(tag) => domain::language::content_language(tag)
+            .map(|l| ViewLanguage::Set(l.to_string()))
+            .ok_or_else(|| {
+                domain::DomainError::invalid("language", "not one of the offered languages").into()
+            }),
+    }
+}
+
+impl App {
+    /// The language stored on a new event: the one the log names, else the default; never
+    /// on a marker.
+    async fn language_of(
+        &self,
+        user: domain::ids::UserId,
+        item: ItemId,
+        sent: ViewLanguage,
+        progress: &Progress,
+        history: &[ProgressEvent],
+    ) -> AppResult<Option<String>> {
+        if !counts_language(progress) {
+            return Ok(None);
+        }
+        match sent {
+            ViewLanguage::Set(l) => Ok(Some(l)),
+            ViewLanguage::Unset => Ok(None),
+            ViewLanguage::Default => {
+                self.default_view_language(user, item, progress, history)
+                    .await
+            }
+        }
+    }
+}
+
+impl App {
+    /// The language of a view logged without one (#22, DEC-950 L1, review G-4): a page read in
+    /// an edition with a language reads in that language; else the language of the person's
+    /// last view of the item that has one; else none.
+    async fn default_view_language(
+        &self,
+        user: domain::ids::UserId,
+        item: ItemId,
+        progress: &Progress,
+        history: &[ProgressEvent],
+    ) -> AppResult<Option<String>> {
+        if let Progress::Paged {
+            edition: Some(e), ..
+        } = progress
+            && let Some(ed) = self.repos.editions.get(*e).await?
+            && let Some(l) = ed
+                .language
+                .as_deref()
+                .and_then(domain::language::content_language)
+        {
+            return Ok(Some(l.to_string()));
+        }
+        let read;
+        let history = if history.is_empty() {
+            read = self.repos.progress.for_item(user, item).await?;
+            &read
+        } else {
+            history
+        };
+        Ok(last_view_language(history))
+    }
+}
+
+/// The language of the newest view of a history (undone views left out): a view logged
+/// without one ends the language too ("changing it once changes it for the next views").
+#[must_use]
+pub fn last_view_language(history: &[ProgressEvent]) -> Option<String> {
+    let mut live = domain::progress::effective(history);
+    live.retain(|e| counts_language(&e.progress));
+    live.sort_by_key(|e| (e.recorded_at, e.occurred_at, e.id));
+    live.last().and_then(|e| e.language.clone())
 }

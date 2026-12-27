@@ -67,6 +67,7 @@ impl TestEnv {
             events: events.clone(),
             jobs: jobs.clone(),
             notifications: notifications.clone(),
+            instance_language: app::InstanceLanguage::new("en"),
         };
         Self {
             app,

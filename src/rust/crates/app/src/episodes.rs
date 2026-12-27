@@ -58,6 +58,9 @@ pub struct SeasonFetch {
     /// that is neither asked nor in use are dropped, so their old time does not keep the
     /// season due for ever (R3-02).
     pub wanted: Option<Vec<String>>,
+    /// The season's name per asked language (#12 B); a language asked without a name is
+    /// stored empty, names of the other languages in use stay.
+    pub names: BTreeMap<String, String>,
 }
 
 /// The regular seasons (specials, season 0, left out) of an item's attributes, in order.
@@ -115,6 +118,8 @@ pub fn season_needs_fetch(
         || s.episodes
             .iter()
             .any(|e| languages.iter().any(|l| !e.titles.contains_key(l)))
+        // the season's name in a language in use was never asked (before 1.2.0, #12 B)
+        || languages.iter().any(|l| !s.names.contains_key(l))
 }
 
 /// Episodes as stored: regular numbers only, one per number, in order; names trimmed, the
@@ -222,6 +227,25 @@ fn merged(fetch: &SeasonFetch, before: Option<&EpisodeSeason>, now: Timestamp) -
             }
         }
     }
+    // the season's names: every asked language (empty: none, or only "Season N"), the other
+    // languages in use kept (#12 B)
+    let mut names: BTreeMap<String, String> = BTreeMap::new();
+    for l in &asked {
+        let name = fetch
+            .names
+            .get(*l)
+            .map(|n| n.trim())
+            .filter(|n| !domain::language::placeholder_season_name(n, fetch.key.number))
+            .unwrap_or_default();
+        names.insert((*l).clone(), name.to_string());
+    }
+    if let Some(b) = before {
+        for (l, n) in &b.names {
+            if !asked.contains(l) && kept(l) {
+                names.insert(l.clone(), n.clone());
+            }
+        }
+    }
     EpisodeSeason {
         season: fetch.key.number,
         connector: fetch.connector.clone(),
@@ -230,6 +254,7 @@ fn merged(fetch: &SeasonFetch, before: Option<&EpisodeSeason>, now: Timestamp) -
         fetched_at: now,
         episodes,
         titles_fetched,
+        names,
     }
 }
 
@@ -480,6 +505,7 @@ mod tests {
                 .map(|(d, n)| CatalogEpisode::new(1, n, *d, None))
                 .collect(),
             titles_fetched: BTreeMap::new(),
+            names: BTreeMap::new(),
         }
     }
 
@@ -489,6 +515,7 @@ mod tests {
                 .insert(language.into(), format!("Name {} {language}", e.number));
         }
         s.titles_fetched.insert(language.into(), fetched);
+        s.names.entry(language.into()).or_default();
         s
     }
 
@@ -530,6 +557,33 @@ mod tests {
             Some(&stored(0, air, &[])),
             now,
             &[]
+        ));
+    }
+
+    /// #12 B: a season stored before 1.2.0 has no name rows; it is asked once more for them.
+    #[test]
+    fn a_season_without_its_name_in_a_language_in_use_is_asked_again() {
+        let now = at(2026, 1, 10);
+        let air = Some(day(2025, 1, 1));
+        let key = SeasonKey {
+            number: 1,
+            episode_count: 2,
+            air_date: air,
+        };
+        let aired = [Some(day(2025, 1, 1)), Some(day(2025, 1, 8))];
+        let mut en = named(stored(2, air, &aired), "en", at(2025, 12, 1));
+        assert!(!season_needs_fetch(
+            &key,
+            Some(&en),
+            now,
+            &["en".to_string()]
+        ));
+        en.names.clear();
+        assert!(season_needs_fetch(
+            &key,
+            Some(&en),
+            now,
+            &["en".to_string()]
         ));
     }
 
@@ -604,6 +658,7 @@ mod tests {
             episodes: vec![second, first],
             languages: vec!["en".into(), "de".into()],
             wanted: None,
+            names: std::collections::BTreeMap::new(),
         };
         let season = merged(&fetch, Some(&before), now);
         let names = |n: usize| season.episodes[n].titles.clone();
@@ -667,6 +722,7 @@ mod tests {
             episodes: eps,
             languages: in_use.clone(),
             wanted: Some(in_use.clone()),
+            names: std::collections::BTreeMap::new(),
         };
         let season = merged(&fetch, Some(&before), now);
         assert!(!season.titles_fetched.contains_key("ru"));

@@ -23,21 +23,29 @@ pub struct Registry {
     contact: Option<OperatorContact>,
     /// The instance language (the brand's `default_locale`): what a refresh asks the sources
     /// in, and a search of a member who left their language automatic (WD-2).
-    language: Option<String>,
+    language: app::InstanceLanguage,
 }
 
 impl Registry {
     /// The instance language the sources are asked in when no member's language applies.
     #[must_use]
     pub fn with_language(mut self, language: &str) -> Self {
-        self.language = Some(language.to_string());
+        self.language = app::InstanceLanguage::new(language);
+        self
+    }
+
+    /// Share the instance language with the use-cases: an admin's change (#17) applies to
+    /// the next request without a restart.
+    #[must_use]
+    pub fn with_instance_language(mut self, language: app::InstanceLanguage) -> Self {
+        self.language = language;
         self
     }
 
     /// The instance language, if set.
     #[must_use]
-    pub fn language(&self) -> Option<&str> {
-        self.language.as_deref()
+    pub fn language(&self) -> Option<String> {
+        self.language.get()
     }
 
     /// Read rejections (401/403) from the governed client's counters.

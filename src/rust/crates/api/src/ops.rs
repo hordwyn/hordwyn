@@ -163,7 +163,7 @@ async fn episode_dates(
 ) -> ApiResult<Vec<contracts::EpisodeDateDto>> {
     let languages = s
         .app
-        .name_languages(a.user_id, s.registry.language(), item)
+        .name_languages(a.user_id, s.registry.language().as_deref(), item)
         .await?;
     Ok(s.app
         .catalog_episodes(item.id)
@@ -295,11 +295,19 @@ pub async fn search(
             tracing::warn!(error = %e, "local search failed");
             vec![]
         });
-    // the hits' items in one read, in the order of the hits (DEC-493)
-    let ids: Vec<ItemId> = hits
+    // the hits' items in one read, in the order of the hits (DEC-493); the items the
+    // searcher's own titles name lead (#12 C: private, so not in the shared index)
+    let own = own_title_hits(s, a, &text).await;
+    let mut ids: Vec<ItemId> = own.iter().map(|t| t.item_id).collect();
+    ids.dedup();
+    for id in hits
         .iter()
         .filter_map(|h| uuid::Uuid::parse_str(&h.id).ok().map(ItemId))
-        .collect();
+    {
+        if !ids.contains(&id) {
+            ids.push(id);
+        }
+    }
     let mut found: std::collections::HashMap<ItemId, domain::catalog::CatalogItem> = s
         .app
         .repos
@@ -313,11 +321,16 @@ pub async fn search(
         .into_iter()
         .map(|i| (i.id, i))
         .collect();
-    let mut items = Vec::with_capacity(ids.len());
-    for id in &ids {
-        if let Some(item) = found.remove(id) {
-            items.push(dto::item(s, &item).await);
-        }
+    let mut ordered: Vec<domain::catalog::CatalogItem> =
+        ids.iter().filter_map(|id| found.remove(id)).collect();
+    // each title as the searcher reads it (L5)
+    if let Err(e) = s.app.titles_for(a.user_id, &mut ordered).await {
+        tracing::warn!(error = %e, "titles of the search hits unreadable");
+    }
+    let seasons = season_hits(s, a, &text, &ordered, &own).await;
+    let mut items = Vec::with_capacity(ordered.len());
+    for item in &ordered {
+        items.push(dto::item(s, item).await);
     }
     // the local index filters by one kind only; a group is filtered here
     if group
@@ -348,7 +361,97 @@ pub async fn search(
         pending,
         skipped,
         groups_without_source,
+        seasons,
     })
+}
+
+/// The words of a search text, lower case.
+fn words(text: &str) -> Vec<String> {
+    text.split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .map(str::to_lowercase)
+        .collect()
+}
+
+/// Does `hay` hold every word of `query`?
+fn holds_all(hay: &str, query: &[String]) -> bool {
+    let hay = hay.to_lowercase();
+    !query.is_empty() && query.iter().all(|w| hay.contains(w.as_str()))
+}
+
+/// The searcher's own titles (#12 C) that hold every word of the text.
+async fn own_title_hits(s: &ApiState, a: Actor, text: &str) -> Vec<domain::catalog::UserTitle> {
+    let query = words(text);
+    s.app
+        .all_own_titles(a)
+        .await
+        .unwrap_or_else(|e| {
+            tracing::warn!(error = %e, "own titles unreadable");
+            vec![]
+        })
+        .into_iter()
+        .filter(|t| holds_all(&t.title, &query))
+        .collect()
+}
+
+/// Seasons of the found shows the text names (#12 B): a season whose name, together with the
+/// show's title, holds every word, and whose name holds at least one of them ("Pokemon Indigo
+/// League", "Indigo League"); and the seasons the searcher's own matching titles stand for
+/// (#12 C). Each is named in the searcher's title language when it has a name in it.
+async fn season_hits(
+    s: &ApiState,
+    a: Actor,
+    text: &str,
+    items: &[domain::catalog::CatalogItem],
+    own: &[domain::catalog::UserTitle],
+) -> Vec<contracts::SeasonHitDto> {
+    let query = words(text);
+    let language = s.app.reader_language(a.user_id).await.ok().flatten();
+    let mut out: Vec<contracts::SeasonHitDto> = Vec::new();
+    for item in items.iter().take(5) {
+        let Ok(seasons) = s.app.repos.catalog.episode_seasons(item.id).await else {
+            continue;
+        };
+        for season in &seasons {
+            let matched = season.names.values().find(|n| {
+                let n = n.trim();
+                !n.is_empty()
+                    && words(n).iter().any(|w| query.contains(w))
+                    && holds_all(
+                        &format!(
+                            "{} {} {n}",
+                            item.title,
+                            item.original_title.as_deref().unwrap_or_default()
+                        ),
+                        &query,
+                    )
+            });
+            let own_season = own
+                .iter()
+                .any(|t| t.item_id == item.id && t.season == Some(season.season));
+            if matched.is_none() && !own_season {
+                continue;
+            }
+            let shown = language
+                .as_deref()
+                .and_then(|l| season.name_in(&[l]))
+                .or(matched.map(String::as_str))
+                .or_else(|| {
+                    season
+                        .names
+                        .values()
+                        .find(|n| !n.trim().is_empty())
+                        .map(String::as_str)
+                })
+                .unwrap_or_default();
+            out.push(contracts::SeasonHitDto {
+                item_id: item.id.0.to_string(),
+                season: season.season,
+                name: shown.trim().to_string(),
+            });
+        }
+    }
+    out
 }
 
 /// The ids of the hits the searcher has in the library, in the order of the hits: one read
@@ -423,10 +526,15 @@ async fn stream_connector_results(
     ui_language: Option<String>,
 ) {
     // the member's own credentials (TheTVDB PIN) go with their search (design.md 4.1)
-    // and the language they chose; on automatic the language their page shows, else the
-    // instance language (`None`; WD-2, LB-35, OT-34)
+    // and their title language ("Language for titles and names", L5, amends DEC-858), else
+    // the app language they chose; on automatic the language their page shows, else the
+    // instance language (`None`; WD-2, LB-35, OT-34). REST `GET /search` answers the same.
     let language = match s.app.user(a.user_id).await {
-        Ok(u) => u.locale.or(ui_language),
+        Ok(u) => u
+            .chosen_content_language()
+            .map(String::from)
+            .or(u.locale)
+            .or(ui_language),
         Err(e) => {
             tracing::warn!(error = %e, "member language unreadable");
             ui_language
@@ -442,7 +550,12 @@ async fn stream_connector_results(
                 let sid = sid.clone();
                 async move {
                     let mut dtos = Vec::new();
-                    for i in &r.items {
+                    // a stored item reads in the searcher's title language (L5)
+                    let mut shown = r.items.clone();
+                    if let Err(e) = state.app.titles_for(a.user_id, &mut shown).await {
+                        tracing::warn!(error = %e, "titles of the source results unreadable");
+                    }
+                    for i in &shown {
                         // an ISBN result is that edition (issue #20, Q11)
                         let edition = r
                             .editions

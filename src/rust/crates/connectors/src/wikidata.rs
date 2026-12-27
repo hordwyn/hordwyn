@@ -660,6 +660,7 @@ fn snapshot(
         complete: labels.is_some(),
         popularity: Some(sitelinks),
         edition: None,
+        titles: Vec::new(),
     })
 }
 

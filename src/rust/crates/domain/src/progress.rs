@@ -167,6 +167,11 @@ pub struct ProgressEvent {
     /// The status move this event caused, if any.
     #[serde(default)]
     pub status_change: Option<StatusChange>,
+    /// The language the view was watched, read or heard in (#22, DEC-950 L1/L2): one of
+    /// the 41 title languages (`crate::language`), `None` when not set. Stored in the
+    /// event's `progress` jsonb; never part of the counting.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub language: Option<String>,
 }
 
 /// The history without undo events and the events they take back, in input order.
@@ -336,6 +341,7 @@ mod tests {
             client_op_id: None,
             recorded_at: Utc.with_ymd_and_hms(2026, 1, day, 0, 0, 0).unwrap(),
             status_change: None,
+            language: None,
         }
     }
 

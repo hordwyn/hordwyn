@@ -74,6 +74,7 @@ fn ev(n: u128, progress: Progress) -> ProgressEvent {
         client_op_id: None,
         recorded_at: t,
         status_change: None,
+        language: None,
     }
 }
 

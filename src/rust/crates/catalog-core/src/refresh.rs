@@ -64,7 +64,7 @@ pub async fn refresh_item(
             kind: item.kind.to_string(),
             id: ext.value.clone(),
             // the item is shared by every member: the instance language (WD-2, LB-35)
-            language: registry.language().map(String::from),
+            language: registry.language(),
         };
         match details.details(&ctx, &req).await {
             Ok(s) => snapshots.push(s),
@@ -79,6 +79,17 @@ pub async fn refresh_item(
     };
     match merge(&snapshots, &priority) {
         Some(m) => {
+            // the titles in other languages and the alternative titles of each source that
+            // gives them replace what it gave before (L5, #12 A, review G-2)
+            for s in &snapshots {
+                let gives_titles = connectors.iter().any(|c| {
+                    c.info().id == s.connector
+                        && c.info().capabilities.contains(&Capability::Translations)
+                });
+                if gives_titles {
+                    app.store_item_titles(id, &s.connector, &s.titles).await?;
+                }
+            }
             let item = app
                 .apply_catalog_refresh(
                     id,
@@ -98,7 +109,7 @@ pub async fn refresh_item(
                 .await?;
             // per-episode dates follow on the background lane (WP4-7)
             if episode_source(registry, &item).is_some() {
-                let languages = app.title_languages(registry.language()).await?;
+                let languages = app.title_languages(registry.language().as_deref()).await?;
                 app.queue_episode_refresh(id, &languages).await?;
             }
         }
@@ -167,7 +178,7 @@ pub async fn refresh_episodes(
     };
     let ctx = Ctx::new(http, lane);
     let mut fetched = Vec::new();
-    let members = app.title_languages(registry.language()).await?;
+    let members = app.title_languages(registry.language().as_deref()).await?;
     // without any language (no member, no instance or original language): the dates alone
     let languages: Vec<Option<String>> = match app::episode_languages(&item, &members) {
         l if l.is_empty() => vec![None],
@@ -179,6 +190,8 @@ pub async fn refresh_episodes(
     let mut settled = !to_fetch.is_empty();
     for key in to_fetch {
         let mut answers: Vec<(Option<String>, Vec<domain::catalog::CatalogEpisode>)> = Vec::new();
+        let mut names: std::collections::BTreeMap<String, String> =
+            std::collections::BTreeMap::new();
         for language in &languages {
             let req = EpisodesRequest {
                 kind: item.kind.to_string(),
@@ -186,8 +199,13 @@ pub async fn refresh_episodes(
                 season: key.number,
                 language: language.clone(),
             };
-            match source.season_episodes(&ctx, &req).await {
-                Ok(episodes) => answers.push((language.clone(), episodes)),
+            match source.season(&ctx, &req).await {
+                Ok(answer) => {
+                    if let (Some(l), Some(name)) = (language, answer.name) {
+                        names.insert(l.clone(), name);
+                    }
+                    answers.push((language.clone(), answer.episodes));
+                }
                 Err(e) => {
                     tracing::warn!(connector = %connector.info().id, item = %id, season = req.season, language = ?language, error = %e, "season episodes failed");
                 }
@@ -219,6 +237,7 @@ pub async fn refresh_episodes(
             episodes,
             languages: answers.into_iter().filter_map(|(l, _)| l).collect(),
             wanted: Some(languages.iter().flatten().cloned().collect()),
+            names,
         });
     }
     let changed = app.store_episodes(id, &fetched).await?;
@@ -244,6 +263,6 @@ pub async fn queue_due_episode_names(
     app: &App,
     registry: &Registry,
 ) -> Result<Vec<ItemId>, AppError> {
-    let languages = app.title_languages(registry.language()).await?;
+    let languages = app.title_languages(registry.language().as_deref()).await?;
     app.episode_names_due(&languages, EPISODE_NAMES_BATCH).await
 }

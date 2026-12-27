@@ -203,6 +203,7 @@ impl Igdb {
             complete,
             popularity: None,
             edition: None,
+            titles: Vec::new(),
         }
     }
 }

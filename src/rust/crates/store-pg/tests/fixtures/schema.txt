@@ -13,8 +13,10 @@ book_editions r
 catalog_episode_seasons r
 catalog_episode_titles r
 catalog_episodes r
+catalog_item_titles r
 catalog_items r
 catalog_match_log r
+catalog_season_titles r
 catalog_watchers r
 companions r
 connector_credentials r
@@ -75,6 +77,7 @@ usage_funnel_daily r
 user_change_seq r
 user_changes r
 user_disabled r
+user_item_titles r
 users r
 == columns
 admin_audit.id uuid not null
@@ -150,6 +153,13 @@ catalog_episodes.season integer not null
 catalog_episodes.number integer not null
 catalog_episodes.air_date date
 catalog_episodes.runtime_minutes integer
+catalog_item_titles.item_id uuid not null
+catalog_item_titles.source text not null
+catalog_item_titles.type text not null
+catalog_item_titles.language text not null default ''::text
+catalog_item_titles.country text not null default ''::text
+catalog_item_titles.title text not null
+catalog_item_titles.fetched_at timestamp with time zone not null default now()
 catalog_items.id uuid not null
 catalog_items.kind text not null
 catalog_items.title text not null
@@ -175,6 +185,11 @@ catalog_match_log.item_id uuid not null
 catalog_match_log.source text not null
 catalog_match_log.external_id text not null
 catalog_match_log.before jsonb not null
+catalog_season_titles.item_id uuid not null
+catalog_season_titles.season integer not null
+catalog_season_titles.language text not null
+catalog_season_titles.title text not null
+catalog_season_titles.fetched_at timestamp with time zone not null default now()
 catalog_watchers.item_id uuid not null
 catalog_watchers.user_id uuid not null
 catalog_watchers.until timestamp with time zone not null
@@ -279,6 +294,7 @@ instance_settings.usage_funnel_reported date
 instance_settings.maintenance_since timestamp with time zone
 instance_settings.maintenance_by text
 instance_settings.maintenance_note text
+instance_settings.language text
 integration_connections.id uuid not null
 integration_connections.user_id uuid not null
 integration_connections.kind text not null
@@ -627,6 +643,11 @@ user_changes.at timestamp with time zone not null default now()
 user_disabled.user_id uuid not null
 user_disabled.disabled_by uuid
 user_disabled.disabled_at timestamp with time zone not null
+user_item_titles.user_id uuid not null
+user_item_titles.item_id uuid not null
+user_item_titles.title text not null
+user_item_titles.season integer
+user_item_titles.created_at timestamp with time zone not null default now()
 users.id uuid not null
 users.username text not null
 users.display_name text not null
@@ -709,6 +730,16 @@ catalog_episodes catalog_episodes_number_not_null NOT NULL number
 catalog_episodes catalog_episodes_pkey PRIMARY KEY (item_id, season, number)
 catalog_episodes catalog_episodes_runtime_minutes_check CHECK ((runtime_minutes > 0))
 catalog_episodes catalog_episodes_season_not_null NOT NULL season
+catalog_item_titles catalog_item_titles_country_not_null NOT NULL country
+catalog_item_titles catalog_item_titles_fetched_at_not_null NOT NULL fetched_at
+catalog_item_titles catalog_item_titles_item_id_fkey FOREIGN KEY (item_id) REFERENCES catalog_items(id) ON DELETE CASCADE
+catalog_item_titles catalog_item_titles_item_id_not_null NOT NULL item_id
+catalog_item_titles catalog_item_titles_language_not_null NOT NULL language
+catalog_item_titles catalog_item_titles_pkey PRIMARY KEY (item_id, source, type, language, country, title)
+catalog_item_titles catalog_item_titles_source_not_null NOT NULL source
+catalog_item_titles catalog_item_titles_title_not_null NOT NULL title
+catalog_item_titles catalog_item_titles_type_check CHECK ((type = ANY (ARRAY['translation'::text, 'alternative'::text])))
+catalog_item_titles catalog_item_titles_type_not_null NOT NULL type
 catalog_items catalog_items_attributes_not_null NOT NULL attributes
 catalog_items catalog_items_episodes_misses_not_null NOT NULL episodes_misses
 catalog_items catalog_items_id_not_null NOT NULL id
@@ -726,6 +757,13 @@ catalog_match_log catalog_match_log_item_id_not_null NOT NULL item_id
 catalog_match_log catalog_match_log_matched_at_not_null NOT NULL matched_at
 catalog_match_log catalog_match_log_pkey PRIMARY KEY (id)
 catalog_match_log catalog_match_log_source_not_null NOT NULL source
+catalog_season_titles catalog_season_titles_fetched_at_not_null NOT NULL fetched_at
+catalog_season_titles catalog_season_titles_item_id_not_null NOT NULL item_id
+catalog_season_titles catalog_season_titles_item_id_season_fkey FOREIGN KEY (item_id, season) REFERENCES catalog_episode_seasons(item_id, season) ON DELETE CASCADE
+catalog_season_titles catalog_season_titles_language_not_null NOT NULL language
+catalog_season_titles catalog_season_titles_pkey PRIMARY KEY (item_id, season, language)
+catalog_season_titles catalog_season_titles_season_not_null NOT NULL season
+catalog_season_titles catalog_season_titles_title_not_null NOT NULL title
 catalog_watchers catalog_watchers_item_id_fkey FOREIGN KEY (item_id) REFERENCES catalog_items(id) ON DELETE CASCADE
 catalog_watchers catalog_watchers_item_id_not_null NOT NULL item_id
 catalog_watchers catalog_watchers_pkey PRIMARY KEY (item_id, user_id)
@@ -1224,6 +1262,15 @@ user_disabled user_disabled_disabled_by_fkey FOREIGN KEY (disabled_by) REFERENCE
 user_disabled user_disabled_pkey PRIMARY KEY (user_id)
 user_disabled user_disabled_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 user_disabled user_disabled_user_id_not_null NOT NULL user_id
+user_item_titles user_item_titles_created_at_not_null NOT NULL created_at
+user_item_titles user_item_titles_item_id_fkey FOREIGN KEY (item_id) REFERENCES catalog_items(id) ON DELETE CASCADE
+user_item_titles user_item_titles_item_id_not_null NOT NULL item_id
+user_item_titles user_item_titles_pkey PRIMARY KEY (user_id, item_id, title)
+user_item_titles user_item_titles_season_check CHECK (((season IS NULL) OR (season >= 0)))
+user_item_titles user_item_titles_title_check CHECK (((char_length(title) >= 1) AND (char_length(title) <= 200)))
+user_item_titles user_item_titles_title_not_null NOT NULL title
+user_item_titles user_item_titles_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+user_item_titles user_item_titles_user_id_not_null NOT NULL user_id
 users users_created_at_not_null NOT NULL created_at
 users users_display_name_not_null NOT NULL display_name
 users users_id_not_null NOT NULL id
@@ -1299,6 +1346,7 @@ CREATE INDEX stored_objects_asset ON public.stored_objects USING btree (asset_id
 CREATE INDEX stored_objects_cache_lru ON public.stored_objects USING btree (last_accessed) WHERE (tier = 'cache'::text)
 CREATE INDEX stored_objects_uploads ON public.stored_objects USING btree (owner_id) WHERE (class = 'upload'::text)
 CREATE INDEX totp_recovery_codes_user ON public.totp_recovery_codes USING btree (user_id)
+CREATE INDEX user_item_titles_item ON public.user_item_titles USING btree (item_id)
 CREATE UNIQUE INDEX admin_audit_pkey ON public.admin_audit USING btree (id)
 CREATE UNIQUE INDEX assets_hash_key ON public.assets USING btree (hash)
 CREATE UNIQUE INDEX assets_pkey ON public.assets USING btree (id)
@@ -1309,8 +1357,10 @@ CREATE UNIQUE INDEX book_editions_pkey ON public.book_editions USING btree (id)
 CREATE UNIQUE INDEX catalog_episode_seasons_pkey ON public.catalog_episode_seasons USING btree (item_id, season)
 CREATE UNIQUE INDEX catalog_episode_titles_pkey ON public.catalog_episode_titles USING btree (item_id, season, number, language)
 CREATE UNIQUE INDEX catalog_episodes_pkey ON public.catalog_episodes USING btree (item_id, season, number)
+CREATE UNIQUE INDEX catalog_item_titles_pkey ON public.catalog_item_titles USING btree (item_id, source, type, language, country, title)
 CREATE UNIQUE INDEX catalog_items_pkey ON public.catalog_items USING btree (id)
 CREATE UNIQUE INDEX catalog_match_log_pkey ON public.catalog_match_log USING btree (id)
+CREATE UNIQUE INDEX catalog_season_titles_pkey ON public.catalog_season_titles USING btree (item_id, season, language)
 CREATE UNIQUE INDEX catalog_watchers_pkey ON public.catalog_watchers USING btree (item_id, user_id)
 CREATE UNIQUE INDEX companions_one_self ON public.companions USING btree (owner_id) WHERE is_self
 CREATE UNIQUE INDEX companions_pkey ON public.companions USING btree (id)
@@ -1391,6 +1441,7 @@ CREATE UNIQUE INDEX usage_funnel_daily_pkey ON public.usage_funnel_daily USING b
 CREATE UNIQUE INDEX user_change_seq_pkey ON public.user_change_seq USING btree (user_id)
 CREATE UNIQUE INDEX user_changes_pkey ON public.user_changes USING btree (user_id, seq)
 CREATE UNIQUE INDEX user_disabled_pkey ON public.user_disabled USING btree (user_id)
+CREATE UNIQUE INDEX user_item_titles_pkey ON public.user_item_titles USING btree (user_id, item_id, title)
 CREATE UNIQUE INDEX users_pkey ON public.users USING btree (id)
 CREATE UNIQUE INDEX users_username_key ON public.users USING btree (username)
 == triggers
@@ -1587,8 +1638,10 @@ book_editions 0 d41d8cd98f00b204e9800998ecf8427e
 catalog_episode_seasons 0 d41d8cd98f00b204e9800998ecf8427e
 catalog_episode_titles 0 d41d8cd98f00b204e9800998ecf8427e
 catalog_episodes 0 d41d8cd98f00b204e9800998ecf8427e
+catalog_item_titles 0 d41d8cd98f00b204e9800998ecf8427e
 catalog_items 0 d41d8cd98f00b204e9800998ecf8427e
 catalog_match_log 0 d41d8cd98f00b204e9800998ecf8427e
+catalog_season_titles 0 d41d8cd98f00b204e9800998ecf8427e
 catalog_watchers 0 d41d8cd98f00b204e9800998ecf8427e
 companions 0 d41d8cd98f00b204e9800998ecf8427e
 connector_credentials 0 d41d8cd98f00b204e9800998ecf8427e
@@ -1603,7 +1656,7 @@ health_probes 0 d41d8cd98f00b204e9800998ecf8427e
 http_cache 0 d41d8cd98f00b204e9800998ecf8427e
 import_rows 0 d41d8cd98f00b204e9800998ecf8427e
 imports 0 d41d8cd98f00b204e9800998ecf8427e
-instance_settings 1 66a0e742ae770961eab5032c76bb1784
+instance_settings 1 478da8c2fbe6a951f95099466a16d10b
 integration_connections 0 d41d8cd98f00b204e9800998ecf8427e
 integration_links 0 d41d8cd98f00b204e9800998ecf8427e
 integrations 0 d41d8cd98f00b204e9800998ecf8427e
@@ -1649,4 +1702,5 @@ usage_funnel_daily 0 d41d8cd98f00b204e9800998ecf8427e
 user_change_seq 0 d41d8cd98f00b204e9800998ecf8427e
 user_changes 0 d41d8cd98f00b204e9800998ecf8427e
 user_disabled 0 d41d8cd98f00b204e9800998ecf8427e
+user_item_titles 0 d41d8cd98f00b204e9800998ecf8427e
 users 0 d41d8cd98f00b204e9800998ecf8427e

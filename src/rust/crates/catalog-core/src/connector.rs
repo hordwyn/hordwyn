@@ -90,6 +90,19 @@ pub trait Episodes: Send + Sync {
         ctx: &Ctx,
         req: &EpisodesRequest,
     ) -> Result<Vec<domain::catalog::CatalogEpisode>, ConnectorError>;
+
+    /// The season with its own name in the asked language (#12 B), when the source names
+    /// its seasons; by default [`Episodes::season_episodes`] without a name.
+    async fn season(
+        &self,
+        ctx: &Ctx,
+        req: &EpisodesRequest,
+    ) -> Result<crate::model::SeasonAnswer, ConnectorError> {
+        Ok(crate::model::SeasonAnswer {
+            name: None,
+            episodes: self.season_episodes(ctx, req).await?,
+        })
+    }
 }
 
 #[async_trait]

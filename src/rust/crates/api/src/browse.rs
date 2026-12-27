@@ -693,7 +693,7 @@ pub async fn name_steps(s: &ApiState, a: Actor, rows: &mut [LibraryRowDto]) -> A
         .collect();
     let names = s
         .app
-        .episode_names(a.user_id, s.registry.language(), &keys)
+        .episode_names(a.user_id, s.registry.language().as_deref(), &keys)
         .await?;
     for r in rows {
         if let Some(key) = episode_key(&r.item.id, r.next_step.season, r.next_step.episode) {
@@ -725,7 +725,7 @@ pub async fn name_activity(s: &ApiState, a: Actor, page: &mut ActivityPageDto) -
     let keys: Vec<_> = page.rows.iter().filter_map(key).collect();
     let names = s
         .app
-        .episode_names(a.user_id, s.registry.language(), &keys)
+        .episode_names(a.user_id, s.registry.language().as_deref(), &keys)
         .await?;
     for r in &mut page.rows {
         r.episode_title = key(r).and_then(|k| names.get(&k).cloned());

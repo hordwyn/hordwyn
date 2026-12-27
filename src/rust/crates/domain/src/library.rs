@@ -177,6 +177,7 @@ mod tests {
                 stamp: Hlc::new(1, 0, 0),
                 from_stamp: None,
             }),
+            language: None,
         }
     }
 

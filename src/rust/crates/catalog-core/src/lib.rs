@@ -36,7 +36,7 @@ pub use gate::Gate;
 pub use http::{ConnectorPolicy, GovernedHttp, HostList, PrivateRule, SharedPace};
 pub use model::{
     Attribution, Auth, Capability, ConnectorError, ConnectorInfo, DetailsRequest, EditionSnapshot,
-    EpisodesRequest, ImageKind, ImageRef, RateLimit, SearchRequest, Snapshot,
+    EpisodesRequest, ImageKind, ImageRef, RateLimit, SearchRequest, SeasonAnswer, Snapshot,
 };
 pub use plain::PlainHttp;
 pub use registry::Registry;

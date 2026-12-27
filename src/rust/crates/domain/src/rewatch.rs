@@ -226,6 +226,7 @@ mod tests {
                 client_op_id: None,
                 recorded_at: at,
                 status_change: None,
+                language: None,
             };
             let open = Run::newest(&self.events).is_some_and(|r| r.is_open());
             self.events.push(event.clone());

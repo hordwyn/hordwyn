@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO catalog_season_titles (item_id, season, language, title, fetched_at)\n                 SELECT $1, $2, l, t, a\n                 FROM UNNEST($3::text[], $4::text[], $5::timestamptz[]) AS x (l, t, a)\n                 ON CONFLICT DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4",
+        "TextArray",
+        "TextArray",
+        "TimestamptzArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "215f5f5fa0e771e2b171a02ea1d1f1aaa3f2776c4b842eae333a7e4ff2a74509"
+}

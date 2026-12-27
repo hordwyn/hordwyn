@@ -359,18 +359,25 @@ struct EventRow {
 impl TryFrom<EventRow> for ProgressEvent {
     type Error = RepoError;
     fn try_from(r: EventRow) -> Result<Self, Self::Error> {
+        // the view's language rides in the progress jsonb (#22)
+        let mut progress = r.progress;
+        let language = progress
+            .as_object_mut()
+            .and_then(|o| o.remove("language"))
+            .and_then(|l| l.as_str().map(String::from));
         Ok(ProgressEvent {
             id: EventId(r.id),
             user_id: UserId(r.user_id),
             item_id: ItemId(r.item_id),
             occurred_at: r.occurred_at,
-            progress: json("progress", r.progress)?,
+            progress: json("progress", progress)?,
             client_op_id: r.client_op_id,
             recorded_at: r.recorded_at,
             status_change: r
                 .status_change
                 .map(|v| json("status change", v))
                 .transpose()?,
+            language,
         })
     }
 }
@@ -526,7 +533,7 @@ impl ProgressRepo for PgStore {
             e.user_id.0,
             e.item_id.0,
             e.occurred_at,
-            to_json(&e.progress)?,
+            progress_json(e)?,
             e.client_op_id,
             e.recorded_at,
             status_change,
@@ -777,4 +784,14 @@ impl ReviewRepo for PgStore {
         .map(Review::try_from)
         .collect()
     }
+}
+
+/// The stored `progress` jsonb of an event: the progress with the view's language, when set
+/// (#22, DEC-953).
+fn progress_json(e: &ProgressEvent) -> Res<serde_json::Value> {
+    let mut v = to_json(&e.progress)?;
+    if let (Some(l), Some(o)) = (&e.language, v.as_object_mut()) {
+        o.insert("language".into(), serde_json::Value::String(l.clone()));
+    }
+    Ok(v)
 }

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO outbox (entity, entity_id, op, user_id)\n         SELECT 'library_entry', e.id, 'upsert', e.user_id\n         FROM library_entries e WHERE e.user_id = $1 AND e.item_id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8e6ae42c5bcb9d1219a792f5d4d62d614c211681e60567432ccfe7902ef0e1bf"
+}

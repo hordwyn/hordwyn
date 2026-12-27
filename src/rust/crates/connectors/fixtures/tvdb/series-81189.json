@@ -1,6 +1,6 @@
 {
-  "fixture": "synthetic: fields of SeriesExtendedRecord, SeasonBaseRecord, RemoteID in the TVDB v4 OpenAPI spec; values written for the test",
-  "request": {"method": "GET", "url": "https://api4.thetvdb.com/v4/series/81189/extended"},
+  "fixture": "synthetic: fields of SeriesExtendedRecord (with meta=translations: TranslationExtended, Alias), SeasonBaseRecord, RemoteID in the TVDB v4 OpenAPI spec; values written for the test",
+  "request": {"method": "GET", "url": "https://api4.thetvdb.com/v4/series/81189/extended?meta=translations"},
   "status": 200,
   "headers": [["content-type", "application/json"]],
   "body": {"status": "success", "data": {
@@ -15,6 +15,14 @@
       {"id": 3, "number": 2, "type": {"type": "official"}},
       {"id": 9, "number": 1, "type": {"type": "dvd"}}
     ],
-    "remoteIds": [{"id": "tt0903747", "type": 2, "sourceName": "IMDB"}, {"id": "1396", "type": 12, "sourceName": "TheMovieDB.com"}]
+    "remoteIds": [{"id": "tt0903747", "type": 2, "sourceName": "IMDB"}, {"id": "1396", "type": 12, "sourceName": "TheMovieDB.com"}],
+    "aliases": [{"language": "eng", "name": "BrBa"}, {"language": "deu", "name": "Breaking Bad - Die Serie"}],
+    "nameTranslations": ["deu", "eng", "rus"],
+    "translations": {"nameTranslations": [
+      {"language": "deu", "name": "Breaking Bad (de)", "isPrimary": false},
+      {"language": "rus", "name": "\u0412\u043e \u0432\u0441\u0435 \u0442\u044f\u0436\u043a\u0438\u0435", "isPrimary": false},
+      {"language": "eng", "name": "Breaking Bad", "isPrimary": true},
+      {"language": "tlh", "name": "Klingon", "isPrimary": false}
+    ], "overviewTranslations": [], "alias": []}
   }}
 }

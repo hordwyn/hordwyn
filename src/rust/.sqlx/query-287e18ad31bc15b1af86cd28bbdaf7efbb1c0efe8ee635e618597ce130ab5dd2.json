@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO catalog_item_titles (item_id, source, type, language, country, title,\n                                              fetched_at)\n             SELECT $1, $2, k, l, c, t, $7\n             FROM UNNEST($3::text[], $4::text[], $5::text[], $6::text[]) AS x (k, l, c, t)\n             WHERE EXISTS (SELECT 1 FROM catalog_items WHERE id = $1)\n             ON CONFLICT DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "TextArray",
+        "TextArray",
+        "TextArray",
+        "TextArray",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "287e18ad31bc15b1af86cd28bbdaf7efbb1c0efe8ee635e618597ce130ab5dd2"
+}

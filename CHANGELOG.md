@@ -35,6 +35,12 @@ Every change that is merged after v1 adds its line under "Unreleased" in the sam
   id on the unmatched list. The format comes from public descriptions; a real export must
   confirm it.
 - The notification `integration.connection_refused` when a connected server refuses the key.
+- Titles in other languages (L5, DEC-953): the refresh of a show or movie now also keeps its
+  titles in the 41 title languages and its alternative titles (TMDB in the same request,
+  TheTVDB with the extended record). Migration 0007.
+- Season names and other titles are searchable (#12, DEC-954): "Haus des Geldes" finds
+  "Money Heist", "Indigo League" finds Pokemon and offers its season 1. After the upgrade run
+  `cli reindex` once.
 
 ### Maintenance (1.2.0)
 

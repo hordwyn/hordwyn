@@ -561,3 +561,154 @@ async fn the_episode_refresh_stores_the_names_of_every_language_in_use() {
     .unwrap();
     assert_eq!(season_calls(&http, 1), 3);
 }
+
+/// L5, #12 A (DEC-953): the details request also asks for `translations` and
+/// `alternative_titles`; translations in a language the app does not offer are dropped, an
+/// empty one is kept as "none in that language".
+#[tokio::test]
+async fn details_bring_the_titles_in_other_languages_and_the_alternative_titles() {
+    let http = fixtures();
+    let req = DetailsRequest {
+        kind: "show".into(),
+        id: "1399".into(),
+        language: None,
+    };
+    let s = catalog_core::Details::details(&tmdb(), &ctx(http.clone()), &req)
+        .await
+        .unwrap();
+    assert!(
+        http.requests()[0]
+            .url
+            .ends_with("append_to_response=translations%2Calternative_titles")
+    );
+    let de = domain::catalog::ItemTitle::translation("de", "DE", "Das Lied von Eis und Feuer");
+    assert!(s.titles.contains(&de));
+    assert!(
+        s.titles
+            .contains(&domain::catalog::ItemTitle::translation("fr", "FR", ""))
+    );
+    assert!(
+        !s.titles
+            .iter()
+            .any(|t| t.language == "xx" || t.title == "Nothing")
+    );
+    assert!(
+        s.titles
+            .contains(&domain::catalog::ItemTitle::alternative("", "US", "GoT"))
+    );
+    assert_eq!(
+        domain::catalog::translated_title(&s.titles, "pt"),
+        Some("A Guerra dos Tronos"),
+        "Portugal before Brazil"
+    );
+    let movie = catalog_core::Details::details(
+        &tmdb(),
+        &ctx(fixtures()),
+        &DetailsRequest {
+            kind: "movie".into(),
+            id: "11".into(),
+            language: None,
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        domain::catalog::translated_title(&movie.titles, "de"),
+        Some("Krieg der Sterne")
+    );
+    assert!(
+        movie
+            .titles
+            .iter()
+            .any(|t| t.title == "Star Wars: Episode IV - A New Hope")
+    );
+}
+
+/// #12 B: the season call gives the season's own name in the asked language.
+#[tokio::test]
+async fn the_season_call_gives_the_season_name() {
+    let req = |language: &str| catalog_core::EpisodesRequest {
+        kind: "show".into(),
+        id: "1399".into(),
+        season: 1,
+        language: Some(language.into()),
+    };
+    let en = catalog_core::Episodes::season(&tmdb(), &ctx(fixtures()), &req("en"))
+        .await
+        .unwrap();
+    assert_eq!(en.name.as_deref(), Some("Winter Arc"));
+    assert_eq!(en.episodes.len(), 10);
+}
+
+/// L5 and #12 B end to end: the refresh stores the other titles; each person reads the show
+/// in their title language (stored title as the fallback); the episode job stores the season
+/// names per language, a "Staffel 1" as none.
+#[tokio::test]
+async fn titles_and_season_names_are_stored_per_language_and_read_per_person() {
+    let env = TestEnv::with_kinds(Arc::new(kinds::Registry::with_builtins()));
+    let mut ids = Vec::new();
+    for (name, locale, content) in [
+        ("robin", Some("en"), None),
+        ("anna", Some("de"), None),
+        ("ben", Some("en"), Some("ru")),
+        ("cleo", Some("en"), Some("ja")),
+    ] {
+        let mut u = env
+            .app
+            .register_user(name, name, None, domain::user::Role::Member)
+            .await
+            .unwrap();
+        u.locale = locale.map(Into::into);
+        u.content_language = content.map(Into::into);
+        ids.push(u.id);
+        env.store.state().users.insert(u.id, u);
+    }
+    let item = show_stub(&env).await;
+    let mut registry = Registry::default();
+    registry.register(Arc::new(tmdb()));
+    let http = fixtures();
+    catalog_core::refresh::refresh_item(
+        &env.app,
+        &registry,
+        http.clone(),
+        Lane::Interactive,
+        item.id,
+    )
+    .await
+    .unwrap();
+    let stored = env.app.catalog_item(item.id).await.unwrap();
+    let read = |user| {
+        let app = env.app.clone();
+        let stored = stored.clone();
+        async move { app.title_for(user, stored).await.unwrap().title }
+    };
+    assert_eq!(read(ids[0]).await, "Game of Thrones");
+    assert_eq!(read(ids[1]).await, "Das Lied von Eis und Feuer");
+    assert_eq!(
+        read(ids[2]).await,
+        "\u{418}\u{433}\u{440}\u{430} \u{43f}\u{440}\u{435}\u{441}\u{442}\u{43e}\u{43b}\u{43e}\u{432}"
+    );
+    assert_eq!(
+        read(ids[3]).await,
+        "Game of Thrones",
+        "no Japanese title: the stored one"
+    );
+    catalog_core::refresh::refresh_episodes(
+        &env.app,
+        &registry,
+        http.clone(),
+        Lane::BackgroundRefresh,
+        item.id,
+    )
+    .await
+    .unwrap();
+    let seasons = env.store.state().episodes.get(&item.id).cloned().unwrap();
+    let s1 = seasons.get(&1).unwrap();
+    assert_eq!(s1.names.get("en").map(String::as_str), Some("Winter Arc"));
+    assert_eq!(
+        s1.names.get("de").map(String::as_str),
+        Some(""),
+        "Staffel 1 is no name"
+    );
+    assert_eq!(s1.name_in(&["de", "en"]), Some("Winter Arc"));
+}

@@ -39,8 +39,17 @@ pub fn filterable(index: &str) -> &'static [&'static str] {
 #[must_use]
 pub fn searchable(index: &str) -> &'static [&'static str] {
     match index {
-        CATALOG => &["title", "original_title", "description"],
-        LIBRARY => &["title", "original_title", "notes", "review"],
+        // `aka`: the titles in other languages and the alternative titles (#12 A), and in
+        // the library a person's own titles (#12 C); `seasons`: the season names (#12 B)
+        CATALOG => &["title", "original_title", "aka", "seasons", "description"],
+        LIBRARY => &[
+            "title",
+            "original_title",
+            "aka",
+            "seasons",
+            "notes",
+            "review",
+        ],
         PEOPLE => &["name", "notes"],
         _ => &[],
     }

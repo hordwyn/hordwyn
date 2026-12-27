@@ -7,7 +7,7 @@
   },
   "request": {
     "method": "GET",
-    "url": "https://api.themoviedb.org/3/tv/1399?language=en-US"
+    "url": "https://api.themoviedb.org/3/tv/1399?language=en-US&append_to_response=translations%2Calternative_titles"
   },
   "status": 200,
   "headers": [
@@ -233,6 +233,22 @@
     "tagline": "Winter Is Coming",
     "type": "Scripted",
     "vote_average": 8.438,
-    "vote_count": 21390
+    "vote_count": 21390,
+    "translations": {
+      "translations": [
+        {"iso_3166_1": "DE", "iso_639_1": "de", "name": "Deutsch", "english_name": "German", "data": {"name": "Das Lied von Eis und Feuer", "overview": "", "homepage": "", "tagline": ""}},
+        {"iso_3166_1": "RU", "iso_639_1": "ru", "name": "\u0420\u0443\u0441\u0441\u043a\u0438\u0439", "english_name": "Russian", "data": {"name": "\u0418\u0433\u0440\u0430 \u043f\u0440\u0435\u0441\u0442\u043e\u043b\u043e\u0432", "overview": "", "homepage": "", "tagline": ""}},
+        {"iso_3166_1": "BR", "iso_639_1": "pt", "name": "Portugu\u00eas", "english_name": "Portuguese", "data": {"name": "A Guerra dos Tronos (BR)", "overview": "", "homepage": "", "tagline": ""}},
+        {"iso_3166_1": "PT", "iso_639_1": "pt", "name": "Portugu\u00eas", "english_name": "Portuguese", "data": {"name": "A Guerra dos Tronos", "overview": "", "homepage": "", "tagline": ""}},
+        {"iso_3166_1": "FR", "iso_639_1": "fr", "name": "Fran\u00e7ais", "english_name": "French", "data": {"name": "", "overview": "", "homepage": "", "tagline": ""}},
+        {"iso_3166_1": "XX", "iso_639_1": "xx", "name": "No language", "english_name": "No Language", "data": {"name": "Nothing", "overview": "", "homepage": "", "tagline": ""}}
+      ]
+    },
+    "alternative_titles": {
+      "results": [
+        {"iso_3166_1": "US", "title": "GoT", "type": "abbreviation"},
+        {"iso_3166_1": "DE", "title": "Game of Thrones - Das Lied von Eis und Feuer", "type": ""}
+      ]
+    }
   }
 }

@@ -103,6 +103,37 @@ pub fn content_language(tag: &str) -> Option<&'static str> {
         .map(|(one, _)| *one)
 }
 
+/// The country whose translation of a title is read first for a language (TMDB gives
+/// translations per language and country: `pt-BR`, `pt-PT`; review X-1 (c), DEC-953): the
+/// language's own country where the code names one (`de` -> `DE`), else the most spoken one.
+#[must_use]
+pub fn home_country(language: &str) -> String {
+    match language {
+        "en" => "US",
+        "ar" => "SA",
+        "bn" => "BD",
+        "ca" => "ES",
+        "cs" => "CZ",
+        "da" => "DK",
+        "el" => "GR",
+        "et" => "EE",
+        "fa" => "IR",
+        "he" => "IL",
+        "hi" | "ta" => "IN",
+        "ja" => "JP",
+        "ko" => "KR",
+        "ms" => "MY",
+        "sl" => "SI",
+        "sr" => "RS",
+        "sv" => "SE",
+        "uk" => "UA",
+        "vi" => "VN",
+        "zh" => "CN",
+        other => return other.to_ascii_uppercase(),
+    }
+    .to_string()
+}
+
 /// TVDB's code (ISO 639-2/T) of an offered language.
 #[must_use]
 pub fn tvdb_code(language: &str) -> Option<&'static str> {
@@ -152,6 +183,91 @@ pub fn placeholder_episode_name(name: &str, number: u32) -> bool {
                 && PLACEHOLDER_WORDS.contains(&word.to_lowercase().as_str())
         }
         _ => false,
+    }
+}
+
+/// The words sources use for a season without its own name ("Season 1", "Staffel 1",
+/// "Specials"), lower case.
+const SEASON_WORDS: &[&str] = &[
+    "season",
+    "staffel",
+    "saison",
+    "temporada",
+    "stagione",
+    "seizoen",
+    "sezon",
+    "s\u{e4}song",
+    "s\u{e6}son",
+    "kausi",
+    "s\u{e9}rie",
+    "s\u{e9}ria",
+    "sez\u{f3}na",
+    "\u{441}\u{435}\u{437}\u{43e}\u{43d}",
+    "\u{441}\u{435}\u{437}\u{43e}\u{43d}\u{430}",
+    "\u{3ba}\u{3cd}\u{3ba}\u{3bb}\u{3bf}\u{3c2}",
+];
+
+/// The words for the specials season (season 0).
+const SPECIALS_WORDS: &[&str] = &[
+    "specials",
+    "special",
+    "extras",
+    "besonderheiten",
+    "\u{e9}pisodes sp\u{e9}ciaux",
+    "especiales",
+    "speciali",
+    "\u{441}\u{43f}\u{435}\u{446}\u{432}\u{44b}\u{43f}\u{443}\u{441}\u{43a}\u{438}",
+];
+
+/// A season name that only says "Season N" (any of the usual words, before or after the
+/// number) or "Specials": stored empty, it is not a name to find the season by (#12 option
+/// B, DEC-950).
+#[must_use]
+pub fn placeholder_season_name(name: &str, number: u32) -> bool {
+    let name = name.trim().to_lowercase();
+    if name.is_empty() || name == number.to_string() {
+        return true;
+    }
+    if SPECIALS_WORDS.contains(&name.as_str()) {
+        return true;
+    }
+    let numeral = |w: &str| {
+        w.trim_start_matches('#')
+            .trim_end_matches('.')
+            .parse::<u32>()
+            .is_ok()
+    };
+    let words: Vec<&str> = name.split_whitespace().collect();
+    match words.as_slice() {
+        [word, last] => {
+            (numeral(last) && SEASON_WORDS.contains(word))
+                || (numeral(word) && SEASON_WORDS.contains(last))
+        }
+        _ => false,
+    }
+}
+
+#[cfg(test)]
+mod season_tests {
+    use super::*;
+
+    #[test]
+    fn season_names_that_only_number_the_season_are_placeholders() {
+        assert!(placeholder_season_name("Season 1", 1));
+        assert!(placeholder_season_name("Staffel 3", 3));
+        assert!(placeholder_season_name("3. Staffel", 3));
+        assert!(placeholder_season_name("Specials", 0));
+        assert!(placeholder_season_name(
+            "\u{421}\u{435}\u{437}\u{43e}\u{43d} 2",
+            2
+        ));
+        assert!(placeholder_season_name("", 2));
+        assert!(!placeholder_season_name("Indigo League", 1));
+        assert!(!placeholder_season_name("Season of the Witch", 1));
+        assert!(
+            placeholder_season_name("Season 2", 1),
+            "a numbered season says nothing"
+        );
     }
 }
 

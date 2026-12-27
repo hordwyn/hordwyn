@@ -148,6 +148,7 @@ mod tests {
             complete: true,
             popularity: None,
             edition: None,
+            titles: Vec::new(),
         }
     }
 
