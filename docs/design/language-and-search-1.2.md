@@ -1,6 +1,6 @@
 # Design: language and search (1.2.0, package G: issues #22, #17, #12)
 
-Status: **draft for the owner's review**. Nothing is built yet. Each question has one
+Status: **agreed by the owner on 2026-12-27 (see DEC-950..952; the DEC line wins where it differs)**. Nothing is built yet. Each question has one
 **Recommended** option and the alternatives, except #12 (section 4): the owner wants to
 brainstorm it, so it lists options with pros and cons and no recommendation.
 

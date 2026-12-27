@@ -1,6 +1,6 @@
 # Design: score sheets (1.2.0, package I, issue #28)
 
-Status: **draft for the owner's review**. Nothing is built. Derived from
+Status: **agreed by the owner on 2026-12-27 (see DEC-950..952; the DEC line wins where it differs)**. Nothing is built. Derived from
 `docs/research/score-sheets.md` (cited as R-n for its findings in section 7, [n] for its
 references), the owner's notes in `docs/handoff/v2-notes.md` (2026-11-14) and the hub design
 `docs/fable/hub-design.md`. Each question has one **Recommended** option and the

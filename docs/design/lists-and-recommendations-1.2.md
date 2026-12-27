@@ -1,6 +1,6 @@
 # Design: lists, recommendations and upcoming releases (1.2.0, package H: issues #29, #30)
 
-Status: **draft for the owner's review**. Nothing is built yet. Each question has one
+Status: **agreed by the owner on 2026-12-27 (see DEC-950..952; the DEC line wins where it differs)**. Nothing is built yet. Each question has one
 **Recommended** option and the alternatives.
 
 ## 0. Where we start (code of main, 2026-12-24)
