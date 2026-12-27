@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE integration_connections SET sync_token = $2, sync_claimed_at = $3\n             WHERE id = $1 AND (sync_token IS NULL OR sync_claimed_at < $4)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Timestamptz",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "68625bb7b0245d1cdb5ad2ef38c4cca56891cb3565adda23b1e77358abed5abd"
+}

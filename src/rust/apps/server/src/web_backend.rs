@@ -361,6 +361,14 @@ impl Backend for WebBackend {
         api::hooks::list(&self.0, a).await.map_err(err)
     }
 
+    async fn connections(
+        &self,
+        token: &str,
+    ) -> BResult<Vec<contracts::connections::ConnectionDto>> {
+        let a = self.actor(token).await?;
+        api::connections::list(&self.0, a).await.map_err(err)
+    }
+
     async fn create_integration(
         &self,
         token: &str,

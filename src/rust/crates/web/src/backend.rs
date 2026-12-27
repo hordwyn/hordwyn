@@ -193,6 +193,8 @@ pub trait Backend: Send + Sync {
 
     // integrations (M14)
     async fn integrations(&self, token: &str) -> BResult<Vec<contracts::IntegrationDto>>;
+    async fn connections(&self, token: &str)
+    -> BResult<Vec<contracts::connections::ConnectionDto>>;
     async fn create_integration(
         &self,
         token: &str,

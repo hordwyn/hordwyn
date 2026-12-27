@@ -14,7 +14,8 @@ app.workspace = true
 async-trait.workspace = true
 blake3.workspace = true
 chrono.workspace = true
-csv = { version = "1.4.0", optional = true }
+csv = "1.4.0"
+flate2 = { version = "1.1.10", default-features = false, features = ["rust_backend"] }
 domain.workspace = true
 schemars.workspace = true
 serde.workspace = true
@@ -28,7 +29,7 @@ uuid.workspace = true
 [features]
 default = ["trakt-import"]
 # our own documented format (JSON Lines and CSV), also used by the export
-generic = ["dep:csv"]
+generic = []
 # the user's own Trakt JSON files (docs/connectors/trakt.md, DEC-297): no network calls
 trakt-import = []
 all = ["generic", "trakt-import"]

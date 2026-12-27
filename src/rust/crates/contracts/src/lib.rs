@@ -6,6 +6,7 @@
 pub mod admin;
 pub mod auth;
 pub mod browse;
+pub mod connections;
 pub mod editions;
 pub mod goals;
 pub mod imports;

@@ -6,6 +6,9 @@
 #![deny(unsafe_code)]
 
 mod call;
+pub mod connections;
+#[cfg(feature = "pg")]
+pub mod connections_pg;
 #[cfg(feature = "pg")]
 pub mod pg;
 mod store;

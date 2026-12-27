@@ -109,6 +109,10 @@ pub fn secret_rows(
             pool.clone(),
             cipher.clone(),
         )),
+        // the keys of members' connected servers (package F)
+        Arc::new(integrations::connections_pg::PgConnectionStore::new(
+            pool.clone(),
+        )),
     ]
 }
 
@@ -487,6 +491,7 @@ mod tests {
             auth::admin::CREDENTIAL_PURPOSE,
             auth::admin::MAIL_PURPOSE,
             auth::oidc::SECRET_PURPOSE,
+            integrations::connections::CONNECTION_PURPOSE,
         ] {
             assert!(purposes.contains(&p), "{p} missing");
         }

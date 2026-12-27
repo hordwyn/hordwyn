@@ -62,6 +62,7 @@ fn state() -> (ApiState, testkit::TestEnv) {
             t.app.clone(),
             Arc::new(integrations::MemIntegrationStore::default()),
         ))),
+        connections: None,
         public_url: "https://shelf.example.org".into(),
         changes: None,
         naming: Naming::from_prefix("shelf", "Shelf"),

@@ -81,6 +81,14 @@ impl Outbound {
         let any = self.channels_any;
         PrivateAllow::new(Arc::new(move || any), PrivateHosts::new(&self.listed))
     }
+
+    /// A member's connected servers (Audiobookshelf, Jellyfin; package F, review F-6): the
+    /// operator's list and nothing else. Members type these addresses, so neither the hosting
+    /// mode, `notify.allow_private_targets` nor the hosts the configuration names for other
+    /// features (connector base addresses, the mail server) open them.
+    pub(crate) fn integrations(&self) -> PrivateAllow {
+        PrivateAllow::new(Arc::new(|| false), PrivateHosts::new(&self.listed))
+    }
 }
 
 /// DEC-534: `notify.allow_private_targets` when it is set, else by the hosting mode as it is
@@ -284,10 +292,17 @@ mod tests {
         );
         assert!(o.channels().host("hook.lan", Some(8080)));
         assert!(!o.channels().host("relay.lan", Some(25)));
+        // connected servers: the list only, never the mail host (review F-6)
+        assert!(o.integrations().host("hook.lan", Some(8080)));
+        assert!(!o.integrations().host("relay.lan", Some(25)));
         // a home instance allows providers and mail anywhere, channels still only listed
         *o.hosting.write().unwrap() = "home".into();
         assert!(o.oidc().host("other.lan", None));
         assert!(o.mail().host("other.lan", Some(587)));
         assert!(!o.channels().host("other.lan", None));
+        assert!(
+            !o.integrations().host("other.lan", None),
+            "nor the hosting mode"
+        );
     }
 }

@@ -17,7 +17,8 @@ use uuid::Uuid;
 
 use crate::{
     CHECKPOINT, IMPORT_JOB, ImportError, ImportRecord, ImportRow, ImportState, ImportStore,
-    RowError, Unmatched, formats, needs_external_id, op_id, parse, parse_date, preview,
+    RowError, Unmatched, creates_stubs, formats, needs_external_id, op_id, parse, parse_date,
+    preview,
 };
 
 /// What one row came to.
@@ -553,6 +554,7 @@ impl Importer {
                     .await?;
                 (item.id, false)
             }
+            None if !creates_stubs(&r.format) => return Ok(Resolved::Unmatched),
             None if r.dry_run => return Ok(Resolved::New),
             None => (self.stub(row, kind, external_ids).await?, false),
         };

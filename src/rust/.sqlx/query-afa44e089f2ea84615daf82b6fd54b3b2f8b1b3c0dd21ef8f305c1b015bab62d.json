@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE integration_connections SET sync_token = NULL, sync_claimed_at = NULL,\n                 cursor = COALESCE($3, cursor), last_sync_at = $4, last_error = $5,\n                 failures = $6, next_sync_at = $7, state = COALESCE($8, state),\n                 last_recorded = $9, last_title = COALESCE($10, last_title), updated_at = $4\n             WHERE id = $1 AND sync_token = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Jsonb",
+        "Timestamptz",
+        "Text",
+        "Int4",
+        "Timestamptz",
+        "Text",
+        "Int4",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "afa44e089f2ea84615daf82b6fd54b3b2f8b1b3c0dd21ef8f305c1b015bab62d"
+}

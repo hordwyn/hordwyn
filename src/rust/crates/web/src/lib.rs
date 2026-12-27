@@ -27,6 +27,7 @@ pub mod auth_redirect;
 pub mod backend;
 mod bulk;
 pub mod charts;
+mod connections;
 mod editions;
 mod episode_list;
 pub mod episode_plan;

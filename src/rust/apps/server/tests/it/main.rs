@@ -17,6 +17,7 @@ mod body_limit;
 mod books;
 mod brand;
 mod cli;
+mod connections;
 mod editions;
 mod episode_names;
 mod home_page;

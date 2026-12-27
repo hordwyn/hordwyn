@@ -47,6 +47,8 @@ integration-play_recorded-title = Recorded: { $title }
 integration-play_recorded-body = { $source } reported that you finished { $title }.
 integration-failing-title = { $name } is failing
 integration-failing-body = The integration { $name } stopped working: { $error }
+integration-connection_refused-title = { $server } refused the key
+integration-connection_refused-body = { $server } no longer accepts the key of your connection. Remove it in Settings > Integrations and connect again with a new key.
 
 import-finished-title = Import finished
 import-finished-body = { $imported ->

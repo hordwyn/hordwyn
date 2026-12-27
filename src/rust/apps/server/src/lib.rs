@@ -435,6 +435,32 @@ struct ApiWith<'a> {
 fn api_state(w: ApiWith<'_>) -> api::ApiState {
     let c = w.core;
     let app = &c.app;
+    let importer = Arc::new(
+        importers::Importer::new(
+            app.clone(),
+            Arc::new(importers::pg::PgImportStore::new(c.pool.clone())),
+            c.budget.clone(),
+            Arc::new(c.queue.clone()),
+        )
+        .with_cover_rule(cover_rule(c.outbound.hosting.clone())),
+    );
+    // a member's own servers: a plain client (no redirects, names checked at connect time)
+    // with the operator's list of private hosts and nothing else (review F-6)
+    let connections =
+        integrations::connections::Connections::new(integrations::connections::ConnectionParts {
+            app: app.clone(),
+            store: Arc::new(integrations::connections_pg::PgConnectionStore::new(
+                c.pool.clone(),
+            )),
+            cipher: c.keys.ring.clone(),
+            http: Arc::new(catalog_core::PlainHttp::new(
+                &w.brand.user_agent(env!("CARGO_PKG_VERSION")),
+                c.outbound.integrations(),
+            )),
+            allow: c.outbound.integrations(),
+            resolver: Arc::new(integrations::connections::SystemResolver),
+            importer: importer.clone(),
+        });
     api::ApiState {
         app: app.clone(),
         auth: w.auth,
@@ -454,16 +480,9 @@ fn api_state(w: ApiWith<'_>) -> api::ApiState {
             app.clone(),
             Arc::new(integrations::pg::PgIntegrationStore::new(c.pool.clone())),
         ))),
+        connections: Some(Arc::new(connections)),
         public_url: w.config.server.public_url.clone(),
-        importer: Some(Arc::new(
-            importers::Importer::new(
-                app.clone(),
-                Arc::new(importers::pg::PgImportStore::new(c.pool.clone())),
-                c.budget.clone(),
-                Arc::new(c.queue.clone()),
-            )
-            .with_cover_rule(cover_rule(c.outbound.hosting.clone())),
-        )),
+        importer: Some(importer),
         naming: api::Naming::from_prefix(&w.brand.ident(), &w.brand.name),
         secure_cookies: w.config.auth.secure_cookies,
         default_kinds: c.kind_ids.clone(),

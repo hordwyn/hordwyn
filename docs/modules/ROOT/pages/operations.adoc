@@ -686,6 +686,15 @@ environment) counts as listed; one set in Admin > Instance > Mail does not.
 |No, unless `notify.allow_private_targets = true` (all of them: any member can enter one)
 or the host is in `outbound.allow_private_hosts` (that host and port only; the hosting
 mode does not matter here).
+
+|Connected servers (a member's Audiobookshelf or Jellyfin, Settings > Integrations)
+|Only a host in `outbound.allow_private_hosts` (that host and port only). Members type these
+addresses, so neither the hosting mode, `notify.allow_private_targets` nor the hosts the
+configuration names for other features (connector base addresses, the mail server) open
+them. Redirects are not followed. A member whose server is refused sees "This server is on a
+private network. The person who runs this app must allow `abs.lan:13378` first", naming the
+entry to add, for example `allow_private_hosts = ["abs.lan:13378"]` or
+`APP__OUTBOUND__ALLOW_PRIVATE_HOSTS='["abs.lan:13378"]'`.
 |===
 
 Proxy variables of the environment (`HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`) are not used

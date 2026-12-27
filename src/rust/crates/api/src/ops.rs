@@ -886,7 +886,7 @@ fn importer(s: &ApiState) -> ApiResult<&std::sync::Arc<importers::Importer>> {
     })
 }
 
-fn import_error(e: importers::ImportError) -> ApiError {
+pub(crate) fn import_error(e: importers::ImportError) -> ApiError {
     use axum::http::StatusCode;
     match e {
         importers::ImportError::UnknownFormat(f) => {
@@ -927,7 +927,7 @@ fn import_error(e: importers::ImportError) -> ApiError {
 
 /// The record as the imports page reads it (`contracts::imports::ImportDto`), without the
 /// internal storage key of the file and the owner id (UX3-26).
-fn record(r: &importers::ImportRecord) -> serde_json::Value {
+pub(crate) fn record(r: &importers::ImportRecord) -> serde_json::Value {
     let mut v = serde_json::to_value(r).unwrap_or_default();
     if let Some(o) = v.as_object_mut() {
         o.remove("source_key");

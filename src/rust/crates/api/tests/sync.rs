@@ -92,6 +92,7 @@ async fn offline_clients_converge_and_replays_are_no_ops() {
         importer: None,
         notify: None,
         integrations: None,
+        connections: None,
         public_url: "http://localhost".into(),
         changes: Some(store),
         naming: Naming::from_prefix("app", "App"),

@@ -39,7 +39,9 @@ pub struct PaletteOpen(pub RwSignal<bool>);
 /// (`None` on success, else the message). The palette opens with the row's title as query.
 #[derive(Clone)]
 pub struct MatchTarget {
-    pub import_id: String,
+    /// The REST path the match is posted to (`/imports/{id}/match`, a connection's
+    /// `/connections/{id}/waiting/match`).
+    pub path: String,
     pub source_id: String,
     pub title: String,
     pub done: Callback<Option<String>>,
@@ -70,7 +72,7 @@ pub struct PaletteScope(pub RwSignal<Option<PaletteTarget>>);
 /// Match the row with the chosen item (`POST /imports/{id}/match`).
 fn match_row(m: MatchTarget, item: CommandItem) {
     leptos::task::spawn_local(async move {
-        let path = format!("/imports/{}/match", m.import_id);
+        let path = m.path.clone();
         let body = serde_json::json!({"source_id": m.source_id, "item_id": item.id});
         let r = crate::rest::send("POST", &path, Some(body)).await;
         m.done

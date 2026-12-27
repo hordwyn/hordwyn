@@ -12,6 +12,10 @@ const mailHttpPort = Number(process.env.MAIL_SINK_HTTP_PORT ?? 3014);
 const openLibraryPort = Number(process.env.OPENLIBRARY_MOCK_PORT ?? 3015);
 // the Wikidata mock (tests/wikidata-mock.mjs): the Action API of board games
 const wikidataPort = Number(process.env.WIKIDATA_MOCK_PORT ?? 3016);
+// the Audiobookshelf and Jellyfin stand-ins (tests/*-mock.mjs): members' own servers, so on the
+// operator's list of private hosts (package F)
+const absPort = Number(process.env.ABS_MOCK_PORT ?? 3017);
+const jellyfinPort = Number(process.env.JELLYFIN_MOCK_PORT ?? 3018);
 const repo = `${require("node:path").resolve(__dirname, "../..")}/`;
 const serverCmd = process.env.E2E_SERVER_CMD ?? "../rust/target/debug/server";
 // UX3-25 panic guard (DEC-384): with E2E_SERVER_LOG set (`cargo xtask e2e` sets it to a file
@@ -92,6 +96,18 @@ export default defineConfig({
       env: { WIKIDATA_MOCK_PORT: String(wikidataPort) },
     },
     {
+      command: "node tests/audiobookshelf-mock.mjs",
+      url: `http://127.0.0.1:${absPort}/health`,
+      reuseExistingServer: !process.env.CI,
+      env: { ABS_MOCK_PORT: String(absPort) },
+    },
+    {
+      command: "node tests/jellyfin-mock.mjs",
+      url: `http://127.0.0.1:${jellyfinPort}/health`,
+      reuseExistingServer: !process.env.CI,
+      env: { JELLYFIN_MOCK_PORT: String(jellyfinPort) },
+    },
+    {
       command: "node tests/oidc-mock.mjs",
       url: `http://127.0.0.1:${oidcPort}/health`,
       reuseExistingServer: !process.env.CI,
@@ -132,6 +148,7 @@ export default defineConfig({
         APP__CONNECTORS__OPENLIBRARY__BASE_URL: `http://127.0.0.1:${openLibraryPort}`,
         // no key; asked only once the operator contact is set (tests/global.setup.ts sets it)
         APP__CONNECTORS__WIKIDATA__BASE_URL: `http://127.0.0.1:${wikidataPort}`,
+        APP__OUTBOUND__ALLOW_PRIVATE_HOSTS: `["127.0.0.1:${absPort}", "127.0.0.1:${jellyfinPort}"]`,
         // an operator contact of the developer's shell never reaches the e2e server (an
         // empty value is "not set"; review BOOK-16)
         SOURCE_OPERATOR_CONTACT: "",

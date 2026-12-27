@@ -101,6 +101,17 @@ reported as not imported. Items whose source is not a known provider stay unmatc
 `/sync/history`, `/sync/ratings` and `/sync/watchlist` shapes (one JSON array per file);
 see `docs/connectors/trakt.md`. Rows without a TMDB, IMDb or TVDB id stay unmatched. No call
 is made to Trakt.
+`tvtime-export`:: the TV Time data export (the zip TV Time sent on a data request, or one of
+its CSV files): `tracking-prod-records-v2.csv` (watched and re-watched episodes per show by
+its TVDB id, followed shows as Planned), the older `seen_episode.csv` and the movies of
+`tracking-prod-records.csv` (both without ids: their rows stay unmatched and are matched by
+hand). Files are told apart by their columns; other files and rows are reported as not kept.
+The format is not documented by TV Time and was taken from public descriptions of real
+exports (DEC-944); report a file it cannot read.
+`audiobookshelf-json`, `jellyfin-json`:: the history of a connected server, written by the
+server itself for "Bring in your history" (one row of the generic format per line, see
+_Integrations_). Audiobooks are never created from such a row: a book without a match stays
+unmatched.
 
 == Running an import
 

@@ -9,6 +9,7 @@ pub mod admin;
 mod admin_routes;
 pub mod browse;
 pub mod bulk;
+pub mod connections;
 mod dto;
 pub mod editions;
 mod error;
@@ -125,6 +126,8 @@ pub struct ApiState {
     pub notify: Option<NotifyApi>,
     /// Inbound integrations (the watched webhook).
     pub integrations: Option<Arc<integrations::Integrations>>,
+    /// Connected servers (Audiobookshelf, Jellyfin; package F).
+    pub connections: Option<Arc<integrations::connections::Connections>>,
     /// Public base URL, for links handed out to other systems.
     pub public_url: String,
     /// Per-user change feed for sync clients.

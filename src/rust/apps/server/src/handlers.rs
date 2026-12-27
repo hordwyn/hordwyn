@@ -184,6 +184,33 @@ impl Handler for Import {
     }
 }
 
+/// `integrations.sync`: poll one connected server (package F). Safe to run twice (#32): a run
+/// claims the connection before it reads anything; a second run finds it claimed and ends,
+/// and the steps carry op ids from the server's own times (DEC-940).
+struct ConnectionSync(Arc<integrations::connections::Connections>);
+
+#[async_trait]
+impl Handler for ConnectionSync {
+    async fn run(&self, job: &Job) -> Result<(), String> {
+        let id = uuid_field(job, "connection_id")?;
+        self.0.sync(id).await.map(|_| ()).map_err(|e| e.to_string())
+    }
+}
+
+/// `integrations.sync_due` (cron, every minute): queue the sync of every connection that is
+/// due; the queue holds one sync per connection (dedupe key).
+struct ConnectionsDue(Arc<integrations::connections::Connections>);
+
+#[async_trait]
+impl Handler for ConnectionsDue {
+    async fn run(&self, _job: &Job) -> Result<(), String> {
+        self.0
+            .queue_due()
+            .await
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    }
+}
 struct Evict(Arc<assets::StorageBudget>);
 
 #[async_trait]
@@ -411,6 +438,11 @@ pub async fn schedule_admin_jobs(s: &Server) {
             "23 * * * *",
             catalog_core::refresh::EPISODE_NAMES_JOB,
         ),
+        (
+            "integrations.sync_due",
+            "* * * * *",
+            integrations::connections::DUE_JOB,
+        ),
     ] {
         if let Err(e) = s
             .queue
@@ -430,6 +462,11 @@ pub async fn schedule_admin_jobs(s: &Server) {
 }
 
 pub fn worker(s: &Server) -> Worker {
+    let connections = s
+        .api
+        .connections
+        .clone()
+        .expect("connected servers are wired");
     let cfg = WorkerConfig {
         concurrency: usize::try_from(s.config.jobs.concurrency).unwrap_or(4),
         shutdown_grace: std::time::Duration::from_secs(s.config.jobs.shutdown_grace_secs),
@@ -497,6 +534,14 @@ pub fn worker(s: &Server) -> Worker {
     )
     .handle(notify::DELIVER_JOB, Arc::new(Deliver(s.deliverer.clone())))
     .handle(notify::DIGEST_JOB, Arc::new(Digest(s.deliverer.clone())))
+    .handle(
+        integrations::connections::SYNC_JOB,
+        Arc::new(ConnectionSync(connections.clone())),
+    )
+    .handle(
+        integrations::connections::DUE_JOB,
+        Arc::new(ConnectionsDue(connections)),
+    )
 }
 
 #[cfg(test)]

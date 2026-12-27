@@ -53,14 +53,75 @@ curl -X POST https://tracker.example.org/api/v1/hooks/watched \
 
 == Jellyfin
 
-Jellyfin's webhook plugin can send a JSON body built from a template you write. Point it at
-the webhook URL, add the header `Authorization: Bearer <token>`, send it on playback stop
-(or when an item is marked played), and write the template so that it produces the document
-above, filling the fields from the plugin's template variables (see the plugin's own
-documentation for their names).
+Jellyfin's Webhook plugin sends the document above with a template. The web app shows a
+ready one: open _Settings > Integrations_, create a sender, and open "Jellyfin: a ready
+template". In Jellyfin, add a *Generic* destination with the webhook URL, the request header
+`Authorization` with the value `Bearer <token>`, the notification type *Playback Stop* and your
+Jellyfin user, turn on "Do not send when message body is empty", and paste the template. It
+sends a body only for a movie or an episode played to the end (`PlayedToCompletion`).
 
-This project does not ship a Jellyfin-specific adapter or polling: Jellyfin and its plugin are
-GPL-licensed, and this MIT project does not use their code or documentation (DEC-149).
+The plugin names the provider ids of the item itself (`Provider_tmdb`, `Provider_imdb`,
+`Provider_tvdb`), not those of an episode's series. So the template sends the episode's own ids
+as `episode_ids` and no `series.ids`; the show is then the one of that title in your library
+(or the only show of that title on the instance). Add a show to your library once and its
+episodes find it from then on; a play of a show nobody added is refused with the field
+`series.ids` (DEC-943).
+
+[cols="1,1,3"]
+|===
+|Field |Type |Meaning
+
+|`episode_ids` |object |episodes, optional: provider ids of the episode itself, for senders
+without ids of the series
+|===
+
+The template was written from the plugin's README (its variables and helpers); the plugin and
+Jellyfin are GPL-licensed and no code of theirs is used (DEC-169, which replaced the stricter
+reading of DEC-149).
+
+== Connected servers
+
+Under _Settings > Integrations > Connected servers_ each person connects their own server with
+its address and an API key. The key is tested with one read before it is saved, stored
+encrypted with the server's secrets key and never shown again; the person who runs the
+instance could read it. A connection can be paused or removed; what it recorded stays.
+
+Addresses follow the instance's rule for outgoing requests: a public address works; a server
+in a home network (for example `http://abs.lan:13378` or `http://192.168.1.20:8096`) only when
+the operator lists its host in `outbound.allow_private_hosts` (see _Operations_). Redirects
+are not followed. When something is wrong the page names the kind of problem (cannot be
+reached, key refused, not this kind of server, on a private network), never text the other
+server sent.
+
+=== Audiobookshelf
+
+Only an Audiobookshelf admin can make an API key: ask yours for a key for your user, or make
+one yourself if you are the admin. The server is asked every 15 minutes (or at once with
+"Sync now") for your listening progress:
+
+* an audiobook's position is recorded, dated by Audiobookshelf, when it moved by a minute or
+  more; a finished audiobook becomes Completed on the day Audiobookshelf finished it;
+* after a finish, a new start counts as "Listen again" only after about ten minutes of
+  listening, so a tap on play changes nothing;
+* a book is found by its ISBN or ASIN among the audiobooks here; a book that is not found
+  waits on the connection's list: *Find it* (the search, with its title), *Add by hand* (an
+  audiobook entered by hand with the title and year Audiobookshelf has; correct it on its
+  page) or *Ignore*. What you heard while it waited is recorded when you choose.
+
+Covers are not taken from Audiobookshelf (they sit behind your key on your server). Ebooks
+and podcasts are not read (DEC-938, DEC-941). The first sync only notes where the server
+stands; *Bring in your history* brings in what is already there: it prepares a preview on
+the _Imports_ page (format `audiobookshelf-json`), and nothing is recorded until you run it
+there. Finished audiobooks then count in the statistics and goals of the years they were
+finished.
+
+=== Jellyfin
+
+A Jellyfin connection takes an API key of the server (only a Jellyfin admin can make one, in
+the Dashboard under API Keys) and your user name there. It is not polled: plays arrive
+through the webhook above. *Bring in your history* reads your played movies and episodes once
+and prepares a preview on the _Imports_ page (format `jellyfin-json`): rows are matched by
+their TMDB, IMDb or TVDB ids, the rest stay on the import's unmatched list.
 
 == Radarr and Sonarr
 

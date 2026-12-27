@@ -10,6 +10,32 @@ Every change that is merged after v1 adds its line under "Unreleased" in the sam
 
 ## [Unreleased]
 
+### Added (1.2.0)
+
+- Connected servers in Settings > Integrations (#36, #42, DEC-940): each person connects
+  their own Audiobookshelf or Jellyfin server with its address and an API key. The key is
+  tested with one read, stored encrypted (secrets registry) and never shown again; a
+  connection can be paused, synced now or removed (what it recorded stays). A server in a
+  home network works only when the operator lists it in `outbound.allow_private_hosts`;
+  redirects are not followed; problems are named by category. REST: `GET`/`POST
+  /connections`, `DELETE /connections/{id}`, `POST /connections/{id}/pause|sync|history`,
+  `POST /connections/{id}/waiting/match|add|ignore`. Migration 0006.
+- Audiobookshelf (#36, DEC-941): polled every 15 minutes; audiobook positions and finishes
+  are recorded with Audiobookshelf's own dates, "Listen again" starts only after about ten
+  minutes of listening past a finish; books are found by ISBN or ASIN, the others wait on
+  the connection's list with Find it, Add by hand and Ignore. No covers, ebooks or podcasts
+  are read (DEC-938).
+- "Bring in your history" for Audiobookshelf and Jellyfin: a preview on the imports page
+  first, then the real run (formats `audiobookshelf-json`, `jellyfin-json`, DEC-942).
+- Jellyfin (#25, DEC-943): a ready template for the Webhook plugin in Settings >
+  Integrations; the watched webhook takes an optional `episode_ids`, and an episode without
+  series ids finds its show by title in the person's library.
+- TV Time import (#41, DEC-944): the data export zip (or one of its CSV files) with a
+  preview; watched episodes per show by TVDB id, followed shows as Planned, rows without an
+  id on the unmatched list. The format comes from public descriptions; a real export must
+  confirm it.
+- The notification `integration.connection_refused` when a connected server refuses the key.
+
 ### Maintenance (1.2.0)
 
 - CI: the test databases log lock waits, the browser-test job also slow statements,

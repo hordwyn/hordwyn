@@ -11,6 +11,9 @@ workspace = true
 
 [dependencies]
 app.workspace = true
+importers.workspace = true
+tokio = { workspace = true, features = ["net"] }
+url.workspace = true
 async-trait.workspace = true
 chrono.workspace = true
 domain.workspace = true

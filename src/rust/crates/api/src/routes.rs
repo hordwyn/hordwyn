@@ -105,6 +105,7 @@ pub fn router(state: ApiState) -> axum::Router {
         .routes(routes!(share_list))
         .routes(routes!(shared_list))
         .merge(notify_sync_import_routes())
+        .merge(crate::connections::routes())
         .routes(routes!(events))
         .routes(routes!(kinds))
         .routes(routes!(library_counts))

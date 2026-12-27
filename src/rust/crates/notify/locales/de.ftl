@@ -46,6 +46,8 @@ integration-play_recorded-title = Erfasst: { $title }
 integration-play_recorded-body = { $source } hat gemeldet, dass du { $title } beendet hast.
 integration-failing-title = { $name } funktioniert nicht
 integration-failing-body = Die Integration { $name } funktioniert nicht mehr: { $error }
+integration-connection_refused-title = { $server } lehnt den Schlüssel ab
+integration-connection_refused-body = { $server } nimmt den Schlüssel deiner Verbindung nicht mehr an. Entferne sie unter Einstellungen > Integrationen und verbinde dich mit einem neuen Schlüssel neu.
 
 import-finished-title = Import abgeschlossen
 import-finished-body = { $imported ->

@@ -15,6 +15,7 @@
 #![deny(unsafe_code)]
 
 pub mod cell;
+pub mod connected;
 #[cfg(feature = "generic")]
 pub mod generic;
 pub mod legacy;
@@ -34,6 +35,7 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+pub use connected::{AUDIOBOOKSHELF_FORMAT, JELLYFIN_FORMAT};
 pub use row::{ImportRow, RowEdition, RowError};
 pub use runner::{CoverRule, Importer};
 
@@ -365,6 +367,7 @@ pub fn formats() -> Vec<&'static str> {
     #[cfg(feature = "generic")]
     f.extend(["generic-jsonl", "generic-csv"]);
     f.push(legacy::FORMAT);
+    f.extend([AUDIOBOOKSHELF_FORMAT, JELLYFIN_FORMAT]);
     #[cfg(feature = "trakt-import")]
     f.push(trakt::FORMAT);
     f
@@ -375,9 +378,20 @@ pub fn formats() -> Vec<&'static str> {
 /// since items a user created have no provider id).
 #[must_use]
 pub fn needs_external_id(format: &str) -> bool {
-    matches!(format, legacy::FORMAT | "trakt-json")
+    matches!(
+        format,
+        legacy::FORMAT | "trakt-json" | AUDIOBOOKSHELF_FORMAT | JELLYFIN_FORMAT
+    )
 }
 
+/// Formats whose matched-by-id rows may become new catalog items (stubs a source fills in
+/// later). Not the history of an Audiobookshelf server: audiobooks have no source, and an
+/// item made from a member's server must not claim an ISBN or ASIN for everybody (review
+/// F-4, DEC-942); such a row waits on the unmatched list.
+#[must_use]
+pub fn creates_stubs(format: &str) -> bool {
+    format != AUDIOBOOKSHELF_FORMAT
+}
 /// The rows of a file and what the format does not keep.
 pub struct Parsed {
     pub rows: Vec<Result<ImportRow, RowError>>,
@@ -418,6 +432,7 @@ fn parse(format: &str, bytes: &[u8]) -> Result<Parsed, ImportError> {
         #[cfg(feature = "generic")]
         "generic-csv" => Ok(plain(generic::csv(std::io::Cursor::new(bytes.to_vec())))),
         legacy::FORMAT => Ok(legacy::parse(bytes)),
+        AUDIOBOOKSHELF_FORMAT | JELLYFIN_FORMAT => Ok(connected::parse(bytes)),
         #[cfg(feature = "trakt-import")]
         trakt::FORMAT => Ok(trakt::parse(bytes)),
         other => {
@@ -432,6 +447,7 @@ fn parse(format: &str, bytes: &[u8]) -> Result<Parsed, ImportError> {
 pub fn mapping(format: &str) -> Vec<Mapping> {
     match format {
         legacy::FORMAT => legacy::mapping(),
+        AUDIOBOOKSHELF_FORMAT | JELLYFIN_FORMAT => connected::mapping(format),
         #[cfg(feature = "trakt-import")]
         trakt::FORMAT => trakt::mapping(),
         _ => vec![Mapping::new(

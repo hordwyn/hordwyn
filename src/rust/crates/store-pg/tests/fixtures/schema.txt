@@ -30,6 +30,8 @@ http_cache r
 import_rows r
 imports r
 instance_settings r
+integration_connections r
+integration_links r
 integrations r
 invites r
 jobs r
@@ -277,6 +279,32 @@ instance_settings.usage_funnel_reported date
 instance_settings.maintenance_since timestamp with time zone
 instance_settings.maintenance_by text
 instance_settings.maintenance_note text
+integration_connections.id uuid not null
+integration_connections.user_id uuid not null
+integration_connections.kind text not null
+integration_connections.base_url text not null
+integration_connections.remote_user text
+integration_connections.secret bytea not null
+integration_connections.state text not null default 'active'::text
+integration_connections.cursor jsonb not null default '{}'::jsonb
+integration_connections.next_sync_at timestamp with time zone
+integration_connections.failures integer not null default 0
+integration_connections.last_sync_at timestamp with time zone
+integration_connections.last_error text
+integration_connections.last_recorded integer not null default 0
+integration_connections.last_title text
+integration_connections.sync_token uuid
+integration_connections.sync_claimed_at timestamp with time zone
+integration_connections.history_import uuid
+integration_connections.created_at timestamp with time zone not null
+integration_connections.updated_at timestamp with time zone not null
+integration_links.connection_id uuid not null
+integration_links.remote_id text not null
+integration_links.state text not null
+integration_links.item_id uuid
+integration_links.remote jsonb not null default '{}'::jsonb
+integration_links.last jsonb not null default '{}'::jsonb
+integration_links.updated_at timestamp with time zone not null
 integrations.id uuid not null
 integrations.user_id uuid not null
 integrations.name text not null
@@ -811,6 +839,28 @@ instance_settings instance_settings_sign_in_mode_check CHECK ((sign_in_mode = AN
 instance_settings instance_settings_signup_check CHECK ((signup = ANY (ARRAY['open'::text, 'invite'::text, 'closed'::text])))
 instance_settings instance_settings_storage_max_total_bytes_check CHECK ((storage_max_total_bytes > 0))
 instance_settings instance_settings_updated_by_fkey FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL
+integration_connections integration_connections_base_url_not_null NOT NULL base_url
+integration_connections integration_connections_created_at_not_null NOT NULL created_at
+integration_connections integration_connections_cursor_not_null NOT NULL cursor
+integration_connections integration_connections_failures_not_null NOT NULL failures
+integration_connections integration_connections_id_not_null NOT NULL id
+integration_connections integration_connections_kind_not_null NOT NULL kind
+integration_connections integration_connections_last_recorded_not_null NOT NULL last_recorded
+integration_connections integration_connections_pkey PRIMARY KEY (id)
+integration_connections integration_connections_secret_not_null NOT NULL secret
+integration_connections integration_connections_state_not_null NOT NULL state
+integration_connections integration_connections_updated_at_not_null NOT NULL updated_at
+integration_connections integration_connections_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+integration_connections integration_connections_user_id_not_null NOT NULL user_id
+integration_links integration_links_connection_id_fkey FOREIGN KEY (connection_id) REFERENCES integration_connections(id) ON DELETE CASCADE
+integration_links integration_links_connection_id_not_null NOT NULL connection_id
+integration_links integration_links_item_id_fkey FOREIGN KEY (item_id) REFERENCES catalog_items(id) ON DELETE SET NULL
+integration_links integration_links_last_not_null NOT NULL last
+integration_links integration_links_pkey PRIMARY KEY (connection_id, remote_id)
+integration_links integration_links_remote_id_not_null NOT NULL remote_id
+integration_links integration_links_remote_not_null NOT NULL remote
+integration_links integration_links_state_not_null NOT NULL state
+integration_links integration_links_updated_at_not_null NOT NULL updated_at
 integrations integrations_created_at_not_null NOT NULL created_at
 integrations integrations_id_not_null NOT NULL id
 integrations integrations_last_item_id_fkey FOREIGN KEY (last_item_id) REFERENCES catalog_items(id) ON DELETE SET NULL
@@ -1209,6 +1259,8 @@ CREATE INDEX game_groups_owner ON public.game_groups USING btree (owner_id)
 CREATE INDEX http_cache_fresh ON public.http_cache USING btree (fresh_until)
 CREATE INDEX imports_user ON public.imports USING btree (user_id)
 CREATE INDEX imports_user_newest ON public.imports USING btree (user_id, id DESC)
+CREATE INDEX integration_connections_due ON public.integration_connections USING btree (next_sync_at) WHERE (state = 'active'::text)
+CREATE INDEX integration_connections_user ON public.integration_connections USING btree (user_id)
 CREATE INDEX integrations_user ON public.integrations USING btree (user_id)
 CREATE INDEX jobs_ready ON public.jobs USING btree (lane, priority DESC, run_at) WHERE (state = 'queued'::text)
 CREATE INDEX jobs_running ON public.jobs USING btree (locked_until) WHERE (state = 'running'::text)
@@ -1278,6 +1330,8 @@ CREATE UNIQUE INDEX http_cache_pkey ON public.http_cache USING btree (key)
 CREATE UNIQUE INDEX import_rows_pkey ON public.import_rows USING btree (user_id, format, source_id)
 CREATE UNIQUE INDEX imports_pkey ON public.imports USING btree (id)
 CREATE UNIQUE INDEX instance_settings_pkey ON public.instance_settings USING btree (id)
+CREATE UNIQUE INDEX integration_connections_pkey ON public.integration_connections USING btree (id)
+CREATE UNIQUE INDEX integration_links_pkey ON public.integration_links USING btree (connection_id, remote_id)
 CREATE UNIQUE INDEX integrations_pkey ON public.integrations USING btree (id)
 CREATE UNIQUE INDEX integrations_token_hash_key ON public.integrations USING btree (token_hash)
 CREATE UNIQUE INDEX invites_pkey ON public.invites USING btree (id)
@@ -1550,6 +1604,8 @@ http_cache 0 d41d8cd98f00b204e9800998ecf8427e
 import_rows 0 d41d8cd98f00b204e9800998ecf8427e
 imports 0 d41d8cd98f00b204e9800998ecf8427e
 instance_settings 1 66a0e742ae770961eab5032c76bb1784
+integration_connections 0 d41d8cd98f00b204e9800998ecf8427e
+integration_links 0 d41d8cd98f00b204e9800998ecf8427e
 integrations 0 d41d8cd98f00b204e9800998ecf8427e
 invites 0 d41d8cd98f00b204e9800998ecf8427e
 jobs 0 d41d8cd98f00b204e9800998ecf8427e

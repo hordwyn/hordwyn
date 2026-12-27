@@ -616,6 +616,7 @@ async fn the_rest(t: &T, alice_token: &str, bob_token: &str) {
         Some(json!({"name": "Home script"})),
     )
     .await;
+    connection(t, alice_token).await;
     let bytes = std::fs::read(repo(
         "src/rust/crates/testkit/fixtures/import/legacy/export.json",
     ))
@@ -744,4 +745,69 @@ async fn write_the_upgrade_seed() {
     println!("tables without rows: {empty:?}");
     println!("seed database: {db} (kept only with KEEP_TEST_DB=1)");
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// Alice's connected Audiobookshelf server (1.2.0, migration 0006): its sealed key, a sync
+/// cursor, one linked book and one waiting on the list. Written through the store: the seed
+/// server has no Audiobookshelf to test the key against.
+async fn connection(t: &T, alice_token: &str) {
+    use integrations::connections::{
+        Connection, ConnectionKind, ConnectionState, ConnectionStore as _, Link, LinkState,
+    };
+    let me = t.call("GET", "/auth/me", alice_token, None).await;
+    let user = domain::ids::UserId(me["id"].as_str().unwrap().parse().unwrap());
+    let store = integrations::connections_pg::PgConnectionStore::new(t.srv.pool.clone());
+    let now = chrono::Utc::now();
+    let id = uuid::Uuid::now_v7();
+    let cipher = &t.srv.api.admin.as_ref().unwrap().cipher;
+    let row = id.to_string();
+    let sealed = cipher.seal(
+        app::ports::SecretSlot {
+            purpose: integrations::connections::CONNECTION_PURPOSE,
+            row: &row,
+            field: "key",
+        },
+        b"abs-seed-key",
+    );
+    store
+        .insert(
+            &Connection {
+                id,
+                user,
+                kind: ConnectionKind::Audiobookshelf,
+                base_url: "https://abs.example.org".into(),
+                remote_user: None,
+                state: ConnectionState::Active,
+                cursor: json!({"last_update": 1_767_265_200_000_i64}),
+                next_sync_at: Some(now),
+                failures: 0,
+                last_sync_at: None,
+                last_error: None,
+                last_recorded: 0,
+                last_title: None,
+                history_import: None,
+                created_at: now,
+                updated_at: now,
+            },
+            &sealed,
+        )
+        .await
+        .unwrap();
+    for (remote, state) in [
+        ("li_seed_1", LinkState::Waiting),
+        ("li_seed_2", LinkState::Ignored),
+    ] {
+        store
+            .put_link(&Link {
+                connection_id: id,
+                remote_id: remote.into(),
+                state,
+                item_id: None,
+                remote: json!({"title": "Quiet Harbour", "authors": ["Robin Reed"], "year": 2014}),
+                last: json!({"seen": {}}),
+                updated_at: now,
+            })
+            .await
+            .unwrap();
+    }
 }

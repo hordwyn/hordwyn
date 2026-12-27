@@ -55,6 +55,8 @@ pub const CATALOGUE: &[EventDef] = &[
     user("boardgame.wishlist_owned", &["title", "user"]),
     user("integration.play_recorded", &["title", "source"]),
     user("integration.failing", &["name", "error"]),
+    // a connected server refused the key (package F): the person connects again
+    user("integration.connection_refused", &["server"]),
     user("import.finished", &["imported", "errors"]),
     user("import.failed", &["error"]),
     // an admin changed how the person signs in (Users row menu, DEC-336)

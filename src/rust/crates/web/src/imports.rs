@@ -23,10 +23,11 @@ use crate::rest;
 use crate::settings::{Lead, Outcome, SettingsLayout, loaded};
 
 /// Format cards in page order: id and whether it can be imported in this build.
-pub const CARDS: [(&str, bool); 6] = [
+pub const CARDS: [(&str, bool); 7] = [
     ("generic", true),
     ("legacy", true),
     ("trakt", true),
+    ("tvtime", true),
     ("goodreads", false),
     ("bgstats", false),
     ("bgg", false),
@@ -41,6 +42,7 @@ pub fn format_for(card: &str, file_name: &str) -> Option<&'static str> {
         "generic" => Some("generic-jsonl"),
         "legacy" => Some("legacy-json"),
         "trakt" => Some("trakt-json"),
+        "tvtime" => Some("tvtime-export"),
         _ => None,
     }
 }
@@ -51,6 +53,9 @@ pub fn card_of(format: &str) -> &'static str {
     match format {
         "legacy-json" => "legacy",
         "trakt-json" => "trakt",
+        "tvtime-export" => "tvtime",
+        "audiobookshelf-json" => "audiobookshelf",
+        "jellyfin-json" => "jellyfin",
         _ => "generic",
     }
 }
@@ -579,7 +584,7 @@ fn UnmatchedRow(u: UnmatchedDto, import_id: String, page: Page) -> impl IntoView
         let i18n = page.i18n.get_value();
         matching.set(Some(crate::palette::PaletteTarget::Match(
             crate::palette::MatchTarget {
-                import_id: import_id.clone(),
+                path: format!("/imports/{import_id}/match"),
                 source_id: u.row.source_id.clone(),
                 title: title.clone(),
                 done: Callback::new(move |err: Option<String>| {
@@ -645,6 +650,9 @@ mod tests {
         assert_eq!(format_for("generic", "lib.jsonl"), Some("generic-jsonl"));
         assert_eq!(format_for("legacy", "export.json"), Some("legacy-json"));
         assert_eq!(format_for("trakt", "history.json"), Some("trakt-json"));
+        assert_eq!(format_for("tvtime", "export.zip"), Some("tvtime-export"));
+        assert_eq!(card_of("tvtime-export"), "tvtime");
+        assert_eq!(card_of("audiobookshelf-json"), "audiobookshelf");
         assert_eq!(format_for("goodreads", "x.csv"), None);
         assert_eq!(card_of("generic-csv"), "generic");
         assert_eq!(card_of("trakt-json"), "trakt");

@@ -35,7 +35,29 @@ const EPISODE_SHAPE: &str = r#"{
 }"#;
 
 /// The fields the webhook knows (refusals list them).
-const FIELDS: &str = "kind, title, year, ids, series, season, episode, watched_at, source, id";
+const FIELDS: &str =
+    "kind, title, year, ids, series, season, episode, watched_at, source, id, episode_ids";
+
+/// The body of a Jellyfin play when it reaches the end, for the "Generic" destination of
+/// Jellyfin's webhook plugin (#25, DEC-943): written by us from the variables its README
+/// documents (`Provider_*`, `SeasonNumber`, `EpisodeNumber`, `UtcTimestamp`, `json_encode`,
+/// `if_equals`). The plugin names no ids of a series, so an episode sends its own as
+/// `episode_ids` and the show is found by its title.
+pub const JELLYFIN_MOVIE: &str = r#"{"kind": "movie", "title": {{json_encode Name}}, "ids": {"tmdb": "{{Provider_tmdb}}", "imdb": "{{Provider_imdb}}"}, "watched_at": "{{UtcTimestamp}}", "source": "Jellyfin", "id": "{{ItemId}}-{{UtcTimestamp}}"}"#;
+/// The episode body of [`jellyfin_template`].
+pub const JELLYFIN_EPISODE: &str = r#"{"kind": "episode", "title": {{json_encode Name}}, "series": {"title": {{json_encode SeriesName}}}, "season": {{SeasonNumber}}, "episode": {{EpisodeNumber}}, "episode_ids": {"tvdb": "{{Provider_tvdb}}", "imdb": "{{Provider_imdb}}", "tmdb": "{{Provider_tmdb}}"}, "watched_at": "{{UtcTimestamp}}", "source": "Jellyfin", "id": "{{ItemId}}-{{UtcTimestamp}}"}"#;
+
+/// The whole template: only a finished play (`PlaybackStop` with `PlayedToCompletion`) of a
+/// movie or an episode sends a body (turn on "Do not send when message body is empty").
+#[must_use]
+pub fn jellyfin_template() -> String {
+    format!(
+        "{{{{#if_equals NotificationType 'PlaybackStop'}}}}{{{{#if_equals PlayedToCompletion 'True'}}}}\
+         {{{{#if_equals ItemType 'Movie'}}}}{JELLYFIN_MOVIE}{{{{/if_equals}}}}\
+         {{{{#if_equals ItemType 'Episode'}}}}{JELLYFIN_EPISODE}{{{{/if_equals}}}}\
+         {{{{/if_equals}}}}{{{{/if_equals}}}}"
+    )
+}
 
 /// Seconds without a call after which the panel suggests checking the token (DEC, plan WP3-5).
 pub const CHECK_TOKEN_AFTER_SECS: u32 = 60;
@@ -119,6 +141,9 @@ pub fn Integrations() -> impl IntoView {
         <PageTitle text=t("integrations-title")/>
         <Lead text=t("integrations-lead")/>
         <div class="grid max-w-3xl gap-4 pb-[var(--tab-bar-height)]">
+            <crate::connections::ConnectedServers/>
+            <h2 class="mt-4 text-lg font-semibold">{t("integrations-senders-title")}</h2>
+            <p class="-mt-2 text-sm text-muted-foreground">{t("integrations-senders-lead")}</p>
             <Show when=move || !panel.get()>
                 <Button class="w-fit" on:click=move |_| open()>{t("integrations-connect")}</Button>
             </Show>
@@ -384,6 +409,12 @@ fn TokenAndWait(
                     <summary class="cursor-pointer">{t("integrations-example")}</summary>
                     <pre class="mt-1 overflow-x-auto whitespace-pre-wrap break-all rounded bg-muted p-2 font-mono text-xs" tabindex="0">{curl}</pre>
                 </details>
+                <details data-testid="ig-jellyfin">
+                    <summary class="cursor-pointer">{t("integrations-jellyfin")}</summary>
+                    <p class="mt-1">{t("integrations-jellyfin-body")}</p>
+                    <pre class="mt-1 max-h-64 overflow-auto whitespace-pre-wrap break-all rounded bg-muted p-2 font-mono text-xs" tabindex="0"
+                        aria-label=t("integrations-jellyfin")>{jellyfin_template()}</pre>
+                </details>
             </div>
         </div>
         <WaitBox waiting=waiting/>
@@ -484,6 +515,38 @@ mod tests {
         assert!(!c.test);
         assert_eq!(call_of("not json"), None);
         assert!(serde_json::from_str::<serde_json::Value>(SAMPLE).is_ok());
+    }
+
+    /// #25: each body of the Jellyfin template, filled with sample values the way the plugin
+    /// fills them, is a watched event the webhook takes (only its documented fields).
+    #[test]
+    fn the_jellyfin_template_fills_into_watched_events() {
+        let fill = |body: &str| {
+            body.replace("{{json_encode Name}}", "\"Good \\\"News\\\"\"")
+                .replace("{{json_encode SeriesName}}", "\"Severance\"")
+                .replace("{{Provider_tmdb}}", "949")
+                .replace("{{Provider_imdb}}", "")
+                .replace("{{Provider_tvdb}}", "9001")
+                .replace("{{SeasonNumber}}", "1")
+                .replace("{{EpisodeNumber}}", "2")
+                .replace("{{UtcTimestamp}}", "2026-01-01T21:00:00Z")
+                .replace("{{ItemId}}", "abc")
+        };
+        let movie: serde_json::Value = serde_json::from_str(&fill(JELLYFIN_MOVIE)).unwrap();
+        assert_eq!(movie["kind"], "movie");
+        assert_eq!(movie["ids"]["tmdb"], "949");
+        let ep: serde_json::Value = serde_json::from_str(&fill(JELLYFIN_EPISODE)).unwrap();
+        assert_eq!(ep["season"], 1);
+        assert_eq!(ep["episode_ids"]["tvdb"], "9001");
+        assert_eq!(ep["title"], "Good \"News\"");
+        for body in [&movie, &ep] {
+            for key in body.as_object().unwrap().keys() {
+                assert!(FIELDS.split(", ").any(|f| f == key), "{key}");
+            }
+        }
+        let whole = jellyfin_template();
+        assert!(whole.starts_with("{{#if_equals NotificationType 'PlaybackStop'}}"));
+        assert!(!whole.contains("{{{{"));
     }
 
     /// UX3-21: only a refused name says "name invalid"; a throttle, a lost session or a

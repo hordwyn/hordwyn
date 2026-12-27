@@ -409,6 +409,14 @@ pub async fn integrations() -> Result<Vec<contracts::IntegrationDto>, ServerFnEr
     b.integrations(&t).await.map_err(server::code)
 }
 
+/// The person's connected servers with their waiting lists (package F).
+#[server(prefix = "/_fn")]
+pub async fn connections() -> Result<Vec<contracts::connections::ConnectionDto>, ServerFnError> {
+    let b = server::backend()?;
+    let t = server::require_token(b.as_ref()).await?;
+    b.connections(&t).await.map_err(server::code)
+}
+
 #[server(prefix = "/_fn")]
 pub async fn create_integration(
     name: String,

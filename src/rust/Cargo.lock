@@ -2632,6 +2632,7 @@ dependencies = [
  "chrono",
  "csv",
  "domain",
+ "flate2",
  "kinds",
  "schemars 1.2.3",
  "serde",
@@ -2685,6 +2686,7 @@ dependencies = [
  "async-trait",
  "chrono",
  "domain",
+ "importers",
  "kinds",
  "schemars 1.2.3",
  "serde",
@@ -2695,6 +2697,7 @@ dependencies = [
  "testkit",
  "thiserror 2.0.21",
  "tokio",
+ "url",
  "uuid",
 ]
 

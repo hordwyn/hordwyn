@@ -60,6 +60,16 @@ const RUNS_TWICE: &[(&str, Proof)] = &[
         ),
     ),
     (
+        "integrations.sync",
+        Proof::Test(
+            "connections::two_syncs_at_once_record_each_step_once, integrations tests connections::a_second_run_while_one_holds_the_connection_does_nothing",
+        ),
+    ),
+    (
+        "integrations.sync_due",
+        Proof::Here("only queues; the queue holds one sync per connection (dedupe key)"),
+    ),
+    (
         "notify.deliver",
         Proof::Test("notify tests engine::two_runs_of_a_delivery_send_it_once (DEC-860)"),
     ),
