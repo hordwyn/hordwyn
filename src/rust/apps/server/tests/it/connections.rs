@@ -193,10 +193,9 @@ async fn a_connected_audiobookshelf_server_is_polled_and_its_books_wait_for_a_ma
     .await;
     let (a, b) = tokio::join!(t.connections().sync(id), t.connections().sync(id));
     let (a, b) = (a.unwrap(), b.unwrap());
-    assert!(
-        a.skipped != b.skipped,
-        "one of two runs at once does the work"
-    );
+    // a run that starts while the other holds the claim ends without work; one that starts
+    // after it finds nothing new: either way the books are listed once
+    assert!(!(a.skipped && b.skipped), "at least one run does the work");
     let (_, list) = t.call("GET", "/connections", &robin, None).await;
     let waiting = list[0]["waiting"].as_array().unwrap().clone();
     assert_eq!(waiting.len(), 2, "{list}");
