@@ -56,6 +56,8 @@ pub fn ConnectedServers() -> impl IntoView {
     crate::events::refresh_when_lagged(Callback::new(move |()| data.refetch()));
     let open = RwSignal::new(false);
     let created = RwSignal::new(None::<ConnectionCreatedDto>);
+    // kept here: a refetch draws the cards anew
+    let outcome = RwSignal::new(None::<Result<String, String>>);
     view! {
         <section class="grid gap-3" aria-labelledby="cs-h" data-testid="connected-servers">
             <h2 id="cs-h" class="text-lg font-semibold">{t("connections-title")}</h2>
@@ -68,9 +70,10 @@ pub fn ConnectedServers() -> impl IntoView {
                 <ConnectForm open=open created=created data=data/>
             </Show>
             {move || created.get().map(|c| view! { <Created c=c/> })}
+            <crate::settings::Outcome message=outcome/>
             {crate::settings::loaded(data, move |list: Vec<ConnectionDto>| view! {
                 <ul class="grid gap-3" aria-label=t("connections-list")>
-                    {list.into_iter().map(|c| view! { <ConnectionCard c=c data=data/> }).collect_view()}
+                    {list.into_iter().map(|c| view! { <ConnectionCard c=c data=data outcome=outcome/> }).collect_view()}
                 </ul>
             })}
         </section>
@@ -206,10 +209,13 @@ fn state_of(c: &ConnectionDto) -> (StatusState, String) {
 }
 
 #[component]
-fn ConnectionCard(c: ConnectionDto, data: Data) -> impl IntoView {
+fn ConnectionCard(
+    c: ConnectionDto,
+    data: Data,
+    outcome: RwSignal<Option<Result<String, String>>>,
+) -> impl IntoView {
     let i18n = use_i18n();
     let id = StoredValue::new(c.id.clone());
-    let outcome = RwSignal::new(None::<Result<String, String>>);
     let confirm = RwSignal::new(false);
     let post = Action::new(move |(path, body): &(String, Option<serde_json::Value>)| {
         let (path, body) = (path.clone(), body.clone());
@@ -304,7 +310,6 @@ fn ConnectionCard(c: ConnectionDto, data: Data) -> impl IntoView {
                 <Button size=ButtonSize::Sm variant=ButtonVariant::Ghost on:click=move |_| confirm.set(true)>
                     {t("connections-remove")}</Button>
             </div>
-            <crate::settings::Outcome message=outcome/>
             {(!c.waiting.is_empty()).then(|| {
                 let rows = c.waiting.clone();
                 view! {

@@ -90,7 +90,7 @@ test("an Audiobookshelf server: refused hosts, sync, waiting list, history", asy
 
   // the history: a preview on the imports page
   await card.getByRole("button", { name: "Bring in your history" }).click();
-  await expect(card).toContainText("The preview is being prepared on the Imports page.");
+  await expect(page.getByText("The preview is being prepared on the Imports page.")).toBeVisible();
   await card.getByRole("link", { name: "Open the preview" }).click();
   const panel = page.getByTestId("imp-panel").first();
   await expect(panel).toHaveAttribute("data-state", "previewed", { timeout: 30_000 });
