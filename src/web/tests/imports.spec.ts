@@ -10,6 +10,7 @@ import { expectNoA11yViolations, expectReflow, hydrated, signUp } from "./helper
 const repo = `${require("node:path").resolve(__dirname, "../../..")}/`;
 const LEGACY = `${repo}src/rust/crates/testkit/fixtures/import/legacy/export.json`;
 const TRAKT = `${repo}src/rust/crates/importers/fixtures/trakt/history.json`;
+const TVTIME = `${repo}src/rust/crates/importers/fixtures/tvtime/tracking-prod-records-v2.csv`;
 
 async function open(page: Page) {
   await page.goto("/settings/imports");
@@ -123,4 +124,17 @@ test.describe("at 360 px", () => {
     await expectNoA11yViolations(page, "imports preview");
     await expectReflow(page, "imports preview");
   });
+});
+
+// #41: a TV Time export file (synthetic, shaped like the public descriptions, DEC-944):
+// its preview names the shows and what is not kept.
+test("a TV Time export: preview of the shows", async ({ page }) => {
+  test.setTimeout(90_000);
+  await signUp(page, `tvt${Date.now()}`);
+  await open(page);
+  await expect(page.getByTestId("imp-card-tvtime")).toContainText("TV Time");
+  await upload(page, "tvtime", TVTIME);
+  const panel = latest(page);
+  await expect(panel).toContainText("Northern Lights Station");
+  await expect(panel).toContainText("other rows (reactions, comments, shows no longer followed)");
 });

@@ -24,6 +24,7 @@ pub mod row;
 mod runner;
 #[cfg(feature = "trakt-import")]
 pub mod trakt;
+pub mod tvtime;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::Mutex;
@@ -367,7 +368,7 @@ pub fn formats() -> Vec<&'static str> {
     #[cfg(feature = "generic")]
     f.extend(["generic-jsonl", "generic-csv"]);
     f.push(legacy::FORMAT);
-    f.extend([AUDIOBOOKSHELF_FORMAT, JELLYFIN_FORMAT]);
+    f.extend([AUDIOBOOKSHELF_FORMAT, JELLYFIN_FORMAT, tvtime::FORMAT]);
     #[cfg(feature = "trakt-import")]
     f.push(trakt::FORMAT);
     f
@@ -380,7 +381,7 @@ pub fn formats() -> Vec<&'static str> {
 pub fn needs_external_id(format: &str) -> bool {
     matches!(
         format,
-        legacy::FORMAT | "trakt-json" | AUDIOBOOKSHELF_FORMAT | JELLYFIN_FORMAT
+        legacy::FORMAT | "trakt-json" | AUDIOBOOKSHELF_FORMAT | JELLYFIN_FORMAT | tvtime::FORMAT
     )
 }
 
@@ -433,6 +434,7 @@ fn parse(format: &str, bytes: &[u8]) -> Result<Parsed, ImportError> {
         "generic-csv" => Ok(plain(generic::csv(std::io::Cursor::new(bytes.to_vec())))),
         legacy::FORMAT => Ok(legacy::parse(bytes)),
         AUDIOBOOKSHELF_FORMAT | JELLYFIN_FORMAT => Ok(connected::parse(bytes)),
+        tvtime::FORMAT => Ok(tvtime::parse(bytes)),
         #[cfg(feature = "trakt-import")]
         trakt::FORMAT => Ok(trakt::parse(bytes)),
         other => {
@@ -448,6 +450,7 @@ pub fn mapping(format: &str) -> Vec<Mapping> {
     match format {
         legacy::FORMAT => legacy::mapping(),
         AUDIOBOOKSHELF_FORMAT | JELLYFIN_FORMAT => connected::mapping(format),
+        tvtime::FORMAT => tvtime::mapping(),
         #[cfg(feature = "trakt-import")]
         trakt::FORMAT => trakt::mapping(),
         _ => vec![Mapping::new(
