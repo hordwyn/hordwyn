@@ -2,7 +2,9 @@
 //! JSON format ([`WatchedEvent`]) that media servers and scripts post to with a
 //! per-integration token. It records the play as a progress event (idempotent), adds the
 //! item to the library and notifies the user. Jellyfin uses it through its webhook plugin
-//! with a template the user writes (DEC-149); Radarr/Sonarr are not built (DEC-148).
+//! with the ready template of the web app (DEC-943); Radarr/Sonarr are not built (DEC-148).
+//! Since 1.2.0 a person also connects their own servers ([`connections`]: Audiobookshelf
+//! polled, Jellyfin for its history).
 #![deny(unsafe_code)]
 
 mod call;
@@ -90,6 +92,12 @@ pub struct WatchedEvent {
     /// too) by the arrival time rounded down to 15 minutes.
     #[serde(default)]
     pub id: Option<String>,
+    /// Episodes only, optional (#25, DEC-943): the provider ids of the episode itself, for
+    /// senders that know no ids of the series (the Jellyfin webhook plugin). Without
+    /// `series.ids` the show is then found by `series.title` among the shows in the person's
+    /// library (or the only show of that title); an unknown show is refused.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub episode_ids: BTreeMap<String, String>,
 }
 
 /// JSON Schema of [`WatchedEvent`] (published in the docs).
@@ -235,6 +243,8 @@ struct Target {
     year: Option<i32>,
     external: Vec<ExternalId>,
     progress: Progress,
+    /// No series ids, but the episode's own: the show is found by its title (DEC-943).
+    by_title: bool,
 }
 
 fn rule(field: &str, message: &str) -> IntegrationError {
@@ -278,7 +288,9 @@ fn target(e: &WatchedEvent) -> Result<Target, IntegrationError> {
     if title.trim().is_empty() {
         return Err(rule(&format!("{at}title"), "title is empty"));
     }
-    if external.is_empty() {
+    let by_title =
+        external.is_empty() && e.kind == WatchedKind::Episode && !ids(&e.episode_ids).is_empty();
+    if external.is_empty() && !by_title {
         return Err(rule(
             &format!("{at}ids"),
             "at least one provider id (tmdb, imdb, tvdb, ...) is needed to find the item",
@@ -290,6 +302,7 @@ fn target(e: &WatchedEvent) -> Result<Target, IntegrationError> {
         year,
         external,
         progress,
+        by_title,
     })
 }
 
@@ -475,10 +488,58 @@ impl Integrations {
         checked
     }
 
+    /// The show an episode without series ids belongs to (DEC-943): of the shows titled
+    /// `title` (case and surrounding blanks apart, and `year` when it is sent), the one in the
+    /// person's library, else the only one there is. Nothing is created from a title alone.
+    async fn show_by_title(
+        &self,
+        actor: Option<Actor>,
+        title: &str,
+        year: Option<i32>,
+    ) -> Result<domain::catalog::CatalogItem, IntegrationError> {
+        let kind = KindId::new("show").map_err(AppError::from)?;
+        let mut found: Vec<domain::catalog::CatalogItem> = self
+            .app
+            .items_titled(&kind, title)
+            .await?
+            .into_iter()
+            .filter(|i| year.is_none() || i.year.is_none() || i.year == year)
+            .collect();
+        if let Some(actor) = actor
+            && found.len() > 1
+        {
+            let mut mine = Vec::new();
+            for i in &found {
+                if self.app.entry(actor, i.id).await?.is_some() {
+                    mine.push(i.clone());
+                }
+            }
+            found = mine;
+        }
+        if found.len() == 1 {
+            return Ok(found.remove(0));
+        }
+        Err(rule(
+            "series.ids",
+            "no ids of the series: the show is found by its title only when it is in your \
+             library (add it once) or the only show of that title",
+        ))
+    }
+
     async fn matched(&self, e: &WatchedEvent) -> Result<TestCall, IntegrationError> {
         let t = target(e)?;
         let kind = KindId::new(t.kind).map_err(AppError::from)?;
         let mut found = None;
+        if t.by_title {
+            let item = self.show_by_title(None, &t.title, t.year).await.ok();
+            return Ok(TestCall {
+                matched: item.map(|item| LastItem {
+                    id: item.id,
+                    title: shown(e, &item.title),
+                }),
+                title: shown(e, t.title.trim()),
+            });
+        }
         for ext in &t.external {
             if let Some(item) = self
                 .app
@@ -517,21 +578,25 @@ impl Integrations {
             year,
             external,
             progress,
+            by_title,
         } = target(e)?;
-        let item = self
-            .app
-            .find_or_create_catalog_item(NewCatalogItem {
-                kind: KindId::new(kind).map_err(AppError::from)?,
-                title: title.trim().into(),
-                original_title: None,
-                year,
-                description: None,
-                external_ids: external.clone(),
-                attributes: serde_json::json!({}),
-                cover_url: None,
-                popularity: None,
-            })
-            .await?;
+        let item = if by_title {
+            self.show_by_title(Some(actor), &title, year).await?
+        } else {
+            self.app
+                .find_or_create_catalog_item(NewCatalogItem {
+                    kind: KindId::new(kind).map_err(AppError::from)?,
+                    title: title.trim().into(),
+                    original_title: None,
+                    year,
+                    description: None,
+                    external_ids: external.clone(),
+                    attributes: serde_json::json!({}),
+                    cover_url: None,
+                    popularity: None,
+                })
+                .await?
+        };
         if item.needs_refresh(self.app.clock.now()) && !item.external_ids.is_empty() {
             // details come later, from the connectors (the queue dedupes repeated plays);
             // without an external id nobody could answer (v1-plan.md 7, B2)
@@ -555,17 +620,16 @@ impl Integrations {
             (None, Some(t)) => t.timestamp().to_string(),
             (None, None) => format!("~{}", now.timestamp() / 900),
         };
-        let key = format!(
-            "{kind}|{}|{:?}|{:?}|{}",
+        let subject = if by_title {
+            format!("item:{}", item.id.0)
+        } else {
             external
                 .iter()
                 .map(|x| format!("{}:{}", x.namespace, x.value))
                 .collect::<Vec<_>>()
-                .join(","),
-            e.season,
-            e.episode,
-            when
-        );
+                .join(",")
+        };
+        let key = format!("{kind}|{}|{:?}|{:?}|{}", subject, e.season, e.episode, when);
         let op = Uuid::new_v5(&integration.id, key.as_bytes());
         // a play is dated by its source: one that lies before the start of a running rewatch
         // run is stored and not counted in the run, like an imported view (DEC-591 (6))

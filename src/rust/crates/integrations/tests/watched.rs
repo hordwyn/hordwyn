@@ -196,3 +196,59 @@ async fn a_late_play_during_a_rewatch_run_is_recorded() {
     let row = t.app.library_row(actor, show).await.unwrap();
     assert_eq!(row.rewatch.as_ref().map(|r| r.done), Some(1));
 }
+
+/// #25 (DEC-943): the Jellyfin template has no series ids (its webhook plugin names only the
+/// episode's own `Provider_*`), so it sends `episode_ids`; the show is then the one of that
+/// title in the person's library (or the only one in the catalogue). Unknown: refused with
+/// `series.ids`, and nothing is created from a title alone.
+#[tokio::test]
+async fn episodes_without_series_ids_find_the_show_by_its_title() {
+    let (t, i, actor, token) = env().await;
+    let ep = |title: &str| {
+        event(serde_json::json!({
+            "kind": "episode", "title": "Pilot",
+            "series": {"title": title},
+            "season": 1, "episode": 3, "watched_at": "2026-01-02T20:00:00Z",
+            "episode_ids": {"tvdb": "9001", "imdb": ""}, "source": "Jellyfin",
+        }))
+    };
+    let err = i.receive(&token, &ep("Severance")).await.unwrap_err();
+    match err {
+        IntegrationError::Refused { field, .. } => assert_eq!(field.as_deref(), Some("series.ids")),
+        other => panic!("{other}"),
+    }
+    let show = t
+        .app
+        .find_or_create_catalog_item(app::NewCatalogItem {
+            kind: domain::kind::KindId::new("show").unwrap(),
+            title: "Severance".into(),
+            original_title: None,
+            year: Some(2022),
+            description: None,
+            external_ids: vec![domain::catalog::ExternalId::new("tmdb", "95396")],
+            attributes: serde_json::json!({}),
+            cover_url: None,
+            popularity: None,
+        })
+        .await
+        .unwrap();
+    t.app.add_to_library(actor, show.id, None).await.unwrap();
+    let r = i.receive(&token, &ep(" severance ")).await.unwrap();
+    assert_eq!(r.item_id, show.id);
+    let again = i.receive(&token, &ep("Severance")).await.unwrap();
+    assert_eq!(again.event_id, r.event_id, "the same play once");
+    let events = t.app.progress(actor, show.id).await.unwrap();
+    assert_eq!(
+        events[0].progress,
+        Progress::Episode {
+            season: 1,
+            episode: 3
+        }
+    );
+    // without either kind of ids an episode is still refused
+    let bare = event(serde_json::json!({
+        "kind": "episode", "title": "Pilot", "series": {"title": "Severance"},
+        "season": 1, "episode": 4,
+    }));
+    assert!(i.receive(&token, &bare).await.is_err());
+}

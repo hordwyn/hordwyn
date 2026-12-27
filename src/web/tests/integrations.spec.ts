@@ -41,6 +41,9 @@ test("connect a sender: the panel turns green, refusals are explained, revoke", 
   const wait = page.getByTestId("ig-wait");
   await expect(wait).toContainText("Waiting for the first call...");
   await expect(page.getByText("Shown once. If you lose it, create a new sender.")).toBeVisible();
+  // #25: a ready template for the Jellyfin Webhook plugin
+  await page.getByTestId("ig-jellyfin").getByText("Jellyfin: a ready template").click();
+  await expect(page.getByTestId("ig-jellyfin")).toContainText("\"episode_ids\"");
 
   // a test call from the panel goes through the checks and records nothing
   await page.getByRole("button", { name: "Send a test call from here" }).click();
