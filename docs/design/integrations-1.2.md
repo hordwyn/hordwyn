@@ -1,10 +1,9 @@
 # Design: integrations (1.2.0, package F: issues #36, #37, #25)
 
-Status: **draft for the owner's review**. Nothing is built. Derived from
-`docs/research/integrations-1.2.md` (cited as R-n for its findings in section 6, [n] for its
-references). Each question has one **Recommended** option and the alternatives. Several
-answers depend on what the member who asked for #36 and #37 runs; section 9 has the one
-question to ask them.
+Status: **agreed by the owner on 2026-12-27 (DEC-937)**, with the changes of section 11
+(from the round-3 design review F-1, F-2, F-3), which win over the questions where they
+differ. The question to the member who asked for #36 and #37 is relayed; gPodder waits for
+the answer, Audiobookshelf does not.
 
 ## 0. Where we start (code of release/1.1.0-sharing, 2026-12-24)
 
@@ -362,3 +361,33 @@ in it too)?"
    shape).
 7. REST and docs (user guide, integrations page, release notes), CHANGELOG, e2e with stub
    servers on 127.0.0.1 (listed in the test configuration's allowed hosts).
+
+## 11. Owner rulings (2026-12-27, DEC-937)
+
+The owner approved the twelve points of the review round as recommended:
+
+1. Audiobookshelf: each person connects their own server (Settings > Integrations) with a key
+   only the Audiobookshelf admin can make; polled every 15 minutes (no push).
+2. A server on the home network is allowed once by the operator in the configuration
+   (`outbound.allow_private_hosts`); members cannot.
+3. First connection offers the earlier history with a preview.
+4. Unmatched books wait on a list with "Find it", "Add by hand", "Ignore".
+5. Changed (review F-3): a play after a finish starts "Listen again" only after about 10
+   minutes of real listening, not on any play.
+6. Podcasts: Hordwyn reads from the sync service the phone uses (gpodder.net, Nextcloud);
+   it is not a sync server.
+7. An episode counts as listened at 90 % or 2 minutes before its end.
+8. A subscription never played shows as Planned; unsubscribing changes nothing.
+9. Changed: the "this is an audiobook" switch for feeds is left out until the member asks.
+10. Jellyfin: a ready-made template (no plugin) and the import of its watched history (#42).
+11. Changed (review F-1): the Netflix import comes after package G; it matches a row by the
+    episode name inside the show first, by number only as a fallback, and shows the matches
+    before anything is logged. A real export file is needed first.
+12. TV Time import (#41) through the import runner with a preview; Plex and Emby only on
+    request.
+
+Also from the review, without a question: podcast episode numbers are given once and never
+change, and podcast episodes live in the existing episode tables with their names (F-2);
+audiobook items made from a member's server are treated like items entered by hand (F-4);
+ebook pages from a sync are stamped with the entry's edition and never change a set edition
+(F-5).
