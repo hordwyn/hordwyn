@@ -374,8 +374,10 @@ The owner approved the twelve points of the review round as recommended:
 4. Unmatched books wait on a list with "Find it", "Add by hand", "Ignore".
 5. Changed (review F-3): a play after a finish starts "Listen again" only after about 10
    minutes of real listening, not on any play.
-6. Podcasts: Hordwyn reads from the sync service the phone uses (gpodder.net, Nextcloud);
-   it is not a sync server.
+6. Changed on 2026-12-27 (DEC-939): the member uses AntennaPod with no sync service yet, so
+   Hordwyn becomes the sync server AntennaPod talks to (the subset of the gpodder.net API
+   that AntennaPod uses), per person, with a token per device. Built as package F part 2 on
+   its own branch, see section 12. (Before: Hordwyn reads from the phone's sync service.)
 7. An episode counts as listened at 90 % or 2 minutes before its end.
 8. A subscription never played shows as Planned; unsubscribing changes nothing.
 9. Changed: the "this is an audiobook" switch for feeds is left out until the member asks.
@@ -391,3 +393,34 @@ change, and podcast episodes live in the existing episode tables with their name
 audiobook items made from a member's server are treated like items entered by hand (F-4);
 ebook pages from a sync are stamped with the entry's edition and never change a set edition
 (F-5).
+
+Later ruling of 2026-12-27 (DEC-938): the member runs Audiobookshelf himself as its admin and
+uses it for audiobooks only. Ebook progress is left out of this package (a later item if
+someone asks); the F-5 rule stays for when it is built.
+
+## 12. F part 2: gPodder sync server (DEC-939, not built in part 1)
+
+Hordwyn answers the gpodder.net API (version 2) for AntennaPod's "gpodder.net" provider with
+a custom server address. Sources: the gpodder.net API documentation [11]-[14] of the research
+(read as documentation; the mygpo server is AGPL-3.0 and AntennaPod is GPL-3.0: no code of
+either is read or copied, DEC-169) and AntennaPod's synchronisation help [19], which says
+AntennaPod syncs subscriptions, listening progress and played state. Which calls AntennaPod
+makes in which order is not in its help page: the first build step confirms the list below
+with a real AntennaPod against a test instance (request log) and changes it where it differs.
+
+Endpoints (paths of the gpodder.net docs; `<user>` is the Hordwyn user name):
+
+| Call | Docs | What Hordwyn does |
+|---|---|---|
+| `POST /api/2/auth/<user>/login.json`, `.../logout.json` | Authentication API [12] | HTTP Basic with the user name and a **device token** (made in Settings > Integrations, shown once, stored hashed like `itk_` tokens), never the account password; sets a `sessionid` cookie |
+| `GET /api/2/devices/<user>.json`, `POST /api/2/devices/<user>/<device>.json` | Devices [13] | list, create or rename the person's devices (an unknown device is created) |
+| `GET /api/2/subscriptions/<user>/<device>.json?since=<t>` | Subscriptions API [13] | `{"add": [...], "remove": [...], "timestamp": n}` since `t` |
+| `POST /api/2/subscriptions/<user>/<device>.json` | Subscriptions API [13] | apply `add`/`remove`, answer `timestamp` and `update_urls` |
+| `GET /api/2/episodes/<user>.json?since=<t>&aggregated=true` | Episode Actions API [14] | actions uploaded after `t` (`podcast`, `episode`, `action`, `timestamp`, `started`, `position`, `total`) |
+| `POST /api/2/episodes/<user>.json` | Episode Actions API [14] | store the actions; a `play` whose `position` reaches 90 % or 2 minutes before `total` logs the episode (ruling 7) |
+
+Rules carried over: subscriptions never played show as Planned, unsubscribing changes nothing
+(ruling 8); episodes are matched by media URL (and `guid` when sent) into the existing episode
+tables with stable numbers (F-2); a device token reaches only these endpoints; the endpoints
+follow maintenance mode like every write. Migration (additive, next free number at build
+time): device tokens, subscriptions per person, stored actions.
