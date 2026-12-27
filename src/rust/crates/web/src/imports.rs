@@ -657,7 +657,7 @@ mod tests {
         assert_eq!(card_of("generic-csv"), "generic");
         assert_eq!(card_of("trakt-json"), "trakt");
         let ready: Vec<_> = CARDS.iter().filter(|(_, r)| *r).map(|(c, _)| *c).collect();
-        assert_eq!(ready, ["generic", "legacy", "trakt"]);
+        assert_eq!(ready, ["generic", "legacy", "trakt", "tvtime"]);
     }
 
     #[test]
