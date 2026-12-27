@@ -43,9 +43,9 @@ const FIELDS: &str =
 /// documents (`Provider_*`, `SeasonNumber`, `EpisodeNumber`, `UtcTimestamp`, `json_encode`,
 /// `if_equals`). The plugin names no ids of a series, so an episode sends its own as
 /// `episode_ids` and the show is found by its title.
-pub const JELLYFIN_MOVIE: &str = r#"{"kind": "movie", "title": {{json_encode Name}}, "ids": {"tmdb": "{{Provider_tmdb}}", "imdb": "{{Provider_imdb}}"}, "watched_at": "{{UtcTimestamp}}", "source": "Jellyfin", "id": "{{ItemId}}-{{UtcTimestamp}}"}"#;
+pub const JELLYFIN_MOVIE: &str = r#"{"kind": "movie", "title": "{{json_encode Name}}", "ids": {"tmdb": "{{Provider_tmdb}}", "imdb": "{{Provider_imdb}}"}, "watched_at": "{{UtcTimestamp}}", "source": "Jellyfin", "id": "{{ItemId}}-{{UtcTimestamp}}"}"#;
 /// The episode body of [`jellyfin_template`].
-pub const JELLYFIN_EPISODE: &str = r#"{"kind": "episode", "title": {{json_encode Name}}, "series": {"title": {{json_encode SeriesName}}}, "season": {{SeasonNumber}}, "episode": {{EpisodeNumber}}, "episode_ids": {"tvdb": "{{Provider_tvdb}}", "imdb": "{{Provider_imdb}}", "tmdb": "{{Provider_tmdb}}"}, "watched_at": "{{UtcTimestamp}}", "source": "Jellyfin", "id": "{{ItemId}}-{{UtcTimestamp}}"}"#;
+pub const JELLYFIN_EPISODE: &str = r#"{"kind": "episode", "title": "{{json_encode Name}}", "series": {"title": "{{json_encode SeriesName}}"}, "season": {{SeasonNumber}}, "episode": {{EpisodeNumber}}, "episode_ids": {"tvdb": "{{Provider_tvdb}}", "imdb": "{{Provider_imdb}}", "tmdb": "{{Provider_tmdb}}"}, "watched_at": "{{UtcTimestamp}}", "source": "Jellyfin", "id": "{{ItemId}}-{{UtcTimestamp}}"}"#;
 
 /// The whole template: only a finished play (`PlaybackStop` with `PlayedToCompletion`) of a
 /// movie or an episode sends a body (turn on "Do not send when message body is empty").
@@ -518,12 +518,14 @@ mod tests {
     }
 
     /// #25: each body of the Jellyfin template, filled with sample values the way the plugin
-    /// fills them, is a watched event the webhook takes (only its documented fields).
+    /// fills them, is a watched event the webhook takes (only its documented fields). The
+    /// plugin's `json_encode` escapes a value but adds no quotes (the owner's Jellyfin log,
+    /// 2026-12-28: `"title": Wicked: For Good`), so the template quotes it (DEC-945).
     #[test]
     fn the_jellyfin_template_fills_into_watched_events() {
         let fill = |body: &str| {
-            body.replace("{{json_encode Name}}", "\"Good \\\"News\\\"\"")
-                .replace("{{json_encode SeriesName}}", "\"Severance\"")
+            body.replace("{{json_encode Name}}", "Good \\\"News\\\": Part 2")
+                .replace("{{json_encode SeriesName}}", "Severance")
                 .replace("{{Provider_tmdb}}", "949")
                 .replace("{{Provider_imdb}}", "")
                 .replace("{{Provider_tvdb}}", "9001")
@@ -538,7 +540,9 @@ mod tests {
         let ep: serde_json::Value = serde_json::from_str(&fill(JELLYFIN_EPISODE)).unwrap();
         assert_eq!(ep["season"], 1);
         assert_eq!(ep["episode_ids"]["tvdb"], "9001");
-        assert_eq!(ep["title"], "Good \"News\"");
+        assert_eq!(ep["title"], "Good \"News\": Part 2");
+        assert_eq!(ep["series"]["title"], "Severance");
+        assert_eq!(movie["title"], "Good \"News\": Part 2");
         for body in [&movie, &ep] {
             for key in body.as_object().unwrap().keys() {
                 assert!(FIELDS.split(", ").any(|f| f == key), "{key}");
