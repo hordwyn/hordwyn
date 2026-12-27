@@ -22,7 +22,7 @@ mod store;
 use std::sync::Arc;
 
 use app::ports::{
-    Audience, HttpError, HttpFetch, HttpRequest, Lane, NewJob, Notification, PortError,
+    AppEvent, Audience, HttpError, HttpFetch, HttpRequest, Lane, NewJob, Notification, PortError,
     SecretCipher, SecretSlot,
 };
 use app::{App, AppError};
@@ -44,6 +44,8 @@ pub use store::{ConnectionStore, MemConnectionStore};
 
 /// Secrets registry purpose of the connection keys.
 pub const CONNECTION_PURPOSE: &str = "integration_connection";
+/// SSE topic of a finished sync, for the person's open Settings > Integrations.
+pub const SYNCED_TOPIC: &str = "connection.synced";
 /// Job kind: sync one connection (payload `connection_id`).
 pub const SYNC_JOB: &str = "integrations.sync";
 /// Job kind (cron, every minute): queue [`SYNC_JOB`] for every connection that is due.
@@ -872,6 +874,16 @@ impl Connections {
             }
         };
         self.store.finish_sync(id, token, &outcome).await?;
+        // the person's open Settings page reads the card again
+        self.app
+            .events
+            .publish(AppEvent {
+                topic: SYNCED_TOPIC.into(),
+                entity: None,
+                audience: vec![c.user],
+                payload: serde_json::json!({ "connection_id": id }),
+            })
+            .await;
         report
     }
 

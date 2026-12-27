@@ -9,7 +9,7 @@ pub struct LastEvent(pub RwSignal<Option<(String, String)>>);
 
 /// Topics the page listens to (browser only).
 #[cfg_attr(not(feature = "hydrate"), allow(dead_code))]
-pub const TOPICS: [&str; 8] = [
+pub const TOPICS: [&str; 9] = [
     "entity.updated",
     "search.results",
     "job.progress",
@@ -20,6 +20,8 @@ pub const TOPICS: [&str; 8] = [
     "notification.delivery",
     // a call attributed to one of the user's senders (Settings > Integrations, design.md 5.9)
     "integration.call",
+    // a sync of one of the user's connected servers ended (Settings > Integrations)
+    "connection.synced",
     // sent in place of events this page was too slow to take (see [`LAGGED`])
     LAGGED,
 ];

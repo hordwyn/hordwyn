@@ -332,6 +332,14 @@ async fn positions_and_finishes_are_recorded_once_with_the_servers_dates() {
     );
     let r = e.c.sync(id).await.unwrap();
     assert_eq!(r.recorded, 1);
+    // the open Settings page hears that the sync ended
+    let synced =
+        e.t.events
+            .all()
+            .into_iter()
+            .rfind(|ev| ev.topic == integrations::connections::SYNCED_TOPIC)
+            .unwrap();
+    assert_eq!(synced.audience, vec![e.actor.user_id]);
     let events = e.t.app.progress(e.actor, item).await.unwrap();
     assert_eq!(events.len(), 1);
     assert_eq!(events[0].progress, Progress::Position { seconds: 3600 });

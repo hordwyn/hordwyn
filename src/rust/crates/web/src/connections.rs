@@ -45,6 +45,15 @@ pub fn problem_text(i: &crate::i18n::I18n, code: &str, host: &str) -> String {
 #[component]
 pub fn ConnectedServers() -> impl IntoView {
     let data: Data = Resource::new(|| (), |()| api::connections());
+    let events = crate::events::use_events();
+    Effect::new(move |_| {
+        if let Some((topic, _)) = events.0.get()
+            && topic == "connection.synced"
+        {
+            data.refetch();
+        }
+    });
+    crate::events::refresh_when_lagged(Callback::new(move |()| data.refetch()));
     let open = RwSignal::new(false);
     let created = RwSignal::new(None::<ConnectionCreatedDto>);
     view! {

@@ -5,6 +5,9 @@
 //! start at once, the waiting list answers "Add by hand" and "Ignore", and "Bring in your
 //! history" starts a dry run on the imports page.
 
+// One scenario per test on purpose: the steps share a server and a stand-in.
+#![allow(clippy::too_many_lines, clippy::many_single_char_names)]
+
 use crate::support;
 
 use serde_json::{Value, json};
