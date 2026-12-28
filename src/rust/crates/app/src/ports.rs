@@ -570,6 +570,9 @@ pub trait ProgressRepo: Send + Sync {
     async fn by_user(&self, user: UserId) -> RepoResult<Vec<ProgressEvent>>;
     /// Every event of the user for these items (undo events included), oldest first.
     async fn for_items(&self, user: UserId, items: &[ItemId]) -> RepoResult<Vec<ProgressEvent>>;
+    /// Effective views per language (#22): `(language, episode views, finishes)`, a view
+    /// without a language under `None`; languages by code, `None` last.
+    async fn language_counts(&self, user: UserId) -> RepoResult<Vec<(Option<String>, u64, u64)>>;
     /// Effective events (no undo events, none that were undone) in `window`, newest first.
     async fn recent(&self, user: UserId, window: &HistoryWindow) -> RepoResult<Vec<ProgressEvent>>;
     /// Effective events in the spans `w`, as [`Self::recent`]. The default reads one window

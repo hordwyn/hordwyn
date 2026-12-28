@@ -84,6 +84,9 @@ pub struct StatsTotals {
     /// The completions among `overall` that have no day ([`UNDATED`]): in these totals and
     /// in no month, year or goal. The page says so when there are any.
     pub undated_completions: u64,
+    /// Views per language (#22, DEC-950 L3): `(language, episode views, finishes)`;
+    /// `None`: not set. Empty when no view has a language.
+    pub languages: Vec<(Option<String>, u64, u64)>,
 }
 
 /// Time-series bucket size (calendar of the user's zone, `bucket_of`).
@@ -367,6 +370,12 @@ impl App {
             t.amounts.add(&amounts);
             kinds.push(KindTotals { kind, amounts });
         }
+        let languages = self.repos.progress.language_counts(actor.user_id).await?;
+        let languages = if languages.iter().all(|(l, _, _)| l.is_none()) {
+            Vec::new()
+        } else {
+            languages
+        };
         let mut overall = Totals::default();
         let mut groups = Vec::new();
         for (group, t) in per {
@@ -387,6 +396,7 @@ impl App {
             groups,
             kinds,
             undated_completions,
+            languages,
         })
     }
 

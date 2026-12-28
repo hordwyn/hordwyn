@@ -361,6 +361,7 @@ mod tests {
             group: group.into(),
             progress,
             episode_title: None,
+            language: None,
             event_id: None,
             session_id: None,
             participants: vec![],

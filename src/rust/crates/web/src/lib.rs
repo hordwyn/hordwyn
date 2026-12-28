@@ -60,6 +60,7 @@ pub mod notify_rules;
 mod notify_rules_view;
 mod nudge;
 pub mod offline;
+mod own_titles;
 mod pages;
 mod palette;
 mod people;

@@ -47,6 +47,10 @@ Every change that is merged after v1 adds its line under "Unreleased" in the sam
   the sources in that language too.
 - Your own "also known as" titles on an item, optionally for a season (#12, DEC-956): private,
   and the palette finds the item by them. REST `POST`/`DELETE /items/{id}/titles`.
+- A "Language" field on each logged view (#22, DEC-957), filled with the language of your last
+  view of the item: History says "..., in German", the item page "Watched in German, English",
+  Stats has a "By language" table. Counting does not change. The library export writes the
+  language inside each history step; REST `language` on progress (optional).
 
 ### Maintenance (1.2.0)
 

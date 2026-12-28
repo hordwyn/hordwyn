@@ -481,6 +481,7 @@ fn activity_row(r: &ActivityRow, zone: &app::time_zone::Tz) -> ActivityRowDto {
         copied: r.copied,
         undoable: r.undoable,
         episode_title: None,
+        language: r.language.clone(),
     }
 }
 
@@ -567,6 +568,17 @@ pub async fn stats_totals(s: &ApiState, a: Actor) -> ApiResult<StatsTotalsDto> {
             })
             .collect(),
         undated_completions: t.undated_completions,
+        languages: t
+            .languages
+            .iter()
+            .map(
+                |(language, episodes, finished)| contracts::LanguageTotalsDto {
+                    language: language.clone(),
+                    episodes: *episodes,
+                    finished: *finished,
+                },
+            )
+            .collect(),
     })
 }
 

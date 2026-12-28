@@ -194,7 +194,8 @@ pub fn command_href(id: &str) -> Option<String> {
         CMD_IMPORT => Some("/settings/imports".into()),
         _ => id
             .strip_prefix(CMD_PLAY)
-            .map(|item| format!("/items/{item}?log=1")),
+            .map(|item| format!("/items/{item}?log=1"))
+            .or_else(|| season_href(id)),
     }
 }
 
@@ -443,6 +444,41 @@ fn asked_source<'a>(i: &'a CatalogItemDto, pending: &[String]) -> Option<&'a str
                 .map(|e| e.namespace.as_str())
                 .find(asked)
         })
+}
+
+/// The id prefix of a season row (#12 B): `season:<item id>:<number>`.
+const SEASON_ROW: &str = "season:";
+
+/// Where a season row leads: the show, opened at that season.
+fn season_href(id: &str) -> Option<String> {
+    let (item, number) = id.strip_prefix(SEASON_ROW)?.rsplit_once(':')?;
+    let number: u32 = number.parse().ok()?;
+    Some(format!("/items/{item}?season={number}"))
+}
+
+/// The rows of the seasons the search named (#12 B, C): "Pokemon - Season 1: Indigo League",
+/// above the shows, in a group of their own.
+fn season_rows(r: &SearchResponseDto, i18n: &I18n) -> Vec<CommandItem> {
+    r.seasons
+        .iter()
+        .filter_map(|s| {
+            let show = r.items.iter().find(|i| i.id == s.item_id)?;
+            let season = if s.name.is_empty() {
+                i18n.t_args("search-season", &[("number", s.season.into())])
+            } else {
+                i18n.t_args(
+                    "search-season-named",
+                    &[("number", s.season.into()), ("name", s.name.clone().into())],
+                )
+            };
+            let mut row = to_item(show, &i18n.t("search-seasons"));
+            row.id = format!("{SEASON_ROW}{}:{}", s.item_id, s.season);
+            row.label = format!("{} - {season}", crate::i18n::title_text(&show.title));
+            row.group = i18n.t("search-seasons");
+            row.keywords = format!("{} {}", row.keywords, s.name);
+            Some(row)
+        })
+        .collect()
 }
 
 /// Rows with each group in one run, groups in the order of their first row (OT1B-7): the
@@ -753,7 +789,9 @@ fn debounced_search(s: State) {
         ..
     } = s;
     let generation = StoredValue::new(0u64);
+    let texts = crate::i18n::use_i18n();
     Effect::new(move |_| {
+        let texts = texts.clone();
         let q = query.get();
         let group = scope_group(&scope.get());
         let g = generation.get_value() + 1;
@@ -772,6 +810,7 @@ fn debounced_search(s: State) {
                     return;
                 }
                 stream.update_value(Stream::asked);
+                let texts = texts.clone();
                 leptos::task::spawn_local(async move {
                     let answer = crate::api::search(q.clone(), None, group).await;
                     if generation.get_value() != g {
@@ -783,7 +822,10 @@ fn debounced_search(s: State) {
                     };
                     refresh_recent(s, &r.items);
                     let (rows, wait) = local_rows(&r, &t("search-library"), &t("search-local"));
-                    items.set(rows);
+                    // the seasons the text named lead (#12 B)
+                    let mut first = season_rows(&r, &texts);
+                    first.extend(rows);
+                    items.set(first);
                     held.set_value(Hold::new(wait));
                     // a source that has not answered by then: its copies in our order
                     set_timeout(

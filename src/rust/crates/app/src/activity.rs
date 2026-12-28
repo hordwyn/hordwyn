@@ -95,6 +95,8 @@ pub struct ActivityRow {
     pub group: KindGroup,
     /// The progress of a `Progress` row.
     pub progress: Option<Progress>,
+    /// The language of the view (#22), for a progress row.
+    pub language: Option<String>,
     /// The event (own rows), for undo and edit.
     pub event_id: Option<EventId>,
     pub session_id: Option<SessionId>,
@@ -652,6 +654,7 @@ impl App {
             };
             let mut row = self.row(ctx, item, event_key(e), row_type, session);
             row.progress = (row_type == ActivityType::Progress).then(|| e.progress.clone());
+            row.language.clone_from(&e.language);
             row.event_id = Some(e.id);
             row.undoable = now - e.recorded_at <= chrono::Duration::hours(UNDO_WINDOW_HOURS);
             rows.push(row);
@@ -709,6 +712,7 @@ impl App {
             kind: item.kind.clone(),
             group: self.group_of(&item.kind),
             progress: None,
+            language: None,
             event_id: None,
             session_id: session.map(|s| s.id),
             participants,

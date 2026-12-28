@@ -1217,6 +1217,33 @@ impl ProgressRepo for MemStore {
         ))
     }
 
+    async fn language_counts(&self, user: UserId) -> RepoResult<Vec<(Option<String>, u64, u64)>> {
+        let s = self.state();
+        let mine: Vec<ProgressEvent> = s
+            .progress
+            .iter()
+            .filter(|e| e.user_id == user)
+            .cloned()
+            .collect();
+        let mut per: std::collections::BTreeMap<(bool, Option<String>), (u64, u64)> =
+            std::collections::BTreeMap::new();
+        for e in domain::progress::effective(&mine) {
+            let slot = per
+                .entry((e.language.is_none(), e.language.clone()))
+                .or_default();
+            match e.progress {
+                domain::progress::Progress::Episode { .. } => slot.0 += 1,
+                domain::progress::Progress::Finished => slot.1 += 1,
+                _ => {}
+            }
+        }
+        Ok(per
+            .into_iter()
+            .filter(|(_, (a, b))| a + b > 0)
+            .map(|((_, l), (a, b))| (l, a, b))
+            .collect())
+    }
+
     async fn for_items(&self, user: UserId, items: &[ItemId]) -> RepoResult<Vec<ProgressEvent>> {
         let mut v = ProgressRepo::by_user(self, user).await?;
         v.retain(|e| items.contains(&e.item_id));

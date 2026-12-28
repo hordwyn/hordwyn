@@ -964,7 +964,14 @@ async fn export_rows(s: &ApiState, a: Actor) -> ApiResult<Vec<importers::ImportR
             .into_iter()
             .map(|p| importers::row::HistoryEntry {
                 date: p.occurred_at.wire(),
-                progress: serde_json::to_value(&p.progress).ok(),
+                // with the language of the view, when set (#22): a 1.1 build reads the
+                // progress and passes the key over
+                progress: serde_json::to_value(&p.progress).ok().map(|mut v| {
+                    if let (Some(l), Some(o)) = (&p.language, v.as_object_mut()) {
+                        o.insert("language".into(), serde_json::Value::String(l.clone()));
+                    }
+                    v
+                }),
                 event_id: None,
             })
             .collect();

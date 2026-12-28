@@ -162,6 +162,7 @@ pub fn ItemPage() -> impl IntoView {
     });
     item_keys(&ui, data);
     follow_log_query(ui.auto_log);
+    follow_season_query(ui.episodes.season, ui.tab, ui.auto_tab);
     follow_edition_query(ui.search_edition);
     let known_tags = Signal::derive(move || {
         known
@@ -253,6 +254,23 @@ type Loaded = (
 fn item_key((version, answer, kinds): &Loaded) -> (u32, bool, Option<String>) {
     let item = answer.as_ref().ok().map(|page| page.item.id.clone());
     (*version, kinds.is_some(), item)
+}
+
+/// Follow `?season=<n>` (a season the palette found, #12 B): the Episodes tab at that season.
+fn follow_season_query(
+    season: RwSignal<Option<u32>>,
+    tab: RwSignal<String>,
+    auto_tab: RwSignal<String>,
+) {
+    let q = leptos_router::hooks::use_query_map();
+    Effect::new(move |_| {
+        let wanted = q.with(|q| q.get("season").and_then(|s| s.parse::<u32>().ok()));
+        if let Some(n) = wanted {
+            season.set(Some(n));
+            tab.set("episodes".into());
+            auto_tab.set(String::new());
+        }
+    });
 }
 
 /// Follow `?log=1&with=<id>,<id>&group=<id>` into `asked`: the people (none without `with`)
@@ -477,11 +495,13 @@ fn ItemView(
                     {item.original_title.clone().filter(|o| o != &item.title).map(|o| view! {
                         <p class="text-sm text-muted-foreground">{use_i18n().t_args("item-original-title", &[("title", o.into())])}</p>
                     })}
+                    {languages_line(&i18n, &page.languages).map(|l| view! { <p class="text-sm text-muted-foreground" data-testid="item-languages">{l}</p> })}
                 </header>
                 {loading.then(|| view! { <p class="text-sm text-muted-foreground" aria-live="polite">{t("item-loading-details")}</p> })}
                 <ActionBar page=page.clone() kind=kind.clone() info=info.clone() ui=ui/>
                 {page.entry.is_some().then(|| view! { <ItemRow page=page.clone() kind=kind.clone() ui=ui lists=lists/> })}
                 <ItemTabs page=page.clone() kind=kind.clone() info=info.clone() ui=ui/>
+                <crate::own_titles::OwnTitles item_id=item.id.clone() titles=page.own_titles.clone() seasons=page.season_names.clone()/>
                 <Attribution page=page.clone()/>
             </div>
         </article>
@@ -1302,6 +1322,7 @@ fn history_rows(page: &ItemPageDto, title: &str) -> Vec<ActivityRowDto> {
                             && p.progress["episode"].as_u64() == Some(u64::from(e.episode))
                     })
                     .and_then(|e| e.title.clone()),
+                language: p.language.clone(),
                 event_id: Some(p.id.clone()),
                 session_id: play.map(|x| x.session_id.clone()),
                 participants: play.map(|x| x.participants.clone()).unwrap_or_default(),
@@ -1465,6 +1486,20 @@ fn Attribution(page: ItemPageDto) -> impl IntoView {
             })}
         </footer>
     }
+}
+
+/// "Watched in German, English" (#22): the languages of the viewer's views, most first.
+fn languages_line(i18n: &crate::i18n::I18n, languages: &[String]) -> Option<String> {
+    if languages.is_empty() {
+        return None;
+    }
+    let names: Vec<String> = languages
+        .iter()
+        .filter(|l| contracts::CONTENT_LANGUAGES.contains(&l.as_str()))
+        .map(|l| i18n.t(&format!("names-lang-{l}")))
+        .collect();
+    (!names.is_empty())
+        .then(|| i18n.t_args("item-languages", &[("languages", names.join(", ").into())]))
 }
 
 #[cfg(test)]

@@ -847,6 +847,14 @@ impl Importer {
                 None => continue,
             };
             let op = Some(op_id(actor.user_id.0, &r.format, &row.source_id, h, i));
+            // the language of the view rides in the progress object (#22, DEC-957)
+            let language = h
+                .progress
+                .as_ref()
+                .and_then(|p| p.get("language"))
+                .and_then(serde_json::Value::as_str)
+                .and_then(domain::language::content_language)
+                .map(String::from);
             let marker = matches!(progress, Progress::Rewatch | Progress::RewatchStop);
             // a start was logged on a Completed entry (it is refused on any other): give the
             // start that status back, whatever the file's own status says at the end. A run
@@ -858,7 +866,7 @@ impl Importer {
             }
             match self
                 .app
-                .import_progress(actor, item_id, progress, at, op)
+                .import_progress_in(actor, item_id, progress, at, op, language)
                 .await
             {
                 // a marker that fits no run here (the account already has newer views, or the

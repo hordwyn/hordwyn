@@ -342,6 +342,7 @@ mod tests {
             groups: Vec::new(),
             kinds,
             undated_completions: 0,
+            languages: Vec::new(),
         }
     }
 

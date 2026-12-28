@@ -320,6 +320,18 @@ mod tests {
         assert!(undo.validate_for(ProgressModel::Single).is_err());
     }
 
+    /// #22: the language rides next to the progress in the stored and exported object; a
+    /// reader that does not know the key (a 1.1 build) passes it over.
+    #[test]
+    fn progress_with_a_language_key_still_reads() {
+        for v in [
+            serde_json::json!({"type": "finished", "language": "de"}),
+            serde_json::json!({"type": "episode", "season": 1, "episode": 2, "language": "de"}),
+        ] {
+            assert!(serde_json::from_value::<Progress>(v).is_ok());
+        }
+    }
+
     #[test]
     fn empty_paged_progress_is_rejected() {
         let p = Progress::Paged {

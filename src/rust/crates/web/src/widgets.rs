@@ -849,6 +849,21 @@ pub fn CompanionPicker(
     }
 }
 
+/// "Season 1, episode 5 - Name, in German": a step with the language of the view (#22).
+#[must_use]
+pub fn in_language(i: &crate::i18n::I18n, label: String, language: Option<&str>) -> String {
+    match language.filter(|l| contracts::CONTENT_LANGUAGES.contains(l)) {
+        Some(l) => i.t_args(
+            "history-in-language",
+            &[
+                ("step", label.into()),
+                ("language", i.t(&format!("names-lang-{l}")).into()),
+            ],
+        ),
+        None => label,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;

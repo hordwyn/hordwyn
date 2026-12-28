@@ -52,7 +52,8 @@ fn others(row: &ActivityRowDto) -> Vec<String> {
 fn what(i: &I18n, row: &ActivityRowDto) -> String {
     match &row.progress {
         Some(p) if p.get("type").and_then(|t| t.as_str()) != Some("session") => {
-            crate::widgets::progress_label_named(i, p, row.episode_title.as_deref())
+            let label = crate::widgets::progress_label_named(i, p, row.episode_title.as_deref());
+            crate::widgets::in_language(i, label, row.language.as_deref())
         }
         _ => i.t(session_key(&row.kind)),
     }

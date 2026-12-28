@@ -667,8 +667,51 @@ pub fn Stats() -> impl IntoView {
                     .filter(|x| x.entries > 0)
                     .map(|x| view! { <LibraryByStatus totals=x/> })}
             </Suspense>
+            <Suspense>
+                {move || totals.get().and_then(Result::ok)
+                    .filter(|t| !t.languages.is_empty())
+                    .map(|t| view! { <ByLanguage languages=t.languages/> })}
+            </Suspense>
         </section>
         <div class="mt-8"><crate::stats_extras::Goals/></div>
+    }
+}
+
+/// "By language" (#22): episodes and finishes per language the views were in; the views
+/// without one as "Not set".
+#[component]
+fn ByLanguage(languages: Vec<contracts::LanguageTotalsDto>) -> impl IntoView {
+    let i18n = use_i18n();
+    let rows: Vec<(String, u64, u64)> = languages
+        .iter()
+        .map(|l| {
+            let name = l.language.as_deref().map_or_else(
+                || i18n.t("log-language-none"),
+                |c| i18n.t(&format!("names-lang-{c}")),
+            );
+            (name, l.episodes, l.finished)
+        })
+        .collect();
+    view! {
+        <section class="mt-6 grid gap-2" aria-labelledby="st-lang-h" data-testid="st-languages">
+            <h2 id="st-lang-h" class="text-lg font-semibold">{i18n.t("stats-by-language")}</h2>
+            <table class="w-full max-w-xl text-sm">
+                <thead><tr class="text-left text-muted-foreground">
+                    <th scope="col" class="py-1 font-medium">{i18n.t("stats-col-language")}</th>
+                    <th scope="col" class="py-1 text-right font-medium">{i18n.t("stats-measure-episodes")}</th>
+                    <th scope="col" class="py-1 text-right font-medium">{i18n.t("stats-col-finished")}</th>
+                </tr></thead>
+                <tbody>
+                    {rows.into_iter().map(|(name, e, f)| view! {
+                        <tr class="border-t border-border">
+                            <th scope="row" class="py-1 text-left font-normal">{name}</th>
+                            <td class="py-1 text-right tabular-nums">{e.to_string()}</td>
+                            <td class="py-1 text-right tabular-nums">{f.to_string()}</td>
+                        </tr>
+                    }).collect_view()}
+                </tbody>
+            </table>
+        </section>
     }
 }
 
@@ -965,6 +1008,7 @@ mod tests {
                 groups: Vec::new(),
                 kinds: Vec::new(),
                 undated_completions: 0,
+                languages: Vec::new(),
             },
         }
     }

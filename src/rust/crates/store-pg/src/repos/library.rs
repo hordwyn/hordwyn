@@ -608,6 +608,33 @@ impl ProgressRepo for PgStore {
         )
     }
 
+    async fn language_counts(&self, user: UserId) -> Res<Vec<(Option<String>, u64, u64)>> {
+        let rows = sqlx::query!(
+            r#"SELECT x.progress ->> 'language' AS language,
+                      COUNT(*) FILTER (WHERE x.progress ->> 'type' = 'episode') AS "episodes!",
+                      COUNT(*) FILTER (WHERE x.progress ->> 'type' = 'finished') AS "finished!"
+               FROM progress_events x
+               WHERE x.user_id = $1 AND x.undoes IS NULL
+                 AND x.progress ->> 'type' IN ('episode', 'finished')
+                 AND NOT EXISTS (SELECT 1 FROM progress_events u WHERE u.undoes = x.id)
+               GROUP BY 1 ORDER BY 1 NULLS LAST"#,
+            user.0
+        )
+        .fetch_all(&self.pool)
+        .await
+        .map_err(be)?;
+        Ok(rows
+            .into_iter()
+            .map(|r| {
+                (
+                    r.language,
+                    u64::try_from(r.episodes).unwrap_or(0),
+                    u64::try_from(r.finished).unwrap_or(0),
+                )
+            })
+            .collect())
+    }
+
     async fn for_items(&self, user: UserId, items: &[ItemId]) -> Res<Vec<ProgressEvent>> {
         let ids: Vec<uuid::Uuid> = items.iter().map(|i| i.0).collect();
         events(

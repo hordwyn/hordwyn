@@ -330,6 +330,9 @@ pub struct ActivityRowDto {
     /// else the original language (issue #10); absent: none stored.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub episode_title: Option<String>,
+    /// The language the view was watched, read or heard in (#22): "in German".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub language: Option<String>,
     /// Own rows: the event, for undo.
     pub event_id: Option<String>,
     pub session_id: Option<String>,
@@ -429,6 +432,21 @@ pub struct StatsTotalsDto {
     /// are part of the totals above and of no month, year or goal.
     #[serde(default)]
     pub undated_completions: u64,
+    /// Views per language (#22): "By language" in Stats; absent when no view has one. A
+    /// `language` of `null` counts the views without one.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub languages: Vec<LanguageTotalsDto>,
+}
+
+/// Views in one language (#22).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
+pub struct LanguageTotalsDto {
+    pub language: Option<String>,
+    /// Episodes watched or heard in it (every view counts, DEC-950 L3).
+    pub episodes: u64,
+    /// Finishes (movies, books, albums) in it.
+    pub finished: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
