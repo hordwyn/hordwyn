@@ -10,6 +10,7 @@
 #![allow(clippy::needless_pass_by_value, clippy::must_use_candidate)]
 
 mod about;
+mod access_tokens;
 mod account;
 mod add_people;
 mod admin;

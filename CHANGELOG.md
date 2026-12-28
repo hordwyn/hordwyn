@@ -117,6 +117,15 @@ Every change that is merged after v1 adds its line under "Unreleased" in the sam
   copies made with "Copy to my log" by 1.0, only where the pair is exact (the derived session
   and copy ids), never by date or title. What stays without a step is listed with its reason
   (undone view, 1.0 copy without a view of its own, no view). Running it again fills nothing.
+- Personal access tokens (#38, DEC-972): Settings > Integrations > "Access tokens" makes named
+  keys for scripts, dashboards and apps (with the password again, like other credentials),
+  read only or read and write, optionally expiring in 30, 90 or 365 days; the value starts
+  with `pat_`, is shown once and only its hash is kept; each row says when it was last used
+  and revokes it. A token is sent as `Authorization: Bearer` on the REST API and acts as its
+  person (as a member, never as an admin, own data only); admin, account and credential
+  routes, server functions and pages refuse it. 120 calls a minute per token; audit rows
+  `token.created` and `token.revoked`. REST: `GET`/`POST /access-tokens`,
+  `DELETE /access-tokens/{id}`. Migration 0010.
 
 ### Maintenance (1.2.0)
 

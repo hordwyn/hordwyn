@@ -14,6 +14,7 @@ mod recovery;
 pub mod secrets;
 mod store;
 pub mod throttle;
+mod tokens;
 
 use std::sync::Arc;
 
@@ -41,10 +42,11 @@ pub use fresh::{
 };
 pub use recovery::PASSWORD_RESET_MINUTES;
 pub use store::{
-    AuthStore, Credentials, InviteStore, MemAuthStore, MemInviteStore, OidcIdentity, PasswordReset,
-    RecoveryCode, Session, SessionSecret, SignupInvite,
+    AccessToken, AuthStore, Credentials, InviteStore, MemAuthStore, MemInviteStore, OidcIdentity,
+    PasswordReset, RecoveryCode, Session, SessionSecret, SignupInvite,
 };
 pub use throttle::{AttemptCounters, Count, MemCounters, Restart, ThrottleSettings, client};
+pub use tokens::{ACCESS_TOKEN_PREFIX, TokenActor};
 
 /// Minimum password length (from the shared rules in `contracts::auth`).
 pub const MIN_PASSWORD_LEN: usize = contracts::auth::PASSWORD_MIN_LEN;

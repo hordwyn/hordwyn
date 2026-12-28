@@ -1,4 +1,5 @@
-//! Authentication extractor: session cookie (browsers) or `Authorization: Bearer` (clients).
+//! Authentication extractor: session cookie (browsers), `Authorization: Bearer` with a session
+//! token (clients), or a personal access token resolved by `access_tokens::gate` (#38).
 
 use axum::extract::FromRequestParts;
 use axum::http::header::{AUTHORIZATION, COOKIE};
@@ -43,6 +44,10 @@ impl FromRequestParts<ApiState> for Authed {
     type Rejection = ApiError;
 
     async fn from_request_parts(parts: &mut Parts, state: &ApiState) -> Result<Self, ApiError> {
+        // a personal access token, resolved by `access_tokens::gate` (#38)
+        if let Some(t) = parts.extensions.get::<crate::access_tokens::TokenAuthed>() {
+            return Ok(Self(t.0));
+        }
         let token = session_token(parts, &state.naming.session_cookie)
             .ok_or_else(ApiError::unauthorized)?;
         state
@@ -65,6 +70,18 @@ impl FromRequestParts<ApiState> for AuthedToken {
     type Rejection = ApiError;
 
     async fn from_request_parts(parts: &mut Parts, state: &ApiState) -> Result<Self, ApiError> {
+        // never a personal access token: what needs the session needs a person signed in
+        if parts
+            .extensions
+            .get::<crate::access_tokens::TokenAuthed>()
+            .is_some()
+        {
+            return Err(ApiError::new(
+                axum::http::StatusCode::FORBIDDEN,
+                "token_not_allowed",
+                "access tokens cannot be used here; sign in",
+            ));
+        }
         let token = session_token(parts, &state.naming.session_cookie)
             .ok_or_else(ApiError::unauthorized)?;
         let actor = state

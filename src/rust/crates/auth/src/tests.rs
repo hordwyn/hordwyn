@@ -6,7 +6,7 @@ use testkit::fakes::FixedClock;
 
 use super::*;
 
-fn env(signup: SignupMode) -> (Auth, Arc<FixedClock>, TestEnv) {
+pub(crate) fn env(signup: SignupMode) -> (Auth, Arc<FixedClock>, TestEnv) {
     let t = TestEnv::new();
     let auth = Auth::new(
         t.app.clone(),
@@ -21,7 +21,7 @@ fn env(signup: SignupMode) -> (Auth, Arc<FixedClock>, TestEnv) {
     (auth, t.clock.clone(), t)
 }
 
-fn su(name: &str) -> SignUp {
+pub(crate) fn su(name: &str) -> SignUp {
     SignUp {
         username: name.into(),
         display_name: name.into(),

@@ -22,6 +22,11 @@ pub fn allowed(method: &Method, headers: &HeaderMap, public_origin: Option<&str>
         return true;
     }
     let get = |name: &str| headers.get(name).and_then(|v| v.to_str().ok());
+    // a bearer token (a personal access token or a client's session token, #38): another
+    // site cannot make a browser send it, and the API reads it before any cookie
+    if get(header::AUTHORIZATION.as_str()).is_some_and(|v| v.starts_with("Bearer ")) {
+        return true;
+    }
     if get("sec-fetch-site") == Some("cross-site") {
         return false;
     }
@@ -112,5 +117,15 @@ mod tests {
             p
         ));
         assert!(!allowed(&Method::DELETE, &h(&[("origin", "null")]), p));
+        // a bearer token (#38): no browser sends it for another site
+        assert!(allowed(
+            &post,
+            &h(&[
+                ("origin", "https://evil.example"),
+                ("sec-fetch-site", "cross-site"),
+                ("authorization", "Bearer pat_x")
+            ]),
+            p
+        ));
     }
 }

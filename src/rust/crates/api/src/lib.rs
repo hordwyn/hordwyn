@@ -5,6 +5,7 @@
 //! as `search.results` events (D-6).
 #![deny(unsafe_code)]
 
+pub mod access_tokens;
 pub mod admin;
 mod admin_routes;
 pub mod browse;

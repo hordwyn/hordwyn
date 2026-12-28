@@ -200,6 +200,10 @@ pub trait Backend: Send + Sync {
     async fn connections(&self, token: &str)
     -> BResult<Vec<contracts::connections::ConnectionDto>>;
     async fn podcast_sync(&self, token: &str) -> BResult<contracts::podcast_sync::PodcastSyncDto>;
+    async fn access_tokens(
+        &self,
+        token: &str,
+    ) -> BResult<Vec<contracts::access_tokens::AccessTokenDto>>;
     async fn create_integration(
         &self,
         token: &str,

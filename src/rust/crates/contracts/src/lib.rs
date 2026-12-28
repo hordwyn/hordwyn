@@ -3,6 +3,7 @@
 //! the REST API's OpenAPI document.
 #![deny(unsafe_code)]
 
+pub mod access_tokens;
 pub mod admin;
 pub mod auth;
 pub mod browse;

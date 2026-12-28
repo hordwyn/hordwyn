@@ -242,6 +242,33 @@ pub trait AuthStore: Send + Sync {
     ) -> Result<Option<UserId>, PortError>;
     /// Delete resets that expired before `now` (daily retention job); returns the count.
     async fn purge_password_resets(&self, now: DateTime<Utc>) -> Result<u64, PortError>;
+    /// Keep a new personal access token (#38).
+    async fn insert_access_token(&self, t: &AccessToken) -> Result<(), PortError>;
+    /// A person's tokens, oldest first.
+    async fn access_tokens(&self, user: UserId) -> Result<Vec<AccessToken>, PortError>;
+    /// The token with this hash, expired or not.
+    async fn access_token(&self, token_hash: &str) -> Result<Option<AccessToken>, PortError>;
+    /// Delete a token of `user`; `false` when that person has no such token.
+    async fn delete_access_token(&self, user: UserId, id: Uuid) -> Result<bool, PortError>;
+    /// Record a use at `at`, unless one was recorded in the minute before.
+    async fn touch_access_token(&self, id: Uuid, at: DateTime<Utc>) -> Result<(), PortError>;
+}
+
+/// A personal access token (#38); the token itself is never stored.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AccessToken {
+    pub id: Uuid,
+    pub user_id: UserId,
+    pub name: String,
+    /// blake3 of the token, as for sessions.
+    pub token_hash: String,
+    /// A few characters of the token, to tell tokens apart in the list.
+    pub hint: String,
+    /// `false`: read only (GET and HEAD).
+    pub write: bool,
+    pub created_at: DateTime<Utc>,
+    pub expires_at: Option<DateTime<Utc>>,
+    pub last_used_at: Option<DateTime<Utc>>,
 }
 
 /// A one-time password reset link (`cli admin reset-password`, addendum-1 3.3).
@@ -266,6 +293,7 @@ struct State {
     resets: Vec<(PasswordReset, bool)>,
     /// (link, binding, used)
     links: Vec<(PasswordReset, String, bool)>,
+    tokens: Vec<AccessToken>,
 }
 
 #[derive(Default)]
@@ -609,6 +637,47 @@ impl AuthStore for MemAuthStore {
         s.resets.retain(|(r, _)| r.expires_at > now);
         s.links.retain(|(r, _, _)| r.expires_at > now);
         Ok((before - s.resets.len()) as u64)
+    }
+
+    async fn insert_access_token(&self, t: &AccessToken) -> Result<(), PortError> {
+        self.s().tokens.push(t.clone());
+        Ok(())
+    }
+
+    async fn access_tokens(&self, user: UserId) -> Result<Vec<AccessToken>, PortError> {
+        Ok(self
+            .s()
+            .tokens
+            .iter()
+            .filter(|t| t.user_id == user)
+            .cloned()
+            .collect())
+    }
+
+    async fn access_token(&self, token_hash: &str) -> Result<Option<AccessToken>, PortError> {
+        Ok(self
+            .s()
+            .tokens
+            .iter()
+            .find(|t| t.token_hash == token_hash)
+            .cloned())
+    }
+
+    async fn delete_access_token(&self, user: UserId, id: Uuid) -> Result<bool, PortError> {
+        let mut s = self.s();
+        let before = s.tokens.len();
+        s.tokens.retain(|t| !(t.user_id == user && t.id == id));
+        Ok(s.tokens.len() < before)
+    }
+
+    async fn touch_access_token(&self, id: Uuid, at: DateTime<Utc>) -> Result<(), PortError> {
+        if let Some(t) = self.s().tokens.iter_mut().find(|t| t.id == id)
+            && t.last_used_at
+                .is_none_or(|l| at - l >= chrono::Duration::minutes(1))
+        {
+            t.last_used_at = Some(at);
+        }
+        Ok(())
     }
 }
 

@@ -61,7 +61,14 @@ fn notify_sync_import_routes() -> OpenApiRouter<ApiState> {
 /// `/api/2` (#37).
 pub fn router(state: ApiState) -> axum::Router {
     let gpodder = crate::gpodder::router(state.clone());
-    rest_router(state).merge(gpodder)
+    // personal access tokens (#38): resolved on the full path, before any handler
+    let tokens = crate::access_tokens::Gate::new(state.clone());
+    rest_router(state)
+        .layer(axum::middleware::from_fn_with_state(
+            tokens,
+            crate::access_tokens::gate,
+        ))
+        .merge(gpodder)
 }
 
 fn rest_router(state: ApiState) -> axum::Router {
@@ -143,6 +150,7 @@ fn rest_router(state: ApiState) -> axum::Router {
         .merge(crate::oidc_routes::routes())
         .merge(crate::sso_routes::routes())
         .merge(crate::usage_routes::routes())
+        .merge(crate::access_tokens::routes())
         // JSON bodies are small (G2-10); only file imports may be large (the upload quota
         // limits what is kept)
         .layer(axum::extract::DefaultBodyLimit::max(JSON_BODY_LIMIT))

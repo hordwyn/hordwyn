@@ -5,6 +5,7 @@ pg_trgm
 == types
 == domain constraints
 == tables
+access_tokens r
 admin_audit r
 admin_task_runs r
 assets r
@@ -93,6 +94,15 @@ user_disabled r
 user_item_titles r
 users r
 == columns
+access_tokens.id uuid not null
+access_tokens.user_id uuid not null
+access_tokens.name text not null
+access_tokens.token_hash text not null
+access_tokens.hint text not null
+access_tokens.write boolean not null
+access_tokens.created_at timestamp with time zone not null
+access_tokens.expires_at timestamp with time zone
+access_tokens.last_used_at timestamp with time zone
 admin_audit.id uuid not null
 admin_audit.at timestamp with time zone not null
 admin_audit.actor_id uuid
@@ -769,6 +779,16 @@ users.time_zone text
 users.content_language text
 users.receive_default text not null default 'auto'::text
 == constraints
+access_tokens access_tokens_created_at_not_null NOT NULL created_at
+access_tokens access_tokens_hint_not_null NOT NULL hint
+access_tokens access_tokens_id_not_null NOT NULL id
+access_tokens access_tokens_name_not_null NOT NULL name
+access_tokens access_tokens_pkey PRIMARY KEY (id)
+access_tokens access_tokens_token_hash_key UNIQUE (token_hash)
+access_tokens access_tokens_token_hash_not_null NOT NULL token_hash
+access_tokens access_tokens_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+access_tokens access_tokens_user_id_not_null NOT NULL user_id
+access_tokens access_tokens_write_not_null NOT NULL write
 admin_audit admin_audit_action_not_null NOT NULL action
 admin_audit admin_audit_actor_id_fkey FOREIGN KEY (actor_id) REFERENCES users(id) ON DELETE SET NULL
 admin_audit admin_audit_actor_kind_check CHECK ((actor_kind = ANY (ARRAY['user'::text, 'system'::text, 'cli'::text])))
@@ -1500,6 +1520,7 @@ users users_share_sessions_not_null NOT NULL share_sessions
 users users_username_key UNIQUE (username)
 users users_username_not_null NOT NULL username
 == indexes
+CREATE INDEX access_tokens_user ON public.access_tokens USING btree (user_id, created_at)
 CREATE INDEX admin_audit_action ON public.admin_audit USING btree (action, at DESC)
 CREATE INDEX admin_audit_actor ON public.admin_audit USING btree (actor_id, at DESC)
 CREATE INDEX admin_audit_at ON public.admin_audit USING btree (at DESC, id DESC)
@@ -1570,6 +1591,8 @@ CREATE INDEX stored_objects_cache_lru ON public.stored_objects USING btree (last
 CREATE INDEX stored_objects_uploads ON public.stored_objects USING btree (owner_id) WHERE (class = 'upload'::text)
 CREATE INDEX totp_recovery_codes_user ON public.totp_recovery_codes USING btree (user_id)
 CREATE INDEX user_item_titles_item ON public.user_item_titles USING btree (item_id)
+CREATE UNIQUE INDEX access_tokens_pkey ON public.access_tokens USING btree (id)
+CREATE UNIQUE INDEX access_tokens_token_hash_key ON public.access_tokens USING btree (token_hash)
 CREATE UNIQUE INDEX admin_audit_pkey ON public.admin_audit USING btree (id)
 CREATE UNIQUE INDEX admin_task_runs_one_active ON public.admin_task_runs USING btree ((true)) WHERE (state = ANY (ARRAY['queued'::text, 'running'::text]))
 CREATE UNIQUE INDEX admin_task_runs_pkey ON public.admin_task_runs USING btree (id)
@@ -1872,6 +1895,7 @@ stats_dirty_gen bigint start 1 min 1 max 9223372036854775807 by 1 cycle false ca
 == comments
 == policies
 == rows
+access_tokens 0 d41d8cd98f00b204e9800998ecf8427e
 admin_audit 0 d41d8cd98f00b204e9800998ecf8427e
 admin_task_runs 0 d41d8cd98f00b204e9800998ecf8427e
 assets 0 d41d8cd98f00b204e9800998ecf8427e

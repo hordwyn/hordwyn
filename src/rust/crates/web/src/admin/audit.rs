@@ -17,7 +17,7 @@ use crate::settings::loaded;
 const PAGE: u32 = 100;
 
 /// The actions the filter offers (the audited set of addendum-1 3.4).
-const ACTIONS: [&str; 24] = [
+const ACTIONS: [&str; 26] = [
     "setting.changed",
     "secret.replaced",
     "secret.cleared",
@@ -42,6 +42,8 @@ const ACTIONS: [&str; 24] = [
     "task.finished",
     "task.cancelled",
     "task.forced",
+    "token.created",
+    "token.revoked",
 ];
 
 #[component]

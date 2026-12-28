@@ -1,5 +1,6 @@
 -- 1.2.0: the task executor in the admin panel (issue #34, DEC-925, design
--- docs/design/task-executor.md section 8). Additive: a new table and an index on `jobs`.
+-- docs/design/task-executor.md section 8) and personal access tokens (#38). Additive: two
+-- new tables and an index on `jobs`.
 
 -- One row per run of a maintenance task, from the panel (a job on the queue) or from `cli`
 -- (in the shell's process). Task names are checked by the build, not here, so a later
@@ -44,3 +45,22 @@ CREATE INDEX admin_task_runs_recent ON admin_task_runs (created_at DESC);
 
 -- The jobs a run queued (their payload names it): the run page counts them.
 CREATE INDEX jobs_task_run ON jobs ((payload->>'task_run')) WHERE payload ? 'task_run';
+
+-- Personal access tokens (#38): named keys a person makes for scripts and apps, sent as
+-- `Authorization: Bearer` on the REST API. Only the token's hash is kept (the same hash as
+-- sessions), so its value is shown once; `hint` is a few characters of it to tell tokens
+-- apart in the list. A token acts as its person, read only unless `write`; deleting the row
+-- revokes it, deleting the account deletes its tokens.
+CREATE TABLE access_tokens (
+  id uuid PRIMARY KEY,
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name text NOT NULL,
+  token_hash text NOT NULL UNIQUE,
+  hint text NOT NULL,
+  write boolean NOT NULL,
+  created_at timestamptz NOT NULL,
+  expires_at timestamptz,
+  -- written at most once a minute
+  last_used_at timestamptz
+);
+CREATE INDEX access_tokens_user ON access_tokens (user_id, created_at);

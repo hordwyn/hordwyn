@@ -384,6 +384,14 @@ impl Backend for WebBackend {
         api::podcast_sync::overview(&self.0, a).await.map_err(err)
     }
 
+    async fn access_tokens(
+        &self,
+        token: &str,
+    ) -> BResult<Vec<contracts::access_tokens::AccessTokenDto>> {
+        let a = self.actor(token).await?;
+        api::access_tokens::list(&self.0, a).await.map_err(err)
+    }
+
     async fn create_integration(
         &self,
         token: &str,

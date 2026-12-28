@@ -9,6 +9,7 @@
 mod support;
 
 mod about;
+mod access_tokens;
 mod admin;
 mod admin_fns;
 mod admin_pages;

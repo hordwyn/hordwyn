@@ -441,6 +441,15 @@ pub async fn podcast_sync() -> Result<contracts::podcast_sync::PodcastSyncDto, S
     b.podcast_sync(&t).await.map_err(server::code)
 }
 
+/// The person's access tokens (#38), never their values.
+#[server(prefix = "/_fn")]
+pub async fn access_tokens() -> Result<Vec<contracts::access_tokens::AccessTokenDto>, ServerFnError>
+{
+    let b = server::backend()?;
+    let t = server::require_token(b.as_ref()).await?;
+    b.access_tokens(&t).await.map_err(server::code)
+}
+
 #[server(prefix = "/_fn")]
 pub async fn create_integration(
     name: String,

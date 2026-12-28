@@ -143,6 +143,7 @@ pub fn Integrations() -> impl IntoView {
         <div class="grid max-w-3xl gap-4 pb-[var(--tab-bar-height)]">
             <crate::connections::ConnectedServers/>
             <crate::podcast_sync::PodcastSync/>
+            <crate::access_tokens::AccessTokens/>
             <h2 class="mt-4 text-lg font-semibold">{t("integrations-senders-title")}</h2>
             <p class="-mt-2 text-sm text-muted-foreground">{t("integrations-senders-lead")}</p>
             <Show when=move || !panel.get()>

@@ -16,8 +16,8 @@ use uuid::Uuid;
 use zeroize::Zeroizing;
 
 use crate::store::{
-    AuthStore, Credentials, InviteStore, OidcIdentity, RecoveryCode, Session, SessionSecret,
-    SignupInvite,
+    AccessToken, AuthStore, Credentials, InviteStore, OidcIdentity, RecoveryCode, Session,
+    SessionSecret, SignupInvite,
 };
 
 /// Purpose of the encrypted TOTP seed.
@@ -743,6 +743,101 @@ impl AuthStore for PgAuthStore {
                 .map_err(pe)?
                 .rows_affected(),
         )
+    }
+
+    async fn insert_access_token(&self, t: &AccessToken) -> Result<(), PortError> {
+        sqlx::query!(
+            "INSERT INTO access_tokens (id, user_id, name, token_hash, hint, write, created_at,
+                                        expires_at, last_used_at)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+            t.id,
+            t.user_id.0,
+            t.name,
+            t.token_hash,
+            t.hint,
+            t.write,
+            t.created_at,
+            t.expires_at,
+            t.last_used_at
+        )
+        .execute(&self.pool)
+        .await
+        .map_err(pe)?;
+        Ok(())
+    }
+
+    async fn access_tokens(&self, user: UserId) -> Result<Vec<AccessToken>, PortError> {
+        let rows = sqlx::query!(
+            "SELECT id, user_id, name, token_hash, hint, write, created_at, expires_at,
+                    last_used_at
+             FROM access_tokens WHERE user_id = $1 ORDER BY created_at, id",
+            user.0
+        )
+        .fetch_all(&self.pool)
+        .await
+        .map_err(pe)?;
+        Ok(rows
+            .into_iter()
+            .map(|r| AccessToken {
+                id: r.id,
+                user_id: UserId(r.user_id),
+                name: r.name,
+                token_hash: r.token_hash,
+                hint: r.hint,
+                write: r.write,
+                created_at: r.created_at,
+                expires_at: r.expires_at,
+                last_used_at: r.last_used_at,
+            })
+            .collect())
+    }
+
+    async fn access_token(&self, token_hash: &str) -> Result<Option<AccessToken>, PortError> {
+        let r = sqlx::query!(
+            "SELECT id, user_id, name, token_hash, hint, write, created_at, expires_at,
+                    last_used_at
+             FROM access_tokens WHERE token_hash = $1",
+            token_hash
+        )
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(pe)?;
+        Ok(r.map(|r| AccessToken {
+            id: r.id,
+            user_id: UserId(r.user_id),
+            name: r.name,
+            token_hash: r.token_hash,
+            hint: r.hint,
+            write: r.write,
+            created_at: r.created_at,
+            expires_at: r.expires_at,
+            last_used_at: r.last_used_at,
+        }))
+    }
+
+    async fn delete_access_token(&self, user: UserId, id: Uuid) -> Result<bool, PortError> {
+        let done = sqlx::query!(
+            "DELETE FROM access_tokens WHERE id = $1 AND user_id = $2",
+            id,
+            user.0
+        )
+        .execute(&self.pool)
+        .await
+        .map_err(pe)?;
+        Ok(done.rows_affected() == 1)
+    }
+
+    async fn touch_access_token(&self, id: Uuid, at: DateTime<Utc>) -> Result<(), PortError> {
+        sqlx::query!(
+            "UPDATE access_tokens SET last_used_at = $2
+             WHERE id = $1 AND (last_used_at IS NULL OR last_used_at <= $2::timestamptz - interval '1 minute')",
+            id,
+            at
+        )
+        .execute(&self.pool)
+        .await
+        .map_err(pe)?;
+        Ok(())
     }
 }
 
