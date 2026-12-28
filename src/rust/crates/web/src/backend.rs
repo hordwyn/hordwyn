@@ -160,6 +160,10 @@ pub trait Backend: Send + Sync {
     async fn person_page(&self, token: &str, id: &str) -> BResult<contracts::PersonPageDto>;
     async fn lists_overview(&self, token: &str) -> BResult<contracts::ListsOverviewDto>;
     async fn list_page(&self, token: &str, id: &str) -> BResult<contracts::ListPageDto>;
+    /// The Upcoming page (package H, #30).
+    async fn upcoming_page(&self, token: &str) -> BResult<contracts::UpcomingDto>;
+    /// The For you page (package H, T7).
+    async fn for_you_page(&self, token: &str) -> BResult<contracts::ForYouDto>;
 
     async fn lists(&self, token: &str) -> BResult<Vec<ListDto>>;
     async fn create_list(&self, token: &str, name: &str) -> BResult<ListDto>;

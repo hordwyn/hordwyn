@@ -1,7 +1,7 @@
 //! `web::Backend` for the web app's server functions, on top of the same operations as the
 //! REST API (`api::ops`).
 
-use api::{ApiError, ApiState, browse, notifications, ops, people, sharing};
+use api::{ApiError, ApiState, browse, notifications, ops, people, planning, sharing};
 use async_trait::async_trait;
 use contracts::{
     AttributionDto, CompanionDto, ErrorDto, InviteDto, ItemPageDto, LibraryEntryDto,
@@ -251,6 +251,16 @@ impl Backend for WebBackend {
     async fn list_page(&self, token: &str, id: &str) -> BResult<contracts::ListPageDto> {
         let a = self.actor(token).await?;
         people::list_page(&self.0, a, id).await.map_err(err)
+    }
+
+    async fn upcoming_page(&self, token: &str) -> BResult<contracts::UpcomingDto> {
+        let a = self.actor(token).await?;
+        planning::upcoming(&self.0, a, None).await.map_err(err)
+    }
+
+    async fn for_you_page(&self, token: &str) -> BResult<contracts::ForYouDto> {
+        let a = self.actor(token).await?;
+        planning::for_you(&self.0, a).await.map_err(err)
     }
 
     async fn lists(&self, token: &str) -> BResult<Vec<ListDto>> {

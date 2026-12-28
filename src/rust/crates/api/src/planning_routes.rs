@@ -10,8 +10,8 @@ use axum::http::StatusCode;
 use axum::http::header::{CACHE_CONTROL, CONTENT_DISPOSITION, CONTENT_TYPE, RETRY_AFTER};
 use axum::response::{IntoResponse, Response};
 use contracts::{
-    AddListDto, AddedDto, CalendarFeedDto, ForYouDto, ListDto, OptionalDto, TakeDto, TakenDto,
-    UpcomingDto,
+    AddListDto, AddedDto, CalendarFeedDto, EpisodeNoticesDto, ForYouDto, ListDto, OptionalDto,
+    TakeDto, TakenDto, UpcomingDto,
 };
 use domain::list::ListFile;
 use serde::Deserialize;
@@ -40,6 +40,7 @@ pub(crate) fn routes() -> OpenApiRouter<ApiState> {
         .routes(routes!(calendar_feed))
         .routes(routes!(for_you))
         .routes(routes!(dismiss, undismiss))
+        .routes(routes!(set_episode_notices))
 }
 
 /// The optional checklist body: none (or blank) means every item.
@@ -351,4 +352,17 @@ async fn undismiss(
 ) -> ApiResult<StatusCode> {
     planning::set_dismissed(&s, a, &item, false).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// "New episode" in the caller's inbox: on (the default) or off (DEC-962).
+#[utoipa::path(put, path = "/upcoming/episode-notices", tag = "upcoming",
+    request_body = EpisodeNoticesDto, responses((status = 200, body = EpisodeNoticesDto)))]
+async fn set_episode_notices(
+    State(s): State<ApiState>,
+    Authed(a): Authed,
+    Json(b): Json<EpisodeNoticesDto>,
+) -> ApiResult<Json<EpisodeNoticesDto>> {
+    Ok(Json(EpisodeNoticesDto {
+        on: planning::set_episode_notices(&s, a, b.on).await?,
+    }))
 }

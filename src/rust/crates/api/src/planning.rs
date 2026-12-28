@@ -326,6 +326,7 @@ pub async fn upcoming(s: &ApiState, a: Actor, days: Option<u32>) -> ApiResult<Up
             .await
             .map_err(app::AppError::from)?
             .map(|t| t.to_rfc3339()),
+        episode_notices: episode_notices(s, a).await?,
     })
 }
 
@@ -491,4 +492,93 @@ pub async fn set_dismissed(s: &ApiState, a: Actor, item: &str, dismissed: bool) 
         .await
         .map_err(app::AppError::from)?;
     Ok(())
+}
+
+// ---------------------------------------------------------------- "new episode" on or off
+
+const EPISODE_EVENT: &str = "release.episode";
+
+/// Does "new episode" reach the caller (no own disabled subscription for it, DEC-962)?
+///
+/// # Errors
+/// Storage errors.
+pub async fn episode_notices(s: &ApiState, a: Actor) -> ApiResult<bool> {
+    let Some(n) = &s.notify else {
+        return Ok(true);
+    };
+    let own = n
+        .engine
+        .store()
+        .subscriptions(a.user_id)
+        .await
+        .map_err(ApiError::from)?;
+    Ok(!own
+        .iter()
+        .any(|x| !x.enabled && notify::plan::event_matches(&x.event, EPISODE_EVENT)))
+}
+
+/// Turn "new episode" off (an own disabled subscription for the event, which also stops its
+/// channels) or on again (the own rule is enabled again, or removed when it sent to no
+/// channel).
+///
+/// # Errors
+/// Storage errors; 503 without notifications.
+pub async fn set_episode_notices(s: &ApiState, a: Actor, on: bool) -> ApiResult<bool> {
+    let Some(n) = &s.notify else {
+        return Err(ApiError::new(
+            axum::http::StatusCode::SERVICE_UNAVAILABLE,
+            "notifications_unavailable",
+            "notifications are not available",
+        ));
+    };
+    let store = n.engine.store();
+    let own = store
+        .subscriptions(a.user_id)
+        .await
+        .map_err(ApiError::from)?;
+    let mine = own.iter().find(|x| x.event == EPISODE_EVENT).cloned();
+    match (on, mine) {
+        (false, Some(mut x)) => {
+            x.enabled = false;
+            store.put_subscription(&x).await.map_err(ApiError::from)?;
+        }
+        (false, None) => {
+            let zone = s
+                .app
+                .user(a.user_id)
+                .await?
+                .time_zone
+                .unwrap_or_else(|| "UTC".into());
+            store
+                .put_subscription(&notify::model::Subscription {
+                    id: s.app.ids.new_id(),
+                    user: Some(a.user_id),
+                    event: EPISODE_EVENT.into(),
+                    filter: notify::model::Filter::default(),
+                    targets: notify::model::Targets::Only(Vec::new()),
+                    mode: notify::model::DeliveryMode::Immediate,
+                    quiet_hours: None,
+                    timezone: zone,
+                    rate_limit_per_hour: None,
+                    enabled: false,
+                    locked: false,
+                })
+                .await
+                .map_err(ApiError::from)?;
+        }
+        (true, Some(x)) if !x.enabled => {
+            if matches!(&x.targets, notify::model::Targets::Only(ids) if ids.is_empty()) {
+                store
+                    .delete_subscription(x.id)
+                    .await
+                    .map_err(ApiError::from)?;
+            } else {
+                let mut x = x;
+                x.enabled = true;
+                store.put_subscription(&x).await.map_err(ApiError::from)?;
+            }
+        }
+        _ => {}
+    }
+    episode_notices(s, a).await
 }

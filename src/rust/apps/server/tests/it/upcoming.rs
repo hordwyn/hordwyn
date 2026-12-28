@@ -577,7 +577,7 @@ async fn coming_up_the_calendar_feed_and_the_notices_of_the_day() {
         .split_once("/api/v1/")
         .map(|(_, p)| format!("/api/v1/{p}"))
         .unwrap();
-    assert!(path.ends_with(".ics"));
+    assert_eq!(path.rsplit_once('.').map(|(_, x)| x), Some("ics"));
     let ics = call(&app, "GET", &path, None, None).await;
     assert_eq!(ics.status, 200);
     assert!(
@@ -619,6 +619,20 @@ async fn coming_up_the_calendar_feed_and_the_notices_of_the_day() {
         "turned off"
     );
 
+    // kim watches the show too but turned "new episode" off
+    let (kim, kim_a) = sign_up(&srv, &app, "kim").await;
+    srv.app.add_to_library(kim_a, show_id, None).await.unwrap();
+    let page = call(&app, "GET", "/api/v1/upcoming", Some(&kim), None).await;
+    assert_eq!(page.body["episode_notices"], true, "on by default");
+    let r = call(
+        &app,
+        "PUT",
+        "/api/v1/upcoming/episode-notices",
+        Some(&kim),
+        Some(json!({"on": false})),
+    )
+    .await;
+    assert_eq!(r.body["on"], false, "{}", r.text);
     // the notices of the day: one per show and day, on by default, twice safe (#32)
     let handler = srv.worker().handler(app::NOTICES_JOB).unwrap();
     let job = jobs::Job {
@@ -657,6 +671,21 @@ async fn coming_up_the_calendar_feed_and_the_notices_of_the_day() {
         "dropped: no notice ({})",
         inbox.text
     );
+    let inbox = call(&app, "GET", "/api/v1/notifications/inbox", Some(&kim), None).await;
+    assert!(
+        !inbox.text.contains("Severance"),
+        "turned off ({})",
+        inbox.text
+    );
+    let r = call(
+        &app,
+        "PUT",
+        "/api/v1/upcoming/episode-notices",
+        Some(&kim),
+        Some(json!({"on": true})),
+    )
+    .await;
+    assert_eq!(r.body["on"], true);
 }
 
 #[tokio::test]

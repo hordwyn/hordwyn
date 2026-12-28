@@ -55,7 +55,7 @@ pub fn server_fns() -> Vec<(&'static str, Access)> {
             w::ListPage, w::Lists, w::Sources, w::LinkRequests, w::Sessions, w::SharedList,
             w::Integrations, w::Connections, w::Notifications, w::Kinds, w::LibraryCounts, w::LibraryQuery,
             w::ItemEditions, w::Tags, w::ActivityFeed, w::StatsTotals, w::StatsSeries,
-            w::Goals, w::StatsCompare, w::GameGroups, w::Home,
+            w::Goals, w::StatsCompare, w::GameGroups, w::Home, w::UpcomingPage, w::ForYouPage,
             ad::SourceStatus, ad::MyCredentials, ad::ReauthStatus, ad::SetupState,
             ad::AdminOverview, ad::AdminSettings, ad::AdminUsers, ad::AdminInvites,
             ad::AdminSources, ad::StorageJobs, ad::NotificationDefaults, ad::AdminBrand,

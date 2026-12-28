@@ -48,6 +48,7 @@ pub mod keyboard;
 mod library;
 pub mod library_state;
 mod list_drag;
+mod list_order;
 pub mod list_share;
 mod lists;
 pub mod log_form;
@@ -80,6 +81,7 @@ pub mod source_hints;
 mod stats_extras;
 mod time_tiles;
 pub mod tint;
+mod upcoming;
 pub mod widgets;
 
 pub use app::{App, CONFIG_ID, ClientConfig, shell};

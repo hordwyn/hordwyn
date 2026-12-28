@@ -46,7 +46,7 @@ pub fn section_of(path: &str) -> &'static str {
         "history" => "/history",
         "lists" | "shared" => "/lists",
         "people" => "/people",
-        "you" | "stats" | "settings" | "admin" => "/you",
+        "you" | "stats" | "settings" | "admin" | "upcoming" | "for-you" => "/you",
         _ => "",
     }
 }
@@ -103,6 +103,8 @@ pub fn account_entry(path: &str) -> Option<&'static str> {
     }
     match path.trim_start_matches('/').split('/').next()? {
         "stats" => Some("/stats"),
+        "upcoming" => Some("/upcoming"),
+        "for-you" => Some("/for-you"),
         "settings" => Some("/settings/account"),
         "admin" => Some(ADMIN_HREF),
         "about" => Some("/about"),
@@ -126,6 +128,8 @@ fn sections() -> Vec<(&'static str, &'static str)> {
 fn account_links(is_admin: bool) -> Vec<(&'static str, &'static str)> {
     let mut links = vec![
         (NOTIFICATIONS_HREF, "nav-notifications"),
+        ("/upcoming", "nav-upcoming"),
+        ("/for-you", "for-you"),
         ("/stats", "nav-stats"),
         ("/settings/account", "nav-settings"),
     ];

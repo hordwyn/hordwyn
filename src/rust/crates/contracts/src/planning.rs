@@ -101,6 +101,16 @@ pub struct UpcomingDto {
     pub today: String,
     /// When the person's feed address was made; absent: no feed.
     pub feed_since: Option<String>,
+    /// "New episode" reaches the person's inbox (on unless they turned it off).
+    #[serde(default)]
+    pub episode_notices: bool,
+}
+
+/// Body and answer of `PUT /upcoming/episode-notices`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
+pub struct EpisodeNoticesDto {
+    pub on: bool,
 }
 
 /// The answer of `POST /calendar-feed`: the secret address, shown once.

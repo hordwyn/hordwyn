@@ -68,7 +68,10 @@ pub fn Lists() -> impl IntoView {
         <Lead text=t("lists-lead")/>
         // a grid page: the cards use the whole 96 rem column (DEC-541, review OT2D-2)
         <div class="grid gap-4">
-            <Button class="w-fit" on:click=move |_| new.set(true)>{t("lists-new-open")}</Button>
+            <div class="flex flex-wrap items-start gap-2">
+                <Button class="w-fit" on:click=move |_| new.set(true)>{t("lists-new-open")}</Button>
+                <crate::list_order::ImportList/>
+            </div>
             {loaded(data, move |ov: ListsOverviewDto| view! { <Overview ov=ov/> })}
         </div>
         <NewList open=new/>
@@ -251,6 +254,7 @@ fn ListBody(l: ListPageDto) -> impl IntoView {
         &[("when", day_words(&i18n, &l.updated_day).into())],
     );
     let count = l.items.len();
+    let page = expect_context::<Page>();
     let head = if l.mine {
         view! { <OwnHead l=l.clone()/> }.into_any()
     } else {
@@ -258,10 +262,18 @@ fn ListBody(l: ListPageDto) -> impl IntoView {
             <PageTitle text=l.name.clone()/>
             {l.description.clone().map(|d| view! { <p class="whitespace-pre-line">{d}</p> })}
             <p class="text-sm text-muted-foreground">{by}</p>
-            <AddAll id=l.id.clone() shared_token=None/>
+            <div class="flex flex-wrap items-start gap-2">
+                <crate::list_order::AddChecklist id=l.id.clone() token=None rows=crate::list_order::check_rows(&l) can_save=true/>
+                <crate::list_order::SaveCopy id=l.id.clone() token=None/>
+                <crate::list_order::ExportLink id=l.id.clone() token=None/>
+            </div>
         }
         .into_any()
     };
+    let progress = l.progress.clone();
+    let compare = l.compare.clone();
+    let unresolved = l.unresolved.clone();
+    let numbered = l.numbered;
     let rows = l.items.clone();
     let (mine, list_id, name) = (l.mine, l.id.clone(), l.name.clone());
     view! {
@@ -271,14 +283,19 @@ fn ListBody(l: ListPageDto) -> impl IntoView {
             <span>{count_and_kinds(&i18n, u32::try_from(count).unwrap_or(u32::MAX), &[])}</span>
             <span>{updated}</span>
         </p>
+        {progress.map(|p| view! { <crate::list_order::ProgressLine p=p/> })}
+        {compare.map(|c| view! { <crate::list_order::CompareBox list=list_id.clone() c=c refresh=page.refresh/> })}
         {mine.then(|| view! { <AddButton id=list_id.clone() name=name.clone()/> })}
+        {(mine && !unresolved.is_empty()).then(|| view! {
+            <crate::list_order::Unresolved list=list_id.clone() name=name.clone() rows=unresolved.clone() refresh=page.refresh/>
+        })}
         {if rows.is_empty() {
             view! { <EmptyState title=t("lists-empty-items") icon=IconName::List level=2/> }.into_any()
         } else {
             view! {
                 <ol class="grid gap-2" aria-label=l.name.clone()>
                     {rows.into_iter().enumerate().map(|(i, r)| view! {
-                        <Row r=r index=i count=count list=list_id.clone() mine=mine/>
+                        <Row r=r index=i count=count list=list_id.clone() mine=mine numbered=numbered/>
                     }).collect_view()}
                 </ol>
             }.into_any()
@@ -332,6 +349,20 @@ fn OwnHead(l: ListPageDto) -> impl IntoView {
         move || i.t_args("lists-delete-title", &[("name", n.clone().into())])
     });
     let share_label = i18n.t_args("lists-share-named", &[("name", l.name.clone().into())]);
+    let numbered = l.numbered;
+    let number = Action::new(move |(): &()| {
+        let path = format!("/lists/{}", id.get_value());
+        async move {
+            match rest::send("PATCH", &path, Some(json!({"numbered": !numbered}))).await {
+                Ok(()) => {
+                    let _ = page.refresh.try_run(());
+                }
+                Err(e) => {
+                    let _ = page.outcome.try_set(Some(Err(share_error(&e))));
+                }
+            }
+        }
+    });
     let edit = l.clone();
     view! {
         <PageTitle text=l.name.clone()/>
@@ -345,6 +376,11 @@ fn OwnHead(l: ListPageDto) -> impl IntoView {
                 attr:aria-expanded=move || if editing.get() { "true" } else { "false" }>
                 {t("lists-edit")}
             </Button>
+            <Button variant=ButtonVariant::Outline attr:aria-pressed=if numbered { "true" } else { "false" }
+                attr:data-testid="lst-numbered" on:click=move |_| { number.dispatch(()); }>
+                {t("lists-numbered")}
+            </Button>
+            <crate::list_order::ExportLink id=id.get_value() token=None/>
             <Button variant=ButtonVariant::Ghost on:click=move |_| delete.set(true)>{t("lists-delete")}</Button>
         </div>
         <ConfirmDialog open=delete title=title body=Signal::derive(move || t("lists-delete-body"))
@@ -393,8 +429,22 @@ fn EditForm(l: ListPageDto, editing: RwSignal<bool>) -> impl IntoView {
 /// One item: title, kind, "In your library"; for the owner a drag handle, Move up / Move
 /// down and Remove.
 #[component]
-fn Row(r: ListRowDto, index: usize, count: usize, list: String, mine: bool) -> impl IntoView {
+fn Row(
+    r: ListRowDto,
+    index: usize,
+    count: usize,
+    list: String,
+    mine: bool,
+    numbered: bool,
+) -> impl IntoView {
     let i18n = use_i18n();
+    let optional = r.optional;
+    let (optional_text, unreleased_text, done_text, library_text) = (
+        i18n.t("lists-optional"),
+        i18n.t("lists-unreleased"),
+        i18n.t("lists-done"),
+        i18n.t("lists-in-library"),
+    );
     let item = r.item;
     let kind = kind_label(&item.kind);
     let title = match item.year {
@@ -415,23 +465,29 @@ fn Row(r: ListRowDto, index: usize, count: usize, list: String, mine: bool) -> i
         (
             Some(view! { <DragHandle index=index count=count on_drop=on_drop/> }),
             Some(
-                view! { <RowControls mv=mv item=item.id.clone() title=crate::i18n::title_text(&item.title) list=list index=index count=count/> },
+                view! { <RowControls mv=mv item=item.id.clone() title=crate::i18n::title_text(&item.title) list=list index=index count=count optional=r.optional/> },
             ),
         )
     } else {
         (None, None)
     };
     view! {
-        <li class=move || format!("flex flex-wrap items-center gap-3 rounded-md border border-border px-3 py-2 {}", row_class(drag, index))
+        <li class=move || format!("flex flex-wrap items-center gap-3 rounded-md border border-border px-3 py-2 {} {}", row_class(drag, index), if optional { "opacity-75" } else { "" })
             data-testid="lst-row" data-drag-row="">
             {handle}
-            <span class="w-6 text-right text-sm text-muted-foreground" aria-hidden="true">{index + 1}</span>
+            {numbered.then(|| view! { <span class="w-6 text-right text-sm text-muted-foreground" aria-hidden="true">{format!("{}.", index + 1)}</span> })}
             {item.cover.clone().map(|c| view! { <img src=c.url alt="" loading="lazy" class="h-12 w-8 rounded object-cover"/> })}
             <span class="min-w-0 flex-1">
                 <a href=format!("/items/{}", item.id) class="font-medium underline-offset-2 hover:underline">{title}</a>
                 <span class="block text-xs text-muted-foreground">{kind}</span>
             </span>
-            {r.in_library.then(|| view! { <Badge variant=BadgeVariant::Secondary>{i18n.t("lists-in-library")}</Badge> })}
+            {optional.then(|| view! { <Badge variant=BadgeVariant::Outline>{optional_text}</Badge> })}
+            {r.unreleased.then(|| view! { <Badge variant=BadgeVariant::Outline>{unreleased_text}</Badge> })}
+            {if r.done {
+                Some(view! { <Badge variant=BadgeVariant::Success>{done_text}</Badge> }.into_any())
+            } else {
+                r.in_library.then(|| view! { <Badge variant=BadgeVariant::Secondary>{library_text}</Badge> }.into_any())
+            }}
             {controls}
         </li>
     }
@@ -486,6 +542,7 @@ fn RowControls(
     title: String,
     index: usize,
     count: usize,
+    optional: bool,
 ) -> impl IntoView {
     let i18n = use_i18n();
     let page = expect_context::<Page>();
@@ -499,6 +556,22 @@ fn RowControls(
             && (f == u || f == d)
         {
             focus_by_id(&f);
+        }
+    });
+    let mark = Action::new({
+        let (list, item) = (list.clone(), item.clone());
+        move |(): &()| {
+            let path = format!("/lists/{list}/items/{item}/optional");
+            async move {
+                match rest::send("PUT", &path, Some(json!({"optional": !optional}))).await {
+                    Ok(()) => {
+                        let _ = page.refresh.try_run(());
+                    }
+                    Err(e) => {
+                        let _ = page.outcome.try_set(Some(Err(share_error(&e))));
+                    }
+                }
+            }
         }
     });
     let remove = Action::new({
@@ -523,6 +596,11 @@ fn RowControls(
         label("lists-move-down-named"),
         label("lists-remove-named"),
     );
+    let mark_label = label(if optional {
+        "lists-mark-core-named"
+    } else {
+        "lists-mark-optional-named"
+    });
     let (first, last) = (index == 0, index + 1 >= count);
     // the button that keeps the focus after the move: at either end the same arrow is
     // disabled (focus would fall to the body), so the other arrow takes it (UX3-6, WCAG 2.4.3)
@@ -543,6 +621,9 @@ fn RowControls(
                 on:click=move |_| { mv.dispatch((index.saturating_sub(1), Some(u2.clone()))); }>{t("lists-move-up")}</Button>
             <Button size=ButtonSize::Sm variant=ButtonVariant::Outline disabled=last attr:id=down_id attr:aria-label=down_label
                 on:click=move |_| { mv.dispatch((index + 1, Some(d2.clone()))); }>{t("lists-move-down")}</Button>
+            <Button size=ButtonSize::Sm variant=ButtonVariant::Outline attr:aria-label=mark_label
+                attr:aria-pressed=if optional { "true" } else { "false" }
+                on:click=move |_| { mark.dispatch(()); }>{t("lists-optional")}</Button>
             <Button size=ButtonSize::Sm variant=ButtonVariant::Ghost attr:aria-label=remove_label
                 on:click=move |_| { remove.dispatch(()); }>{t("lists-remove")}</Button>
         </span>
@@ -563,37 +644,6 @@ fn focus_by_id(id: &str) {
     }
     #[cfg(not(feature = "hydrate"))]
     let _ = id;
-}
-
-/// "Add all to my library" for a list of someone else (by id) or a link-shared list.
-#[component]
-pub(crate) fn AddAll(id: String, shared_token: Option<String>) -> impl IntoView {
-    // the adds refetch the page (`entity.updated`): the outcome outlives that render
-    let message = kept("ls-added", || None::<Result<String, String>>);
-    let run = Action::new(move |(): &()| {
-        let path = match &shared_token {
-            Some(token) => format!("/shared/lists/{token}/library"),
-            None => format!("/lists/{id}/library"),
-        };
-        let i18n = use_i18n();
-        async move {
-            let r = rest::call::<contracts::AddedDto>("POST", &path, None).await;
-            message.set(Some(match r {
-                Ok(Some(a)) => Ok(i18n.t_args(
-                    "lists-added-all",
-                    &[("added", a.added.into()), ("already", a.already.into())],
-                )),
-                Ok(None) => Err(t("error-generic")),
-                Err(e) => Err(share_error(&e)),
-            }));
-        }
-    });
-    view! {
-        <div class="grid gap-2">
-            <Button class="w-fit" loading=run.pending() on:click=move |_| { run.dispatch(()); }>{t("lists-add-all")}</Button>
-            <Outcome message=message/>
-        </div>
-    }
 }
 
 /// The public page of a link-shared list (design.md 6.5): the brand header of the shell, the
@@ -651,8 +701,27 @@ fn SharedBody(l: contracts::SharedListDto, token: String, signed_in: bool) -> im
         "/sign-in?next={}",
         crate::sign_in::encode(&format!("/shared/lists/{token}"))
     );
+    let rows: Vec<crate::list_order::CheckRow> = l
+        .items
+        .iter()
+        .enumerate()
+        .map(|(i, item)| {
+            crate::list_order::CheckRow::of(
+                item,
+                l.optional.get(i).copied().unwrap_or(false),
+                false,
+            )
+        })
+        .collect();
     let cta = if signed_in {
-        view! { <AddAll id=String::new() shared_token=Some(token)/> }.into_any()
+        view! {
+            <div class="flex flex-wrap items-start gap-2">
+                <crate::list_order::AddChecklist id=String::new() token=Some(token.clone()) rows=rows can_save=true/>
+                <crate::list_order::SaveCopy id=String::new() token=Some(token.clone())/>
+                <crate::list_order::ExportLink id=String::new() token=Some(token)/>
+            </div>
+        }
+        .into_any()
     } else {
         view! {
             <ButtonLink href=next class="min-h-11 w-fit">{t("shared-list-cta")}</ButtonLink>

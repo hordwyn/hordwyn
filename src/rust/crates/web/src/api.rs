@@ -268,6 +268,22 @@ pub async fn lists_overview() -> Result<contracts::ListsOverviewDto, ServerFnErr
     b.lists_overview(&t).await.map_err(server::code)
 }
 
+/// The Upcoming page (package H, #30).
+#[server(prefix = "/_fn")]
+pub async fn upcoming_page() -> Result<contracts::UpcomingDto, ServerFnError> {
+    let b = server::backend()?;
+    let t = server::require_token(b.as_ref()).await?;
+    b.upcoming_page(&t).await.map_err(server::code)
+}
+
+/// The For you page (package H, T7).
+#[server(prefix = "/_fn")]
+pub async fn for_you_page() -> Result<contracts::ForYouDto, ServerFnError> {
+    let b = server::backend()?;
+    let t = server::require_token(b.as_ref()).await?;
+    b.for_you_page(&t).await.map_err(server::code)
+}
+
 /// A list page (WP3-6).
 #[server(prefix = "/_fn")]
 pub async fn list_page(id: String) -> Result<contracts::ListPageDto, ServerFnError> {

@@ -409,6 +409,7 @@ fn ItemView(
 ) -> impl IntoView {
     let i18n = use_i18n();
     let item = page.item.clone();
+    let series = crate::list_order::series_of(&item);
     let info = info_of(&page, kind.as_ref(), ui.refresh);
     let model = kind
         .as_ref()
@@ -497,6 +498,7 @@ fn ItemView(
                     })}
                     {languages_line(&i18n, &page.languages).map(|l| view! { <p class="text-sm text-muted-foreground" data-testid="item-languages">{l}</p> })}
                 </header>
+                {series.map(|(id, name)| view! { <crate::list_order::SeriesLine item=id name=name/> }.into_any())}
                 {loading.then(|| view! { <p class="text-sm text-muted-foreground" aria-live="polite">{t("item-loading-details")}</p> })}
                 <ActionBar page=page.clone() kind=kind.clone() info=info.clone() ui=ui/>
                 {page.entry.is_some().then(|| view! { <ItemRow page=page.clone() kind=kind.clone() ui=ui lists=lists/> })}

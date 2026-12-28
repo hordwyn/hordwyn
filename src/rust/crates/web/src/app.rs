@@ -246,6 +246,8 @@ pub fn App() -> impl IntoView {
                         <Route path=path!("/stats") view=crate::home::Stats/>
                         <Route path=path!("/about") view=crate::about::About/>
                         <Route path=path!("/you") view=crate::shell::You/>
+                        <Route path=path!("/upcoming") view=crate::upcoming::Upcoming/>
+                        <Route path=path!("/for-you") view=crate::upcoming::ForYou/>
                         <Route path=path!("/shared/lists/:token") view=crate::lists::SharedList ssr=SsrMode::Async/>
                         <Route path=path!("/lists") view=crate::lists::Lists/>
                         <Route path=path!("/lists/:id") view=crate::lists::ListPage/>

@@ -215,6 +215,8 @@ fn HomeSections(home: Memo<HomeDto>, refresh: Callback<()>) -> impl IntoView {
     let up_next = Memo::new(move |_| home.with(|h| h.up_next.clone()));
     let activity = Memo::new(move |_| home.with(|h| h.activity.rows.clone()));
     let stats = Memo::new(move |_| home.with(|h| h.stats.clone()));
+    let coming_up = Memo::new(move |_| home.with(|h| h.coming_up.clone()));
+    let for_you = Memo::new(move |_| home.with(|h| h.for_you.clone()));
     let any_continue = move || continue_rows.with(|r| !r.is_empty());
     let any_up_next = move || up_next.with(|r| !r.is_empty());
     let any_activity = move || activity.with(|r| !r.is_empty());
@@ -229,11 +231,21 @@ fn HomeSections(home: Memo<HomeDto>, refresh: Callback<()>) -> impl IntoView {
                     </ul>
                 </Section>
             </Show>
+            <Show when=move || coming_up.with(|r| !r.is_empty())>
+                <Section id="hm-coming-up" title=t("home-coming-up") link=("/upcoming", t("home-all-upcoming"))>
+                    {move || view! { <crate::upcoming::ComingUp rows=coming_up.get()/> }}
+                </Section>
+            </Show>
             <Show when=any_up_next>
                 <Section id="hm-up-next" title=t("home-up-next") link=("/library?status=planned", t("home-all-planned"))>
                     <ul class="-mx-4 flex snap-x snap-mandatory gap-4 overflow-x-auto px-4 pb-2">
                         {keyed(up_next.into(), |u: &UpNextDto| u.row.entry.id.clone(), |up| view! { <UpNextCard up=up/> })}
                     </ul>
+                </Section>
+            </Show>
+            <Show when=move || for_you.with(|r| !r.is_empty())>
+                <Section id="hm-for-you" title=t("home-for-you") link=("/for-you", t("home-all-for-you"))>
+                    {move || view! { <crate::upcoming::ForYouBlock rows=for_you.get() refresh=refresh/> }}
                 </Section>
             </Show>
             <Show when=any_activity>
