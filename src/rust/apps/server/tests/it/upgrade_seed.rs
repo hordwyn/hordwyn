@@ -626,6 +626,7 @@ async fn the_rest(t: &T, alice_token: &str, bob_token: &str) {
     )
     .await;
     connection(t, alice_token).await;
+    podcast_sync(t, alice_token).await;
     let bytes = std::fs::read(repo(
         "src/rust/crates/testkit/fixtures/import/legacy/export.json",
     ))
@@ -973,4 +974,88 @@ async fn lists_and_plans(
         )
         .await
         .unwrap();
+}
+
+/// Alice's podcast sync (1.2.0, migration 0009, #37): a device password and its login
+/// session, AntennaPod's device, two subscriptions (one matched to a podcast, one waiting),
+/// episode actions (a listened play logged as an episode, a download), the shared feed
+/// lookup and an episode key. The seed server has no Podcast Index: the podcast and its key
+/// are written through the store.
+async fn podcast_sync(t: &T, alice_token: &str) {
+    use integrations::gpodder::{
+        DeviceUpdate, FeedState, GpodderStore as _, KeyCandidate, SubscriptionChanges,
+    };
+    const FEED: &str = "https://feeds.example.org/night-signals.xml";
+    let me = t.call("GET", "/auth/me", alice_token, None).await;
+    let user = domain::ids::UserId(me["id"].as_str().unwrap().parse().unwrap());
+    let person = t.srv.app.user(user).await.unwrap();
+    let actor = Actor {
+        user_id: user,
+        role: person.role,
+    };
+    let g = &t.srv.api.podcast_sync.as_ref().unwrap().sync;
+    let store = integrations::gpodder_pg::PgGpodderStore::new(t.srv.pool.clone());
+    let now = chrono::Utc::now();
+    let podcast = item(
+        &t.srv.app,
+        "podcast",
+        "Night Signals",
+        json!({"feed_url": FEED, "language": "en"}),
+    )
+    .await;
+    store.put_feed_item(FEED, podcast.id).await.unwrap();
+    store
+        .add_episode_keys(
+            podcast.id,
+            &[KeyCandidate {
+                media_url: "https://media.example.org/ns/1.mp3".into(),
+                guid: Some("ns-1".into()),
+                season: None,
+                number: None,
+            }],
+        )
+        .await
+        .unwrap();
+    store.set_episodes_fetched(podcast.id, now).await.unwrap();
+    let (_, key) = g.create_password(actor, "Pixel").await.unwrap();
+    let (signed, password) = g
+        .check_basic(&person.username, &person.username, &key)
+        .await
+        .unwrap();
+    g.login(signed, password).await.unwrap();
+    g.update_device(
+        user,
+        "pixel",
+        DeviceUpdate {
+            caption: Some("AntennaPod on Pixel".into()),
+            kind: Some("mobile".into()),
+        },
+    )
+    .await
+    .unwrap();
+    g.upload_subscriptions(
+        user,
+        "pixel",
+        SubscriptionChanges {
+            add: vec![FEED.into(), "https://feeds.example.org/unknown.xml".into()],
+            remove: Vec::new(),
+        },
+    )
+    .await
+    .unwrap();
+    store
+        .set_feed(user, FEED, FeedState::Linked, Some(podcast.id), now)
+        .await
+        .unwrap();
+    let actions = json!([
+        {"podcast": FEED, "episode": "https://media.example.org/ns/1.mp3", "guid": "ns-1",
+         "device": "pixel", "action": "play", "timestamp": "2026-12-27T21:00:00",
+         "started": 0, "position": 1790, "total": 1800},
+        {"podcast": FEED, "episode": "https://media.example.org/ns/2.mp3",
+         "device": "pixel", "action": "download", "timestamp": "2026-12-27T20:00:00"}
+    ]);
+    g.upload_actions(user, actions.to_string().as_bytes())
+        .await
+        .unwrap();
+    g.process(user).await.unwrap();
 }
