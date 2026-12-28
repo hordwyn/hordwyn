@@ -2884,3 +2884,38 @@ lists-unresolved-find = Suchen
 lists-unresolved-find-named = { $title } suchen
 item-series = Teil von { $name }
 item-series-make = Liste dieser Reihe erstellen
+podcast-sync-title = Podcast-Sync (AntennaPod)
+podcast-sync-lead = AntennaPod gleicht deine Abos und das Gehörte mit diesem Server ab. Abos, die du nie abgespielt hast, erscheinen als Geplant; eine Folge gilt bei 90 % oder zwei Minuten vor dem Ende als gehört. Ein Abo beenden ändert hier nichts.
+podcast-sync-step-password = Erstelle unten ein Geräte-Passwort (es wird nur einmal gezeigt).
+podcast-sync-step-open = Öffne in AntennaPod Einstellungen, Synchronisierung und wähle gpodder.net.
+podcast-sync-step-enter = Gib den Server unten als eigenen Server ein, dann deinen Benutzernamen und das Geräte-Passwort.
+podcast-sync-step-device = Wähle einen Gerätenamen (oder lege einen neuen an) und schließe ab; ab dann synchronisiert AntennaPod.
+podcast-sync-server = Server
+podcast-sync-username = Benutzername
+podcast-sync-device-name = Gerätename
+podcast-sync-device-name-hint = Damit du deine Passwörter auseinanderhältst, zum Beispiel "Pixel".
+podcast-sync-device-name-placeholder = AntennaPod
+podcast-sync-make-password = Geräte-Passwort erstellen
+podcast-sync-password-for = Geräte-Passwort für { $name }
+podcast-sync-password = Geräte-Passwort
+podcast-sync-password-once = Wird nur einmal gezeigt. Gib es jetzt in AntennaPod ein; dein Konto-Passwort funktioniert dort nie.
+podcast-sync-passwords = Geräte-Passwörter
+podcast-sync-never-used = Noch nicht benutzt
+podcast-sync-last-used = Zuletzt benutzt { $when }
+podcast-sync-revoke = Widerrufen
+podcast-sync-revoke-title = "{ $name }" widerrufen?
+podcast-sync-revoke-body = Die App mit diesem Passwort wird abgemeldet und kann erst mit einem neuen wieder synchronisieren. Was sie synchronisiert hat, bleibt.
+podcast-sync-counts = { $subscribed } Abos, { $linked } einem Podcast zugeordnet, { $logged } Folgen eingetragen.
+podcast-sync-devices = Geräte
+podcast-sync-waiting-feeds = { $count ->
+    [one] 1 Feed ohne Podcast
+   *[other] { $count } Feeds ohne Podcast
+}
+podcast-sync-waiting-feeds-lead = Für diese Feed-Adressen wurde kein Podcast gefunden. Ordne ihn selbst zu oder ignoriere den Feed; seine Wiedergaben warten bis dahin.
+podcast-sync-waiting-episodes = { $count ->
+    [one] 1 Folge nicht in ihrem Feed
+   *[other] { $count } Folgen nicht in ihrem Feed
+}
+podcast-sync-waiting-episodes-lead = Du hast diese gehört, aber der Feed des Podcasts führt sie (noch) nicht. Sie werden später erneut versucht.
+podcast-sync-error-too_many_passwords = Du hast 10 Geräte-Passwörter. Widerrufe zuerst eines.
+podcast-sync-error-invalid = Der Gerätename darf höchstens 60 Zeichen haben.

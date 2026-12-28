@@ -433,6 +433,14 @@ pub async fn connections() -> Result<Vec<contracts::connections::ConnectionDto>,
     b.connections(&t).await.map_err(server::code)
 }
 
+/// The person's podcast sync card (#37).
+#[server(prefix = "/_fn")]
+pub async fn podcast_sync() -> Result<contracts::podcast_sync::PodcastSyncDto, ServerFnError> {
+    let b = server::backend()?;
+    let t = server::require_token(b.as_ref()).await?;
+    b.podcast_sync(&t).await.map_err(server::code)
+}
+
 #[server(prefix = "/_fn")]
 pub async fn create_integration(
     name: String,

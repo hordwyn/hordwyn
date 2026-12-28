@@ -379,6 +379,11 @@ impl Backend for WebBackend {
         api::connections::list(&self.0, a).await.map_err(err)
     }
 
+    async fn podcast_sync(&self, token: &str) -> BResult<contracts::podcast_sync::PodcastSyncDto> {
+        let a = self.actor(token).await?;
+        api::podcast_sync::overview(&self.0, a).await.map_err(err)
+    }
+
     async fn create_integration(
         &self,
         token: &str,

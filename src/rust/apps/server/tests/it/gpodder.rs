@@ -204,7 +204,10 @@ async fn antennapod_syncs_subscriptions_and_plays_through_a_device_password() {
     assert_eq!(r.status, 200);
     let set = r.headers["set-cookie"].to_str().unwrap().to_string();
     assert!(set.starts_with("sessionid="), "{set}");
-    assert!(set.contains("Path=/api/2") && set.contains("HttpOnly"), "{set}");
+    assert!(
+        set.contains("Path=/api/2") && set.contains("HttpOnly"),
+        "{set}"
+    );
     let session = set.split(';').next().unwrap().to_string();
     // the account password never works, nor another user's name
     for (who, pass) in [("robin", "correct horse battery"), ("sam", key.as_str())] {
@@ -370,24 +373,38 @@ async fn antennapod_syncs_subscriptions_and_plays_through_a_device_password() {
         )
         .await;
     assert_eq!(r.body["actions"], json!([]));
-    let r = t.rest("DELETE", &format!("/podcast-sync/passwords/{id}"), &sam, None).await;
+    let r = t
+        .rest(
+            "DELETE",
+            &format!("/podcast-sync/passwords/{id}"),
+            &sam,
+            None,
+        )
+        .await;
     assert_eq!(r.status, 404);
 
     // revoking signs AntennaPod out, cookie and Basic alike
     let r = t
-        .rest("DELETE", &format!("/podcast-sync/passwords/{id}"), &robin, None)
+        .rest(
+            "DELETE",
+            &format!("/podcast-sync/passwords/{id}"),
+            &robin,
+            None,
+        )
         .await;
     assert_eq!(r.status, 204);
-    for h in [("cookie", session.as_str()), ("authorization", auth.as_str())] {
+    for h in [
+        ("cookie", session.as_str()),
+        ("authorization", auth.as_str()),
+    ] {
         let r = t.send("GET", "/api/2/devices/robin.json", &[h], None).await;
         assert_eq!(r.status, 401);
     }
-    let audit: Vec<(String,)> = sqlx::query_as(
-        "SELECT action FROM admin_audit WHERE action = 'gpodder.password_revoked'",
-    )
-    .fetch_all(&t.srv.pool)
-    .await
-    .unwrap();
+    let audit: Vec<(String,)> =
+        sqlx::query_as("SELECT action FROM admin_audit WHERE action = 'gpodder.password_revoked'")
+            .fetch_all(&t.srv.pool)
+            .await
+            .unwrap();
     assert_eq!(audit.len(), 1);
 }
 
@@ -461,8 +478,10 @@ async fn maintenance_mode_refuses_uploads_and_keeps_login_and_reads() {
             "POST",
             "/api/2/episodes/robin.json",
             &h,
-            Some(json!([{"podcast": FEED, "episode": "https://media.example.org/ns/1.mp3",
-                "action": "download"}])),
+            Some(
+                json!([{"podcast": FEED, "episode": "https://media.example.org/ns/1.mp3",
+                "action": "download"}]),
+            ),
         )
         .await;
     assert_eq!(r.status, 503);

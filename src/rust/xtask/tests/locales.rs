@@ -112,6 +112,7 @@ const WEB_FAMILIES: &[&str] = &[
     "sharing-receive-",
     // the category of a problem with a connected server (package F)
     "connections-problem-",
+    "podcast-sync-error-",
     // package H: the short weekday of a Coming up row (`weekday-short-1` Monday .. `-7`)
     "weekday-short-",
 ];

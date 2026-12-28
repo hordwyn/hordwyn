@@ -9,7 +9,7 @@ pub struct LastEvent(pub RwSignal<Option<(String, String)>>);
 
 /// Topics the page listens to (browser only).
 #[cfg_attr(not(feature = "hydrate"), allow(dead_code))]
-pub const TOPICS: [&str; 9] = [
+pub const TOPICS: [&str; 10] = [
     "entity.updated",
     "search.results",
     "job.progress",
@@ -22,6 +22,8 @@ pub const TOPICS: [&str; 9] = [
     "integration.call",
     // a sync of one of the user's connected servers ended (Settings > Integrations)
     "connection.synced",
+    // a run of the podcast sync ended (Settings > Integrations, #37)
+    "gpodder.synced",
     // sent in place of events this page was too slow to take (see [`LAGGED`])
     LAGGED,
 ];

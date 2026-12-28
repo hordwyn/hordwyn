@@ -67,6 +67,7 @@ mod palette;
 mod people;
 mod people_dialogs;
 mod plays_tab;
+mod podcast_sync;
 mod reauth;
 pub mod recent;
 mod rest;

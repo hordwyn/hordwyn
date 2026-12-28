@@ -2894,3 +2894,38 @@ lists-unresolved-find = Find
 lists-unresolved-find-named = Find { $title }
 item-series = Part of { $name }
 item-series-make = Make a list of this series
+podcast-sync-title = Podcast sync (AntennaPod)
+podcast-sync-lead = AntennaPod syncs your subscriptions and what you listened to with this server. Subscriptions you never played show up as Planned; an episode counts as listened at 90 % or two minutes before its end. Unsubscribing changes nothing here.
+podcast-sync-step-password = Make a device password below (it is shown once).
+podcast-sync-step-open = In AntennaPod open Settings, Synchronization, and choose gpodder.net.
+podcast-sync-step-enter = Enter the server below as a custom server, then your user name and the device password.
+podcast-sync-step-device = Pick a device name (or create a new one) and finish; AntennaPod syncs from then on.
+podcast-sync-server = Server
+podcast-sync-username = User name
+podcast-sync-device-name = Device name
+podcast-sync-device-name-hint = So you can tell your passwords apart, for example "Pixel".
+podcast-sync-device-name-placeholder = AntennaPod
+podcast-sync-make-password = Make a device password
+podcast-sync-password-for = Device password for { $name }
+podcast-sync-password = Device password
+podcast-sync-password-once = Shown once. Enter it in AntennaPod now; your account password never works there.
+podcast-sync-passwords = Device passwords
+podcast-sync-never-used = Not used yet
+podcast-sync-last-used = Last used { $when }
+podcast-sync-revoke = Revoke
+podcast-sync-revoke-title = Revoke "{ $name }"?
+podcast-sync-revoke-body = The app using this password is signed out and cannot sync until you give it a new one. What it synced stays.
+podcast-sync-counts = { $subscribed } subscriptions, { $linked } matched to a podcast, { $logged } episodes logged.
+podcast-sync-devices = Devices
+podcast-sync-waiting-feeds = { $count ->
+    [one] 1 feed without a podcast
+   *[other] { $count } feeds without a podcast
+}
+podcast-sync-waiting-feeds-lead = No podcast was found for these feed addresses. Find it yourself, or ignore the feed; plays of it wait until then.
+podcast-sync-waiting-episodes = { $count ->
+    [one] 1 episode not in its feed
+   *[other] { $count } episodes not in their feed
+}
+podcast-sync-waiting-episodes-lead = You listened to these, but the podcast's feed does not list them (yet). They are tried again later.
+podcast-sync-error-too_many_passwords = You have 10 device passwords. Revoke one first.
+podcast-sync-error-invalid = The device name can have at most 60 characters.
