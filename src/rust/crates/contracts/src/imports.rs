@@ -29,6 +29,10 @@ pub struct ImportDto {
     pub preview: Option<PreviewDto>,
     /// The import whose file this one runs again.
     pub source_import: Option<String>,
+    /// People entries are created for names of a version 2 file that have none (#40).
+    pub create_people: bool,
+    /// What the archive part of a real run did (a version 2 file).
+    pub archive: Option<ArchiveReportDto>,
     /// RFC 3339.
     pub created_at: String,
     pub updated_at: String,
@@ -81,6 +85,38 @@ pub struct PreviewDto {
     pub lost: Vec<LostDto>,
     pub lists: Vec<String>,
     pub unmatched: u64,
+    /// What a complete personal archive (`library-export` version 2) holds besides its rows.
+    pub archive: Option<ArchivePreviewDto>,
+}
+
+/// The preview of a complete personal archive (#40).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ArchivePreviewDto {
+    pub people: u64,
+    /// Names without a People entry of the importing person: created only when asked.
+    pub people_missing: Vec<String>,
+    pub sessions: u64,
+    pub goals: u64,
+    pub lists: u64,
+    pub reviews: u64,
+    pub tagged: u64,
+}
+
+/// What the archive part of a real run did (#40).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ArchiveReportDto {
+    pub people_matched: u64,
+    pub people_created: u64,
+    pub people_unmatched: Vec<String>,
+    pub sessions: u64,
+    pub sessions_existing: u64,
+    pub sessions_skipped: u64,
+    pub goals: u64,
+    pub lists: u64,
+    pub reviews: u64,
+    pub tagged: u64,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

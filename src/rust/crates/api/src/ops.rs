@@ -962,6 +962,9 @@ async fn export_rows(s: &ApiState, a: Actor) -> ApiResult<Vec<importers::ImportR
             .history(a, e.item_id)
             .await?
             .into_iter()
+            // a play is written once, as its session record (#40); the import logs it from
+            // there, with the session it belongs to
+            .filter(|p| !matches!(p.progress, Progress::Session { .. }))
             .map(|p| importers::row::HistoryEntry {
                 date: p.occurred_at.wire(),
                 // with the language of the view, when set (#22): a 1.1 build reads the
@@ -972,7 +975,9 @@ async fn export_rows(s: &ApiState, a: Actor) -> ApiResult<Vec<importers::ImportR
                     }
                     v
                 }),
-                event_id: None,
+                // the event's own id (#40): a session of the archive names its view by it,
+                // and the import keys the event by it instead of its position (R3-12)
+                event_id: Some(p.id.0.to_string()),
             })
             .collect();
         // only an address a person typed: a source's cover comes back from the source
@@ -1021,16 +1026,42 @@ async fn export_rows(s: &ApiState, a: Actor) -> ApiResult<Vec<importers::ImportR
     Ok(rows)
 }
 
-/// The user's library in the generic format (JSON Lines), importable again.
+/// The user's complete personal archive in the generic format, version 2 (JSON Lines,
+/// importable again; #40): the header, the person's People, goals, the entry rows with
+/// their tags and review, the lists in their order, and the sessions.
 ///
 /// # Errors
 /// Storage errors.
 pub async fn export(s: &ApiState, a: Actor) -> ApiResult<String> {
+    use importers::archive::Record;
+    fn line(out: &mut String, v: &impl serde::Serialize) {
+        out.push_str(&serde_json::to_string(v).unwrap_or_default());
+        out.push('\n');
+    }
+    let rows = export_rows(s, a).await?;
+    let archive = crate::archive::collect(s, a, &rows).await?;
     let mut out = importers::generic::header_line();
     out.push('\n');
-    for row in export_rows(s, a).await? {
-        out.push_str(&serde_json::to_string(&row).unwrap_or_default());
-        out.push('\n');
+    for p in archive.people {
+        line(&mut out, &Record::Person(p));
+    }
+    for g in archive.goals {
+        line(&mut out, &Record::Goal(g));
+    }
+    for row in rows {
+        let mut v = serde_json::to_value(&row).unwrap_or_default();
+        if let (Some(e), Some(o)) = (archive.entries.get(&row.source_id), v.as_object_mut())
+            && let Ok(serde_json::Value::Object(extra)) = serde_json::to_value(e)
+        {
+            o.extend(extra);
+        }
+        line(&mut out, &v);
+    }
+    for l in archive.lists {
+        line(&mut out, &Record::List(l));
+    }
+    for session in archive.sessions {
+        line(&mut out, &Record::Session(session));
     }
     Ok(out)
 }
@@ -1112,10 +1143,10 @@ pub async fn start_import(
     a: Actor,
     format: &str,
     bytes: Vec<u8>,
-    dry_run: bool,
+    (dry_run, create_people): (bool, bool),
 ) -> ApiResult<serde_json::Value> {
     let r = importer(s)?
-        .start(a, format, bytes, dry_run)
+        .start_with(a, format, bytes, dry_run, create_people)
         .await
         .map_err(import_error)?;
     Ok(record(&r))
@@ -1148,9 +1179,20 @@ pub async fn imports(s: &ApiState, a: Actor) -> ApiResult<Vec<serde_json::Value>
 ///
 /// # Errors
 /// Unknown import or not the owner.
-pub async fn rerun_import(s: &ApiState, a: Actor, id: &str) -> ApiResult<serde_json::Value> {
+pub async fn rerun_import(
+    s: &ApiState,
+    a: Actor,
+    id: &str,
+    create_people: Option<bool>,
+) -> ApiResult<serde_json::Value> {
     let id = parse_id(id, |u| u)?;
-    let r = importer(s)?.rerun(a, id).await.map_err(import_error)?;
+    let imp = importer(s)?;
+    let r = match create_people {
+        Some(c) => imp.rerun_with(a, id, c).await,
+        // a retry keeps the choice of the import it repeats
+        None => imp.rerun(a, id).await,
+    }
+    .map_err(import_error)?;
     Ok(record(&r))
 }
 

@@ -8,6 +8,7 @@
 pub mod access_tokens;
 pub mod admin;
 mod admin_routes;
+mod archive;
 pub mod browse;
 pub mod bulk;
 pub mod connections;

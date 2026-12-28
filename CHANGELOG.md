@@ -126,6 +126,21 @@ Every change that is merged after v1 adds its line under "Unreleased" in the sam
   routes, server functions and pages refuse it. 120 calls a minute per token; audit rows
   `token.created` and `token.revoked`. REST: `GET`/`POST /access-tokens`,
   `DELETE /access-tokens/{id}`. Migration 0010.
+- The complete personal archive in the export (#40, R2, DEC-973): the JSON Lines export
+  writes `library-export` version 2 with the person's tags and review on each entry row, and
+  one line per People entry (by name), goal, list (in its order, with notes and optional
+  parts) and session (who played by People name or `"self"`, scores, winner, rank, team,
+  duration, place, co-op result, the step of a view "watched with" and its view; `sheet` kept
+  for score sheets). History entries carry their `event_id`; a play is written once, as its
+  session. The import of version 2 finds people by name (trimmed, without case, the oldest of
+  several) and creates the missing ones only when the person ticks "Create the missing
+  people" in the preview (`create_people=true` on `POST /imports` and
+  `POST /imports/{id}/run`; a retry keeps the choice); without it the names are reported and
+  left out of the sessions. Sessions are keyed by their exported id, so a second import adds
+  nothing; imported sessions are never delivered to linked people. The preview and the result
+  say what the archive part holds and did. Version rule: a reader refuses a newer version as
+  a whole ("written by a newer version, upgrade first") and, from version 2 on, ignores keys
+  and record types it does not know; version 1 files import as before.
 
 ### Maintenance (1.2.0)
 

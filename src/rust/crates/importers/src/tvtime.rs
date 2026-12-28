@@ -159,6 +159,7 @@ impl Acc {
             }));
         }
         Parsed {
+            archive: None,
             rows,
             lost: lost_list(self.lost),
         }

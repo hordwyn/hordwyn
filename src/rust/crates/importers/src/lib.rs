@@ -14,6 +14,7 @@
 //! - **cancellable**: a cancel request is checked at every checkpoint.
 #![deny(unsafe_code)]
 
+pub mod archive;
 pub mod cell;
 pub mod connected;
 #[cfg(feature = "generic")]
@@ -139,6 +140,48 @@ pub struct Preview {
     pub lists: Vec<String>,
     /// Rows without a usable external id.
     pub unmatched: u64,
+    /// What a `library-export` file of version 2 holds besides its rows (#40).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub archive: Option<ArchivePreview>,
+}
+
+/// The preview of a complete personal archive (#40): what it holds besides the rows.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ArchivePreview {
+    /// People names the file uses (People entries and players).
+    pub people: u64,
+    /// Those that name no People entry of the importing person yet (first spelling, file
+    /// order): created only when the person asks for it (DEC-867).
+    pub people_missing: Vec<String>,
+    pub sessions: u64,
+    pub goals: u64,
+    pub lists: u64,
+    pub reviews: u64,
+    /// Rows with tags.
+    pub tagged: u64,
+}
+
+/// What the archive part of a real run did (#40).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ArchiveReport {
+    /// Names that found a People entry.
+    pub people_matched: u64,
+    /// People entries created for names without one (only when asked for).
+    pub people_created: u64,
+    /// Names that found no People entry and were not created: left out of the sessions.
+    pub people_unmatched: Vec<String>,
+    /// Sessions written by this run.
+    pub sessions: u64,
+    /// Sessions an earlier import of the file wrote already.
+    pub sessions_existing: u64,
+    /// Sessions whose entry row was not imported (an error or an unmatched row).
+    pub sessions_skipped: u64,
+    pub goals: u64,
+    pub lists: u64,
+    pub reviews: u64,
+    pub tagged: u64,
 }
 
 /// A row that found no catalog item (no usable external id). Kept with the import until it
@@ -185,6 +228,13 @@ pub struct ImportRecord {
     /// every save of that run, cleared by its last save.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub run_token: Option<Uuid>,
+    /// Create People entries for names of a version 2 file that have none (#40): only when
+    /// the person ticks it in the preview (DEC-867: never silently).
+    #[serde(default)]
+    pub create_people: bool,
+    /// What the archive part of the run did (a version 2 file, real run).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub archive: Option<ArchiveReport>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -397,6 +447,8 @@ pub fn creates_stubs(format: &str) -> bool {
 pub struct Parsed {
     pub rows: Vec<Result<ImportRow, RowError>>,
     pub lost: Vec<Lost>,
+    /// What a `library-export` file of version 2 holds besides its rows (#40).
+    pub archive: Option<archive::Archive>,
 }
 
 impl Parsed {
@@ -409,6 +461,7 @@ impl Parsed {
                 message,
             })],
             lost: Vec::new(),
+            archive: None,
         }
     }
 }
@@ -426,10 +479,19 @@ fn parse(format: &str, bytes: &[u8]) -> Result<Parsed, ImportError> {
     let plain = |rows: Box<dyn Iterator<Item = Result<ImportRow, RowError>>>| Parsed {
         rows: rows.collect(),
         lost: Vec::new(),
+        archive: None,
     };
     match format {
         #[cfg(feature = "generic")]
-        "generic-jsonl" => Ok(plain(generic::jsonl(std::io::Cursor::new(bytes.to_vec())))),
+        "generic-jsonl" => {
+            let (rows, archive, unknown) =
+                generic::jsonl_archive(std::io::Cursor::new(bytes.to_vec()));
+            Ok(Parsed {
+                rows,
+                lost: lost_list(BTreeMap::from([("unknown_record", unknown)])),
+                archive,
+            })
+        }
         #[cfg(feature = "generic")]
         "generic-csv" => Ok(plain(generic::csv(std::io::Cursor::new(bytes.to_vec())))),
         legacy::FORMAT => Ok(legacy::parse(bytes)),
@@ -495,6 +557,15 @@ pub fn preview(format: &str, parsed: &Parsed) -> Preview {
     let room = SAMPLES.saturating_sub(p.samples.len());
     p.samples.extend(later.into_iter().take(room));
     p.lists = lists.into_iter().collect();
+    p.archive = parsed.archive.as_ref().map(|a| ArchivePreview {
+        people: a.names().len() as u64,
+        people_missing: Vec::new(),
+        sessions: a.sessions.len() as u64,
+        goals: a.goals.len() as u64,
+        lists: a.lists.len() as u64,
+        reviews: a.entries.values().filter(|e| e.review.is_some()).count() as u64,
+        tagged: a.entries.values().filter(|e| !e.tags.is_empty()).count() as u64,
+    });
     p
 }
 
@@ -590,6 +661,7 @@ mod tests {
                 .chain([Ok(row("g", "book"))])
                 .collect(),
             lost: vec![super::Lost::new("x", 2)],
+            archive: None,
         };
         let p = super::preview(super::legacy::FORMAT, &parsed);
         assert_eq!(p.kinds["movie"], 6);

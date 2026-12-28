@@ -313,6 +313,93 @@ impl App {
         Ok((session, event))
     }
 
+    /// A session of a complete personal archive (#40, `library-export` version 2). `key` is
+    /// the import's idempotency key of the session (derived from the exported session id):
+    /// a play's id and its play event come from it, so a second import of the file finds
+    /// the session and writes nothing. A view "watched with" people names its imported
+    /// event (`view`): the session takes the id Undo of that view looks for
+    /// ([`view_session_id`]) and knows its event. Nothing is delivered to linked people and
+    /// no copy is made: an import restores the person's own log. Returns whether it was
+    /// written.
+    ///
+    /// # Errors
+    /// Unknown item, foreign or merged companions, duplicate participants; a view event of
+    /// another person or item.
+    pub async fn import_session(
+        &self,
+        actor: Actor,
+        key: uuid::Uuid,
+        new: NewSession,
+        view: Option<&domain::progress::ProgressEvent>,
+    ) -> AppResult<bool> {
+        let item = self.catalog_item(new.item_id).await?;
+        let plays = self.kind(&item.kind)?.progress_model == ProgressModel::Sessions;
+        self.check_participants(actor, &new.participants).await?;
+        let view = view.filter(|_| !plays);
+        if let Some(e) = view
+            && (e.user_id != actor.user_id || e.item_id != new.item_id)
+        {
+            return Err(AppError::NotFound("progress event"));
+        }
+        let id = match view.and_then(|e| e.client_op_id) {
+            Some(op) => view_session_id(actor.user_id, op),
+            None => session_id_for(actor.user_id, key),
+        };
+        if self.repos.sessions.get(id).await?.is_some() {
+            return Ok(false);
+        }
+        let started_at = new.started_at.unwrap_or_else(|| self.now());
+        let mut session = Session {
+            id,
+            owner: actor.user_id,
+            item_id: new.item_id,
+            started_at,
+            duration_minutes: new.duration_minutes,
+            location: new.location,
+            notes: new.notes,
+            participants: new.participants,
+            coop_outcome: new.coop_outcome,
+            incomplete: new.incomplete,
+            game_group_id: None,
+            progress: if plays {
+                Some(Progress::Session { session_id: id })
+            } else {
+                new.progress
+            },
+            event_id: view.map(|e| e.id),
+            copied_from: None,
+            copy_kept: false,
+        };
+        session.validate()?;
+        if plays {
+            let e = self
+                .import_progress_in(
+                    actor,
+                    session.item_id,
+                    Progress::Session { session_id: id },
+                    Some(started_at),
+                    Some(key),
+                    None,
+                )
+                .await?;
+            // a play undone since an earlier import of the file stays undone
+            if self.is_undone(actor, &e).await? {
+                return Ok(false);
+            }
+            session.event_id = Some(e.id);
+        } else {
+            self.add_to_library(actor, session.item_id, None).await?;
+        }
+        self.repos.sessions.insert(&session).await?;
+        self.publish(AppEvent::entity_updated(
+            "session",
+            session.id.0,
+            vec![actor.user_id],
+        ))
+        .await;
+        Ok(true)
+    }
+
     async fn is_undone(
         &self,
         actor: Actor,

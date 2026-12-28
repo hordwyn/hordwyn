@@ -1168,6 +1168,18 @@ struct ImportParams {
     format: String,
     #[serde(default)]
     dry_run: bool,
+    /// A `library-export` file of version 2: create People entries for the names that have
+    /// none (#40; default off, nothing is created by name otherwise).
+    #[serde(default)]
+    create_people: bool,
+}
+
+#[derive(Deserialize, IntoParams)]
+struct RerunParams {
+    /// As for `POST /imports`: create People entries for names without one (#40). Left
+    /// out, the run keeps the choice of the import it repeats.
+    #[serde(default)]
+    create_people: Option<bool>,
 }
 
 /// Upload a file to import (body: the raw file). Runs as a background job; progress arrives as
@@ -1183,7 +1195,16 @@ async fn start_import(
 ) -> ApiResult<(StatusCode, Json<serde_json::Value>)> {
     Ok((
         StatusCode::ACCEPTED,
-        Json(ops::start_import(&s, a, &p.format, body.to_vec(), p.dry_run).await?),
+        Json(
+            ops::start_import(
+                &s,
+                a,
+                &p.format,
+                body.to_vec(),
+                (p.dry_run, p.create_people),
+            )
+            .await?,
+        ),
     ))
 }
 
@@ -1208,16 +1229,18 @@ async fn list_imports(
 }
 
 /// Run the file of an import again for real: after a dry run's preview, or as a retry.
-#[utoipa::path(post, path = "/imports/{id}/run", tag = "import", params(("id" = String, Path)),
+#[utoipa::path(post, path = "/imports/{id}/run", tag = "import",
+    params(("id" = String, Path), RerunParams),
     responses((status = 202, body = serde_json::Value)))]
 async fn rerun_import(
     State(s): State<ApiState>,
     Authed(a): Authed,
     Path(id): Path<String>,
+    Query(p): Query<RerunParams>,
 ) -> ApiResult<(StatusCode, Json<serde_json::Value>)> {
     Ok((
         StatusCode::ACCEPTED,
-        Json(ops::rerun_import(&s, a, &id).await?),
+        Json(ops::rerun_import(&s, a, &id, p.create_people).await?),
     ))
 }
 

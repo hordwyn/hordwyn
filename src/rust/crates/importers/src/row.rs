@@ -4,8 +4,9 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-/// Current version of the generic format.
-pub const GENERIC_VERSION: u32 = 1;
+/// Current version of the generic format: the one the export writes and the newest one the
+/// import reads (version 1 files read as before; #40, DEC-973).
+pub const GENERIC_VERSION: u32 = 2;
 /// `format` value of the generic format's header line.
 pub const GENERIC_FORMAT: &str = "library-export";
 
@@ -14,7 +15,7 @@ pub const GENERIC_FORMAT: &str = "library-export";
 pub struct Header {
     /// Always `library-export`.
     pub format: String,
-    /// Format version, currently 1.
+    /// Format version: 1, or 2 since 1.2.0 (the complete personal archive).
     pub version: u32,
 }
 

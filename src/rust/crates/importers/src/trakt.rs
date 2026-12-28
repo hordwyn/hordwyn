@@ -193,6 +193,7 @@ pub fn parse(bytes: &[u8]) -> Parsed {
         }
     }
     Parsed {
+        archive: None,
         rows: out,
         lost: lost_list(lost),
     }

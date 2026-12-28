@@ -30,6 +30,7 @@ pub fn parse(bytes: &[u8]) -> Parsed {
         })
         .collect();
     Parsed {
+        archive: None,
         rows,
         lost: Vec::new(),
     }

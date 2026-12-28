@@ -380,7 +380,7 @@ async fn the_export_downloads_as_json_lines_or_csv() {
         (
             "jsonl",
             "application/x-ndjson",
-            "{\"format\":\"library-export\",\"version\":1}",
+            "{\"format\":\"library-export\",\"version\":2}",
         ),
         (
             "csv",
@@ -406,8 +406,10 @@ async fn the_export_downloads_as_json_lines_or_csv() {
         let body = resp.into_body();
         let text = String::from_utf8(body.to_vec()).unwrap();
         assert_eq!(text.lines().next(), Some(first_line));
-        // a header and one line per library entry (CSV quotes no newlines here)
-        assert_eq!(text.lines().count(), 22, "{format}");
+        // a header and one line per library entry (CSV quotes no newlines here); the
+        // archive records of version 2 (#40) besides
+        let rows = text.lines().filter(|l| !l.contains("\"record\":")).count();
+        assert_eq!(rows, 22, "{format}");
         assert!(text.contains("Fast and Furious"), "lists are exported");
     }
     let (s, _) = t.call("GET", "/export?format=xml", &anna, None).await;

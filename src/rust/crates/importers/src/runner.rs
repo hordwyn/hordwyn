@@ -15,6 +15,11 @@ use domain::progress::Progress;
 use domain::user::Actor;
 use uuid::Uuid;
 
+mod restore;
+
+use restore::checked_extras;
+
+use crate::archive::Archive;
 use crate::{
     CHECKPOINT, IMPORT_JOB, ImportError, ImportRecord, ImportRow, ImportState, ImportStore,
     RowError, Unmatched, creates_stubs, formats, needs_external_id, op_id, parse, parse_date,
@@ -101,13 +106,30 @@ impl Importer {
         bytes: Vec<u8>,
         dry_run: bool,
     ) -> Result<ImportRecord, ImportError> {
+        self.start_with(actor, format, bytes, dry_run, false).await
+    }
+
+    /// [`Importer::start`]; `create_people`: create People entries for the names of a
+    /// version 2 file that have none (#40, DEC-867: only when the person asks for it).
+    ///
+    /// # Errors
+    /// Unknown format, quota or storage errors.
+    pub async fn start_with(
+        &self,
+        actor: Actor,
+        format: &str,
+        bytes: Vec<u8>,
+        dry_run: bool,
+        create_people: bool,
+    ) -> Result<ImportRecord, ImportError> {
         if !formats().contains(&format) {
             return Err(ImportError::UnknownFormat(format.to_string()));
         }
         let id = Uuid::now_v7();
         let key = format!("up/{}/imports/{id}", actor.user_id.0);
         self.blobs.put(&key, bytes).await?;
-        self.queue(actor, id, format, key, dry_run, None).await
+        self.queue(actor, id, format, key, (dry_run, create_people), None)
+            .await
     }
 
     async fn queue(
@@ -116,7 +138,7 @@ impl Importer {
         id: Uuid,
         format: &str,
         source_key: String,
-        dry_run: bool,
+        (dry_run, create_people): (bool, bool),
         source_import: Option<Uuid>,
     ) -> Result<ImportRecord, ImportError> {
         let now = self.app.clock.now();
@@ -139,6 +161,8 @@ impl Importer {
             preview: None,
             source_import,
             run_token: None,
+            create_people,
+            archive: None,
         };
         self.store.insert(&r).await?;
         self.jobs
@@ -161,6 +185,22 @@ impl Importer {
     /// Unknown import or not the owner, the file deleted after a real run
     /// (`import_file_gone`); storage errors.
     pub async fn rerun(&self, actor: Actor, id: Uuid) -> Result<ImportRecord, ImportError> {
+        // a retry keeps the choice of the run it repeats
+        let create_people = self.status(actor, id).await?.create_people;
+        self.rerun_with(actor, id, create_people).await
+    }
+
+    /// [`Importer::rerun`]; `create_people` as in [`Importer::start_with`] (the box of the
+    /// preview).
+    ///
+    /// # Errors
+    /// As [`Importer::rerun`].
+    pub async fn rerun_with(
+        &self,
+        actor: Actor,
+        id: Uuid,
+        create_people: bool,
+    ) -> Result<ImportRecord, ImportError> {
         let r = self.status(actor, id).await?;
         if self.blobs.get(&r.source_key).await?.is_none() {
             return Err(ImportError::Conflict {
@@ -175,7 +215,7 @@ impl Importer {
             Uuid::now_v7(),
             &format,
             r.source_key,
-            false,
+            (false, create_people),
             Some(id),
         )
         .await
@@ -260,7 +300,7 @@ impl Importer {
             .set_item_for(r.user_id, &r.format, source_id, item.0)
             .await?;
         let row = r.unmatched[pos].row.clone();
-        self.apply(actor, &r, &row, &mut ListCache::new(), &mut None)
+        self.apply(actor, &r, &row, (&mut ListCache::new(), None), &mut None)
             .await?;
         r.unmatched.remove(pos);
         r.imported += 1;
@@ -352,8 +392,13 @@ impl Importer {
         r.state = ImportState::Running;
         r.total = parsed.rows.len() as u64;
         if r.preview.is_none() {
-            r.preview = Some(preview(&r.format, &parsed));
+            let mut p = preview(&r.format, &parsed);
+            if let (Some(ap), Some(a)) = (p.archive.as_mut(), &parsed.archive) {
+                ap.people_missing = self.missing_people(actor, a).await?;
+            }
+            r.preview = Some(p);
         }
+        let archive = parsed.archive;
         let skip = usize::try_from(r.cursor).unwrap_or(usize::MAX);
         let mut lists = ListCache::new();
         let mut checkpoint = std::time::Instant::now();
@@ -363,7 +408,8 @@ impl Importer {
                 self.save_held(&r, token).await?;
                 return Ok(r);
             }
-            self.handle(actor, &mut r, row, &mut lists).await;
+            self.handle(actor, &mut r, row, (&mut lists, archive.as_ref()))
+                .await;
             r.cursor += 1;
             if r.cursor % CHECKPOINT == 0 {
                 // a checkpoint slower than RUN_STALE_MINUTES would let a retry take over
@@ -377,6 +423,11 @@ impl Importer {
                     return self.stop(r, token).await;
                 }
             }
+        }
+        // the archive of a version 2 file after its rows: its sessions and lists name them;
+        // safe to run again (a retry after a crash in here runs it once more)
+        if let Some(a) = archive.as_ref().filter(|_| !r.dry_run) {
+            self.archive(actor, &mut r, a).await;
         }
         r.state = ImportState::Done;
         r.updated_at = self.app.clock.now();
@@ -396,7 +447,7 @@ impl Importer {
         actor: Actor,
         r: &mut ImportRecord,
         row: Result<ImportRow, RowError>,
-        lists: &mut ListCache,
+        (lists, archive): (&mut ListCache, Option<&Archive>),
     ) {
         let row = match row {
             Ok(row) => row,
@@ -406,7 +457,10 @@ impl Importer {
             }
         };
         let mut note = None;
-        match self.apply(actor, r, &row, lists, &mut note).await {
+        match self
+            .apply(actor, r, &row, (lists, archive), &mut note)
+            .await
+        {
             Ok(Applied::Imported(matched)) => {
                 r.imported += 1;
                 r.matched += u64::from(matched);
@@ -649,9 +703,10 @@ impl Importer {
         actor: Actor,
         r: &ImportRecord,
         row: &ImportRow,
-        lists: &mut ListCache,
+        (lists, archive): (&mut ListCache, Option<&Archive>),
         note: &mut Option<String>,
     ) -> Result<Applied, ImportError> {
+        let extras = archive.and_then(|a| a.entries.get(&row.source_id));
         let kind = KindId::new(row.kind.clone()).map_err(AppError::from)?;
         let descriptor = self.app.kind(&kind)?;
         let status = row.status.clone().map(Status::new);
@@ -671,6 +726,7 @@ impl Importer {
             ))
             .into());
         }
+        let (tags, review) = checked_extras(extras)?;
         let external_ids: Vec<ExternalId> = row
             .external_ids
             .iter()
@@ -696,8 +752,16 @@ impl Importer {
             Some(e) if self.app.takes_editions(&kind) => self.edition(actor, item_id, e).await?,
             _ => None,
         };
-        self.history(actor, r, row, (item_id, edition), descriptor.progress_model)
-            .await?;
+        // in a version 2 file the session records log the plays (#40)
+        let plays = archive.is_none() || descriptor.progress_model != ProgressModel::Sessions;
+        self.history(
+            actor,
+            r,
+            row,
+            (item_id, edition),
+            (descriptor.progress_model, plays),
+        )
+        .await?;
         // after the history: its events move the status (finished -> completed), the
         // file's own status has the last word
         if let Some(s) = status {
@@ -717,7 +781,18 @@ impl Importer {
                 .set_earlier_passes(actor, item_id, row.earlier_passes)
                 .await?;
         }
-        for name in &row.lists {
+        for tag in &tags {
+            self.app.add_tag(actor, item_id, tag).await?;
+        }
+        if let Some((body, spoilers, visibility)) = review {
+            self.app
+                .write_review(actor, item_id, &body, spoilers, Some(visibility))
+                .await?;
+        }
+        // a list of the archive is restored whole, in its order, after the rows
+        let restored =
+            |name: &String| archive.is_some_and(|a| a.lists.iter().any(|l| &l.name == name));
+        for name in row.lists.iter().filter(|n| !restored(n)) {
             let list = self.list_id(actor, name, lists).await?;
             self.app.add_to_list(actor, list, item_id, None).await?;
         }
@@ -829,7 +904,7 @@ impl Importer {
         r: &ImportRecord,
         row: &ImportRow,
         (item_id, edition): (ItemId, Option<(Option<EditionId>, EditionId)>),
-        model: ProgressModel,
+        (model, plays): (ProgressModel, bool),
     ) -> Result<(), ImportError> {
         for (i, h) in row.history.iter().enumerate() {
             let at = parse_date(&h.date);
@@ -837,6 +912,10 @@ impl Importer {
                 Some(p) => {
                     let mut p = serde_json::from_value::<Progress>(p.clone())
                         .map_err(|e| ImportError::Port(PortError(format!("progress: {e}"))))?;
+                    // a play of a version 2 file comes with its session record
+                    if !plays && matches!(p, Progress::Session { .. }) {
+                        continue;
+                    }
                     if let Progress::Paged { edition: named, .. } = &mut p {
                         *named = self.edition_here(item_id, *named, edition).await;
                     }

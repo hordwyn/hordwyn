@@ -1,0 +1,4 @@
+{"format":"library-export","version":1}
+{"source_id":"0190e1a2-0000-7000-8000-000000000001","kind":"movie","title":"Fixture Film","year":1999,"external_ids":{},"status":"completed","rating":80,"notes":"seen twice","history":[{"date":"2025-02-01T20:00:00Z","progress":{"type":"finished","language":"de"}},{"date":"2025-06-01"}],"lists":["Fixture picks"]}
+{"source_id":"0190e1a2-0000-7000-8000-000000000002","kind":"book","title":"Fixture Book","year":null,"external_ids":{},"status":"planned","rating":null,"notes":null,"history":[]}
+{"source_id":"0190e1a2-0000-7000-8000-000000000003","kind":"movie","title":"Fixture Sequel","year":2003,"external_ids":{},"status":"planned","rating":null,"notes":null,"history":[],"lists":["Fixture picks"]}

@@ -13,6 +13,7 @@ mod access_tokens;
 mod admin;
 mod admin_fns;
 mod admin_pages;
+mod archive;
 mod auth_pages;
 mod body_limit;
 mod books;
