@@ -41,6 +41,9 @@ Released <YYYY-MM-DD>, tag `v1.2.0`. Changes in detail: `CHANGELOG.md`, section 
 * Older sessions filled in: a one-time task (and `cli sessions backfill`) records the episode
   or page of sessions "watched with" people from before 1.1.0 and the origin of copies made by
   1.0, from exact pairs only, so offers and copies of them carry their step.
+* Access tokens: named keys for your own scripts, dashboards and apps
+  (_Settings > Integrations_), read only or read and write, shown once, with "last used" and
+  revoke. They act as you on the REST API, never in the admin panel or your account settings.
 
 == Upgrade steps, routine
 
@@ -78,8 +81,9 @@ rides in the step's stored data). Going back to 1.1.x needs the dump (see Rollba
 `podcast_episode_keys`). It rewrites no rows.
 
 |`0010_tasks_and_tokens`
-|The task executor (#34). Additive: one new table (`admin_task_runs`) and one index on `jobs`
-(the jobs a task run queued). It rewrites no rows.
+|The task executor (#34) and personal access tokens (#38). Additive: two new tables
+(`admin_task_runs`, `access_tokens`) and one index on `jobs` (the jobs a task run queued).
+It rewrites no rows.
 |===
 
 Other steps, in the order they are needed:

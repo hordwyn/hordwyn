@@ -761,9 +761,14 @@ S3-compatible service works the same way through the `APP__STORAGE__S3__*` setti
 == API
 
 The REST API is described by an OpenAPI document at `/api/v1/openapi.json` (titled with the
-product name). Sign in with `POST /api/v1/auth/sign-in` and send the returned token as
+product name). Scripts and apps use a personal access token (`pat_...`, made by each person
+under _Settings > Integrations_, 1.2.0; what it may do, the refused routes and two worked
+examples: xref:integrations.adoc#_access_tokens[Integrations, Access tokens]); a client may
+also sign in with `POST /api/v1/auth/sign-in` and send the returned session token. Both go in
 `Authorization: Bearer <token>`. Browsers use the session cookie instead; state-changing
-requests from other sites are refused (checked with `Origin` and `Sec-Fetch-Site`).
+requests from other sites are refused (checked with `Origin` and `Sec-Fetch-Site`; a request
+with a bearer token carries no cookie of a browser and is not checked). Each access token may
+make 120 calls a minute (`429` with `Retry-After` beyond); the count is kept per process.
 Failed sign-ins are slowed down (<<sign-in-limits>>); a refused attempt answers `429` with
 `Retry-After` and `retry_after_secs` in the body. JSON request bodies are limited to 2 MiB,
 import uploads to 64 MiB; a request body that stalls is answered `408`

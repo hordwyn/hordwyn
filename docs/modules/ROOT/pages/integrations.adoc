@@ -175,6 +175,50 @@ The server address must be the instance's address without a path (for example
 `https://tracker.example.org`); AntennaPod adds `/api/2/...` itself. The instance must have a
 Podcast Index key (_Admin > Data sources_), otherwise every feed waits for *Find a match*.
 
+== Access tokens
+
+Your own scripts, dashboards and apps use the REST API with an access token (1.2.0, #38).
+Make one under _Settings > Integrations_, *Access tokens*: a name (to tell your tokens apart),
+*Read only* or *Read and write*, and when it expires (never, or in 30, 90 or 365 days). Making
+a token asks for your password again, like other changes to how you sign in. The token starts
+with `pat_` and is shown once; only a fingerprint of it is kept, so copy it right away. The
+list shows each token's name, its first characters, when it was made and last used (at most
+once a minute) and when it expires; *Revoke* stops it at once. Making and revoking a token is
+in the audit log (never its value); an admin sees that you have tokens, never what they are.
+
+Send it as `Authorization: Bearer <token>`. A token acts as you, with your data only, as a
+member even when you are an admin:
+
+* *Read only* makes `GET` and `HEAD` calls (and `POST /api/v1/library/query`, the Library's
+  filters, which only reads); *Read and write* also logs, rates, adds and changes.
+* The admin panel, setup, signing in and out, your account and its settings, the tokens
+  themselves and the routes that make other keys (data source keys, the calendar address,
+  webhook senders, connected servers, device passwords) refuse every token (`403`,
+  `token_not_allowed`). `GET /api/v1/auth/me` answers who the token acts as.
+* The web pages and the app's own calls never take a token; they need you signed in.
+* An unknown, revoked or expired token, and the token of a disabled account, all get the same
+  `401`. Each token may make 120 calls a minute; more get `429` with `Retry-After`.
+* In maintenance mode writes are refused (`503`) as for everybody.
+
+Two calls for a dashboard (a read-only token is enough):
+
+[source,shell]
+----
+BASE=https://tracker.example.org
+TOKEN=pat_...
+# what you are reading, watching or playing now
+curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"statuses": ["in_progress"], "sort": "last_activity", "limit": 10}' \
+  "$BASE/api/v1/library/query" | jq -r '.rows[].item.title'
+# what you finished lately
+curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"statuses": ["completed"], "sort": "last_activity", "limit": 5}' \
+  "$BASE/api/v1/library/query" | jq -r '.rows[] | "\(.last_activity)  \(.item.title)"'
+----
+
+The whole API is described at `/api/v1/openapi.json`; the export (`GET /api/v1/export`) and
+imports work with a token too (xref:import-format.adoc[Import format]).
+
 == Radarr and Sonarr
 
 Not available yet (DEC-148).
