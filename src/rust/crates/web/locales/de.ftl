@@ -2307,6 +2307,26 @@ imports-warnings = { $count ->
    *[other] In { $count } Zeilen wird etwas ausgelassen
 }
 imports-result = Importiert { $imported }, übersprungen { $skipped }, nicht zugeordnet { $unmatched }.
+imports-archive = Dein Archiv
+imports-archive-summary = Personen: { $people }, Sitzungen: { $sessions }, Ziele: { $goals }, Listen: { $lists }, Rezensionen: { $reviews }, Einträge mit Schlagwörtern: { $tagged }.
+imports-archive-missing = { $count ->
+    [one] Ein Name hat noch keinen Eintrag unter Personen: { $names }. Ohne Haken bleibt er aus den Sitzungen draußen.
+   *[other] { $count } Namen haben noch keinen Eintrag unter Personen: { $names }. Ohne Haken bleiben sie aus den Sitzungen draußen.
+}
+imports-archive-create = { $count ->
+    [one] Die fehlende Person unter Personen anlegen
+   *[other] Die { $count } fehlenden Personen unter Personen anlegen
+}
+imports-archive-result = Sitzungen: { $sessions }. Unter Personen gefunden: { $matched }, angelegt: { $created }. Ziele: { $goals }, Listen: { $lists }.
+imports-archive-unmatched = { $count ->
+    [one] Ein Name hatte keinen Eintrag unter Personen und blieb aus den Sitzungen draußen: { $names }.
+   *[other] { $count } Namen hatten keinen Eintrag unter Personen und blieben aus den Sitzungen draußen: { $names }.
+}
+imports-archive-skipped = { $count ->
+    [one] Eine Sitzung wurde nicht importiert: ihr Titel wurde nicht importiert.
+   *[other] { $count } Sitzungen wurden nicht importiert: ihre Titel wurden nicht importiert.
+}
+imports-lost-unknown_record = { $count } Einträge, die erst eine neuere Version kennt (nicht importiert)
 imports-completed-note = Ein Titel, den die Datei als abgeschlossen führt, gilt am Tag seines neuesten Verlaufseintrags als beendet. Ohne Verlauf hat er kein Datum und zählt nur in den Summen, nicht in einem Monat, Jahr oder Ziel.
 imports-stopped-at = Angehalten nach { $done } von { $total } Zeilen. Was schon importiert ist, bleibt.
 imports-unmatched = Nicht zugeordnete Zeilen
@@ -2318,7 +2338,7 @@ imports-matched = Zugeordnet und importiert.
 imports-export = Export
 imports-export-lead = Alles in deiner Bibliothek, im eigenen Format dieser App. Beide Dateien lassen sich wieder importieren.
 imports-export-jsonl = JSON Lines herunterladen
-imports-export-jsonl-body = Jedes Feld und der ganze Verlauf, mit Folgen und Positionen.
+imports-export-jsonl-body = Jedes Feld und der ganze Verlauf, mit Folgen und Positionen, dazu deine Schlagwörter, Rezensionen, Ziele, Listen, Personen (mit Namen) und Sitzungen mit Punkten.
 imports-export-csv = CSV herunterladen
 imports-export-csv-body = Eine Zeile pro Titel für Tabellen; vom Verlauf nur die Tage, an denen du etwas beendet hast.
 admin-error-import_finished = Der Import ist schon abgeschlossen.

@@ -8,7 +8,9 @@
 //! download per format. Reads come from a server function, changes go to the REST routes
 //! (`web::rest`, DEC-327).
 
-use contracts::imports::{ImportDto, PreviewDto, UnmatchedDto};
+use contracts::imports::{
+    ArchivePreviewDto, ArchiveReportDto, ImportDto, PreviewDto, UnmatchedDto,
+};
 use leptos::prelude::*;
 use ui::{
     Badge, BadgeVariant, Button, ButtonLink, ButtonSize, ButtonVariant, EmptyState, IconName,
@@ -365,17 +367,21 @@ fn PreviewPanel(r: ImportDto, page: Page) -> impl IntoView {
     );
     let id = r.id.clone();
     let run = i18n.t_args("imports-run", &[("count", rows.into())]);
+    // unticked by default: no People entry is created by name unless asked (DEC-867)
+    let create = RwSignal::new(false);
+    let archive = p.archive.clone();
     view! {
         <h3 class="font-semibold">{t("imports-preview")}</h3>
         <p class="text-sm" data-testid="imp-summary">{summary}</p>
         <Kinds p=p.clone()/>
+        {archive.map(|a| view! { <ArchivePart a=a create=create/> })}
         <Samples p=p.clone()/>
         <Mapping p=p.clone()/>
         <LostList p=p/>
         <Errors r=r.clone()/>
         <div class="flex flex-wrap gap-2">
             <Button disabled=Signal::derive(move || page.busy.get() || rows == 0)
-                on:click=move |_| post(page, format!("/imports/{id}/run"))>{run}</Button>
+                on:click=move |_| post(page, format!("/imports/{id}/run?create_people={}", create.get_untracked()))>{run}</Button>
         </div>
     }
 }
@@ -543,6 +549,7 @@ fn ResultPanel(r: ImportDto, page: Page) -> impl IntoView {
     view! {
         <h3 class="font-semibold">{heading}</h3>
         <p class="text-sm" data-testid="imp-result">{counts}</p>
+        {r.archive.clone().map(|a| view! { <ArchiveResult a=a/> })}
         // where the statistics put what the file calls Completed (LB-15)
         {(r.imported > 0).then(|| view! {
             <p class="text-sm text-muted-foreground" data-testid="imp-completed-note">{t("imports-completed-note")}</p>
@@ -628,6 +635,78 @@ fn Export() -> impl IntoView {
                 </li>
             </ul>
         </section>
+    }
+}
+
+/// What a complete personal archive holds besides its rows (#40), and the box that creates
+/// the People entries its names lack (DEC-867: never without the person's word).
+#[component]
+fn ArchivePart(a: ArchivePreviewDto, create: RwSignal<bool>) -> impl IntoView {
+    let i18n = use_i18n();
+    let summary = i18n.t_args(
+        "imports-archive-summary",
+        &[
+            ("people", a.people.into()),
+            ("sessions", a.sessions.into()),
+            ("goals", a.goals.into()),
+            ("lists", a.lists.into()),
+            ("reviews", a.reviews.into()),
+            ("tagged", a.tagged.into()),
+        ],
+    );
+    let missing = a.people_missing.len();
+    let names = a.people_missing.join(", ");
+    view! {
+        <div class="grid gap-2" data-testid="imp-archive">
+            <h4 class="text-sm font-medium">{t("imports-archive")}</h4>
+            <p class="text-sm">{summary}</p>
+            {(missing > 0).then(|| {
+                let label = use_i18n().t_args("imports-archive-create", &[("count", missing.into())]);
+                let hint = use_i18n().t_args("imports-archive-missing", &[("count", missing.into()), ("names", names.clone().into())]);
+                view! {
+                    <p class="text-sm text-muted-foreground" data-testid="imp-archive-missing">{hint}</p>
+                    <div class="flex items-center gap-2">
+                        <input id="imp-create-people" type="checkbox" class="size-4 rounded border-input accent-primary"
+                            data-testid="imp-create-people"
+                            prop:checked=move || create.get()
+                            on:change=move |ev| create.set(event_target_checked(&ev))/>
+                        <label for="imp-create-people" class="text-sm">{label}</label>
+                    </div>
+                }
+            })}
+        </div>
+    }
+}
+
+/// What the archive part of a real run did (#40).
+#[component]
+fn ArchiveResult(a: ArchiveReportDto) -> impl IntoView {
+    let i18n = use_i18n();
+    let text = i18n.t_args(
+        "imports-archive-result",
+        &[
+            ("sessions", (a.sessions + a.sessions_existing).into()),
+            ("matched", a.people_matched.into()),
+            ("created", a.people_created.into()),
+            ("goals", a.goals.into()),
+            ("lists", a.lists.into()),
+        ],
+    );
+    let unmatched = a.people_unmatched.len();
+    let names = a.people_unmatched.join(", ");
+    let skipped = a.sessions_skipped;
+    view! {
+        <p class="text-sm" data-testid="imp-archive-result">{text}</p>
+        {(unmatched > 0).then(|| view! {
+            <p class="text-sm text-muted-foreground" data-testid="imp-archive-unmatched">
+                {use_i18n().t_args("imports-archive-unmatched", &[("count", unmatched.into()), ("names", names.clone().into())])}
+            </p>
+        })}
+        {(skipped > 0).then(|| view! {
+            <p class="text-sm text-muted-foreground">
+                {use_i18n().t_args("imports-archive-skipped", &[("count", skipped.into())])}
+            </p>
+        })}
     }
 }
 

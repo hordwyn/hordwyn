@@ -2317,6 +2317,26 @@ imports-warnings = { $count ->
    *[other] Something is left out of { $count } rows
 }
 imports-result = Imported { $imported }, skipped { $skipped }, without a match { $unmatched }.
+imports-archive = Your archive
+imports-archive-summary = People: { $people }, sessions: { $sessions }, goals: { $goals }, lists: { $lists }, reviews: { $reviews }, items with tags: { $tagged }.
+imports-archive-missing = { $count ->
+    [one] One name has no entry in your People yet: { $names }. Unless you tick the box, it is left out of the sessions.
+   *[other] { $count } names have no entry in your People yet: { $names }. Unless you tick the box, they are left out of the sessions.
+}
+imports-archive-create = { $count ->
+    [one] Create the missing person in People
+   *[other] Create the { $count } missing people in People
+}
+imports-archive-result = Sessions: { $sessions }. Names found in People: { $matched }, created: { $created }. Goals: { $goals }, lists: { $lists }.
+imports-archive-unmatched = { $count ->
+    [one] One name had no entry in People and was left out of the sessions: { $names }.
+   *[other] { $count } names had no entry in People and were left out of the sessions: { $names }.
+}
+imports-archive-skipped = { $count ->
+    [one] One session was not imported: its item was not imported.
+   *[other] { $count } sessions were not imported: their items were not imported.
+}
+imports-lost-unknown_record = { $count } records only a newer version knows (not imported)
 imports-completed-note = A title the file calls Completed is finished on the day of its newest history entry. Without any it has no date and counts in the totals only, not in a month, a year or a goal.
 imports-stopped-at = Stopped after { $done } of { $total } rows. Rows imported so far stay.
 imports-unmatched = Rows without a match
@@ -2328,7 +2348,7 @@ imports-matched = Matched and imported.
 imports-export = Export
 imports-export-lead = Everything in your library, in this app's own format. Both files can be imported again.
 imports-export-jsonl = Download JSON Lines
-imports-export-jsonl-body = Every field and the whole history, episodes and positions included.
+imports-export-jsonl-body = Every field and the whole history, episodes and positions included, with your tags, reviews, goals, lists, People (by name) and sessions with scores.
 imports-export-csv = Download CSV
 imports-export-csv-body = One row per item for spreadsheets; of the history only the dates you finished something.
 admin-error-import_finished = The import has already finished.
