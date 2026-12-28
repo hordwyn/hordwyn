@@ -376,6 +376,24 @@ impl Auth {
             .await
     }
 
+    /// Check a secret this crate does not keep (a device password of the podcast sync, #37)
+    /// under the same throttle as sign-ins (SEC-5): `check` answers `None` for a wrong
+    /// secret, which counts as a failure of `account` from the current address; a right one
+    /// clears the count.
+    ///
+    /// # Errors
+    /// `TooManyAttempts` while the pair or the address waits, `InvalidCredentials` for a
+    /// wrong secret, storage errors.
+    pub async fn throttled<T>(
+        &self,
+        account: &str,
+        check: impl std::future::Future<Output = Option<T>> + Send,
+    ) -> Result<T, AuthError> {
+        let attempt = self.attempt(Some(account)).await?;
+        let result = check.await.ok_or(AuthError::InvalidCredentials);
+        self.settle(attempt, result).await
+    }
+
     /// Verify `secret` against an argon2 `hash`; at most
     /// [`ThrottleSettings::verify_concurrency`] verifications run at once, the others wait.
     pub(crate) async fn verify(&self, secret: &str, hash: String) -> bool {

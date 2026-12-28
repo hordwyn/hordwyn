@@ -12,6 +12,7 @@ pub mod goals;
 pub mod imports;
 pub mod locale;
 pub mod planning;
+pub mod podcast_sync;
 pub mod sharing;
 pub mod usage;
 

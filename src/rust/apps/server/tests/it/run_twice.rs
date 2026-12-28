@@ -58,6 +58,12 @@ const RUNS_TWICE: &[(&str, Proof)] = &[
         Proof::Here("refreshes or purges what is past the age: a second run finds nothing"),
     ),
     (
+        "gpodder.process",
+        Proof::Test(
+            "integrations tests gpodder::two_runs_at_once_log_each_episode_once, gpodder_pg::the_sync_runs_on_postgres (two runs at once), gpodder_pg::numbers_are_given_once_by_two_runs_at_once",
+        ),
+    ),
+    (
         "import.run",
         Proof::Test(
             "importers tests generic::import_run_runs_twice, pg::two_runs_of_an_import_at_once_handle_each_row_once",

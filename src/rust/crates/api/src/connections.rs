@@ -126,6 +126,7 @@ pub(crate) fn routes() -> OpenApiRouter<ApiState> {
         .routes(routes!(waiting_match))
         .routes(routes!(waiting_add))
         .routes(routes!(waiting_ignore))
+        .merge(crate::podcast_sync::routes())
 }
 
 #[utoipa::path(get, path = "/connections", tag = "integrations",

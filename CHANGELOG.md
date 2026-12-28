@@ -86,6 +86,20 @@ Every change that is merged after v1 adds its line under "Unreleased" in the sam
   fetched in the background with the title's id only), with "Add as Planned" and "Not
   interested"; a page in the account menu and three rows on Home. REST `GET /for-you`,
   `POST`/`DELETE /for-you/{item}/dismissed`.
+- Podcast sync for AntennaPod (#37, DEC-939, DEC-965..968): this server answers the part of the
+  gpodder.net API AntennaPod uses (`/api/2`: login and logout, devices, subscriptions, episode
+  actions). Settings > Integrations has a "Podcast sync (AntennaPod)" card with the server
+  address and user name to enter and device passwords (shown once, revocable, audited; the
+  account password never works). Subscriptions are matched to podcasts through Podcast Index
+  by feed address; one never played becomes Planned when it is not in your library, an
+  unsubscribe changes nothing; feeds without a match wait on the card with Find it and Ignore.
+  A play at 90 % or two minutes before the end logs the episode once, dated by the app;
+  podcast episodes are fetched from the feed into the episode tables with numbers that never
+  change. Your other devices get the plays back. Rate limited, throttled like sign-ins, and
+  uploads wait during maintenance mode. The reverse proxy must pass `/api/2/`. REST:
+  `GET /podcast-sync`, `POST /podcast-sync/passwords`, `DELETE /podcast-sync/passwords/{id}`,
+  `POST /podcast-sync/feeds/match|ignore`, `POST /podcast-sync/episodes/ignore`. Migration
+  0009.
 
 ### Maintenance (1.2.0)
 

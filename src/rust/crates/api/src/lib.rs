@@ -16,6 +16,7 @@ mod error;
 mod extract;
 pub mod goals;
 mod goals_routes;
+pub mod gpodder;
 pub mod hooks;
 mod ical;
 pub mod manual;
@@ -27,6 +28,7 @@ pub mod people;
 mod people_routes;
 pub mod planning;
 mod planning_routes;
+pub mod podcast_sync;
 pub mod request_meta;
 mod routes;
 pub mod sharing;
@@ -131,6 +133,8 @@ pub struct ApiState {
     pub integrations: Option<Arc<integrations::Integrations>>,
     /// Connected servers (Audiobookshelf, Jellyfin; package F).
     pub connections: Option<Arc<integrations::connections::Connections>>,
+    /// The podcast sync for AntennaPod (gPodder API, #37).
+    pub podcast_sync: Option<Arc<gpodder::PodcastSync>>,
     /// Public base URL, for links handed out to other systems.
     pub public_url: String,
     /// Per-user change feed for sync clients.

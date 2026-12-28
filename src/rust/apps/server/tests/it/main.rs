@@ -20,6 +20,7 @@ mod cli;
 mod connections;
 mod editions;
 mod episode_names;
+mod gpodder;
 mod home_page;
 mod imports;
 mod instance;

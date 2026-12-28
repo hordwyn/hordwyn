@@ -94,6 +94,7 @@ async fn offline_clients_converge_and_replays_are_no_ops() {
         notify: None,
         integrations: None,
         connections: None,
+        podcast_sync: None,
         public_url: "http://localhost".into(),
         changes: Some(store),
         naming: Naming::from_prefix("app", "App"),

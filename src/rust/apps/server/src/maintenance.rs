@@ -95,6 +95,17 @@ pub fn rest_access(method: &Method, path: &str) -> Access {
     if matches!(*method, Method::GET | Method::HEAD | Method::OPTIONS) {
         return Access::Read;
     }
+    // the podcast sync (#37): signing its app in and out stays open like signing in; its
+    // uploads are writes
+    if let Some(call) = path.strip_prefix("/api/2/auth/") {
+        return if *method == Method::POST
+            && (call.ends_with("/login.json") || call.ends_with("/logout.json"))
+        {
+            Access::Open
+        } else {
+            Access::Write
+        };
+    }
     let Some(rest) = path.strip_prefix("/api/v1") else {
         return Access::Write;
     };
@@ -183,5 +194,26 @@ mod tests {
         assert_eq!(rest_access(&post, "/api/v1/library/query"), Access::Read);
         assert_eq!(rest_access(&post, "/elsewhere"), Access::Write);
         assert_eq!(access(&post, "/_fn/not_a_function"), Access::Write);
+        // the podcast sync: login and logout open, uploads refused, reads served
+        assert_eq!(
+            rest_access(&post, "/api/2/auth/robin/login.json"),
+            Access::Open
+        );
+        assert_eq!(
+            rest_access(&post, "/api/2/auth/robin/logout.json"),
+            Access::Open
+        );
+        assert_eq!(
+            rest_access(&post, "/api/2/episodes/robin.json"),
+            Access::Write
+        );
+        assert_eq!(
+            rest_access(&post, "/api/2/subscriptions/robin/pixel.json"),
+            Access::Write
+        );
+        assert_eq!(
+            rest_access(&Method::GET, "/api/2/episodes/robin.json"),
+            Access::Read
+        );
     }
 }

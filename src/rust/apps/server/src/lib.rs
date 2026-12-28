@@ -492,6 +492,18 @@ fn api_state(w: ApiWith<'_>) -> api::ApiState {
             Arc::new(integrations::pg::PgIntegrationStore::new(c.pool.clone())),
         ))),
         connections: Some(Arc::new(connections)),
+        podcast_sync: Some(Arc::new(api::gpodder::PodcastSync::new(Arc::new(
+            integrations::gpodder::Gpodder::new(
+                app.clone(),
+                Arc::new(integrations::gpodder_pg::PgGpodderStore::new(
+                    c.pool.clone(),
+                )),
+                Arc::new(crate::podcast_source::RegistryPodcasts::new(
+                    w.registry.clone(),
+                    w.http.clone(),
+                )),
+            ),
+        )))),
         public_url: w.config.server.public_url.clone(),
         importer: Some(importer),
         naming: api::Naming::from_prefix(&w.brand.ident(), &w.brand.name),

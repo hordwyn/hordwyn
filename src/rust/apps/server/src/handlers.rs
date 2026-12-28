@@ -263,6 +263,23 @@ impl Handler for ConnectionSync {
     }
 }
 
+/// `gpodder.process`: handle what a person's podcast apps uploaded (#37). Safe to run twice:
+/// a feed lookup is stored once, an episode is logged with its op id, episode numbers are
+/// given under a lock per podcast (DEC-966, DEC-967).
+struct GpodderProcess(Arc<integrations::gpodder::Gpodder>);
+
+#[async_trait]
+impl Handler for GpodderProcess {
+    async fn run(&self, job: &Job) -> Result<(), String> {
+        let user = domain::ids::UserId(uuid_field(job, "user_id")?);
+        self.0
+            .process(user)
+            .await
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    }
+}
+
 /// `integrations.sync_due` (cron, every minute): queue the sync of every connection that is
 /// due; the queue holds one sync per connection (dedupe key).
 struct ConnectionsDue(Arc<integrations::connections::Connections>);
@@ -531,6 +548,8 @@ pub async fn schedule_admin_jobs(s: &Server) {
 }
 
 pub fn worker(s: &Server) -> Worker {
+    let podcasts = s.api.podcast_sync.as_ref().map(|p| p.sync.clone());
+    let podcasts = podcasts.expect("the podcast sync is wired");
     let connections = s
         .api
         .connections
@@ -610,6 +629,10 @@ pub fn worker(s: &Server) -> Worker {
     .handle(
         integrations::connections::DUE_JOB,
         Arc::new(ConnectionsDue(connections)),
+    )
+    .handle(
+        integrations::gpodder::PROCESS_JOB,
+        Arc::new(GpodderProcess(podcasts)),
     )
     .handle(app::DATES_JOB, Arc::new(DatesRefresh(s.app.clone())))
     .handle(app::NOTICES_JOB, Arc::new(ReleaseNotices(s.app.clone())))

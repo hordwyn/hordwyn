@@ -57,8 +57,14 @@ fn notify_sync_import_routes() -> OpenApiRouter<ApiState> {
         .routes(routes!(export))
 }
 
-/// `/api/v1` routes plus `/api/v1/openapi.json`.
+/// `/api/v1` routes plus `/api/v1/openapi.json`, and the podcast sync's gPodder API under
+/// `/api/2` (#37).
 pub fn router(state: ApiState) -> axum::Router {
+    let gpodder = crate::gpodder::router(state.clone());
+    rest_router(state).merge(gpodder)
+}
+
+fn rest_router(state: ApiState) -> axum::Router {
     let title = state.naming.api_title.clone();
     let (router, mut doc) = OpenApiRouter::with_openapi(ApiDoc::openapi())
         .routes(routes!(sign_up))
