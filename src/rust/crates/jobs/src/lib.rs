@@ -11,6 +11,7 @@
 mod admin;
 mod maintenance;
 mod queue;
+pub mod tasks;
 mod worker;
 
 pub use admin::{CronEntry, DeadJob, LaneCounts};

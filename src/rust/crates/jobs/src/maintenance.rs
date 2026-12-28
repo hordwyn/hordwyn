@@ -9,10 +9,10 @@ use chrono::{DateTime, Utc};
 
 use crate::{PgQueue, QueueError};
 
-/// Job kinds a worker still claims in maintenance mode. Empty today. This is the hook for
-/// the dry runs of the task executor (#34, `docs/design/task-executor.md` Q7): a kind that
-/// only reads may be listed here, and nothing else changes in the claim.
-pub const RUNS_IN_MAINTENANCE: &[&str] = &[];
+/// Job kinds a worker still claims in maintenance mode: the dry runs of the task executor
+/// (#34, `docs/design/task-executor.md` Q7), which only read (their run record is the only
+/// write). Nothing else changes in the claim.
+pub const RUNS_IN_MAINTENANCE: &[&str] = &[crate::tasks::DRY_RUN_JOB];
 
 /// Who switched maintenance mode on, and when.
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -2891,6 +2891,7 @@ dependencies = [
  "chrono",
  "croner",
  "fastrand",
+ "serde",
  "serde_json",
  "sqlx",
  "store-pg",

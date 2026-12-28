@@ -6,6 +6,7 @@ pg_trgm
 == domain constraints
 == tables
 admin_audit r
+admin_task_runs r
 assets r
 auth_sessions r
 book_edition_ids r
@@ -103,6 +104,28 @@ admin_audit.target_id text
 admin_audit.detail jsonb not null default '{}'::jsonb
 admin_audit.client_addr text
 admin_audit.request_id text
+admin_task_runs.id uuid not null
+admin_task_runs.task text not null
+admin_task_runs.args jsonb not null default '{}'::jsonb
+admin_task_runs.apply boolean not null
+admin_task_runs.dry_run_of uuid
+admin_task_runs.state text not null default 'queued'::text
+admin_task_runs.actor_kind text not null
+admin_task_runs.actor_id uuid
+admin_task_runs.actor_name text
+admin_task_runs.job_id uuid
+admin_task_runs.phase text
+admin_task_runs.done_count integer
+admin_task_runs.total_count integer
+admin_task_runs.log jsonb not null default '[]'::jsonb
+admin_task_runs.result jsonb
+admin_task_runs.error text
+admin_task_runs.cancel_requested boolean not null default false
+admin_task_runs.cancelled_by text
+admin_task_runs.created_at timestamp with time zone not null default now()
+admin_task_runs.started_at timestamp with time zone
+admin_task_runs.updated_at timestamp with time zone not null default now()
+admin_task_runs.finished_at timestamp with time zone
 assets.id uuid not null
 assets.kind text not null
 assets.source_url text
@@ -754,6 +777,21 @@ admin_audit admin_audit_at_not_null NOT NULL at
 admin_audit admin_audit_detail_not_null NOT NULL detail
 admin_audit admin_audit_id_not_null NOT NULL id
 admin_audit admin_audit_pkey PRIMARY KEY (id)
+admin_task_runs admin_task_runs_actor_id_fkey FOREIGN KEY (actor_id) REFERENCES users(id) ON DELETE SET NULL
+admin_task_runs admin_task_runs_actor_kind_check CHECK ((actor_kind = ANY (ARRAY['user'::text, 'cli'::text])))
+admin_task_runs admin_task_runs_actor_kind_not_null NOT NULL actor_kind
+admin_task_runs admin_task_runs_apply_not_null NOT NULL apply
+admin_task_runs admin_task_runs_args_not_null NOT NULL args
+admin_task_runs admin_task_runs_cancel_requested_not_null NOT NULL cancel_requested
+admin_task_runs admin_task_runs_created_at_not_null NOT NULL created_at
+admin_task_runs admin_task_runs_dry_run_of_fkey FOREIGN KEY (dry_run_of) REFERENCES admin_task_runs(id) ON DELETE SET NULL
+admin_task_runs admin_task_runs_id_not_null NOT NULL id
+admin_task_runs admin_task_runs_log_not_null NOT NULL log
+admin_task_runs admin_task_runs_pkey PRIMARY KEY (id)
+admin_task_runs admin_task_runs_state_check CHECK ((state = ANY (ARRAY['queued'::text, 'running'::text, 'done'::text, 'failed'::text, 'cancelled'::text])))
+admin_task_runs admin_task_runs_state_not_null NOT NULL state
+admin_task_runs admin_task_runs_task_not_null NOT NULL task
+admin_task_runs admin_task_runs_updated_at_not_null NOT NULL updated_at
 assets assets_created_at_not_null NOT NULL created_at
 assets assets_failed_not_null NOT NULL failed
 assets assets_hash_key UNIQUE (hash)
@@ -1465,6 +1503,7 @@ users users_username_not_null NOT NULL username
 CREATE INDEX admin_audit_action ON public.admin_audit USING btree (action, at DESC)
 CREATE INDEX admin_audit_actor ON public.admin_audit USING btree (actor_id, at DESC)
 CREATE INDEX admin_audit_at ON public.admin_audit USING btree (at DESC, id DESC)
+CREATE INDEX admin_task_runs_recent ON public.admin_task_runs USING btree (created_at DESC)
 CREATE INDEX auth_sessions_expiry ON public.auth_sessions USING btree (expires_at)
 CREATE INDEX auth_sessions_oidc_sid ON public.auth_sessions USING btree (provider_id, oidc_sid) WHERE (oidc_sid IS NOT NULL)
 CREATE INDEX auth_sessions_user ON public.auth_sessions USING btree (user_id)
@@ -1492,6 +1531,7 @@ CREATE INDEX integration_connections_user ON public.integration_connections USIN
 CREATE INDEX integrations_user ON public.integrations USING btree (user_id)
 CREATE INDEX jobs_ready ON public.jobs USING btree (lane, priority DESC, run_at) WHERE (state = 'queued'::text)
 CREATE INDEX jobs_running ON public.jobs USING btree (locked_until) WHERE (state = 'running'::text)
+CREATE INDEX jobs_task_run ON public.jobs USING btree (((payload ->> 'task_run'::text))) WHERE (payload ? 'task_run'::text)
 CREATE INDEX library_entries_completed ON public.library_entries USING btree (user_id, completed_at) WHERE ((completed_at IS NOT NULL) OR completed_undated)
 CREATE INDEX library_entries_item ON public.library_entries USING btree (item_id)
 CREATE INDEX library_entries_kind_status ON public.library_entries USING btree (user_id, kind, status)
@@ -1531,6 +1571,8 @@ CREATE INDEX stored_objects_uploads ON public.stored_objects USING btree (owner_
 CREATE INDEX totp_recovery_codes_user ON public.totp_recovery_codes USING btree (user_id)
 CREATE INDEX user_item_titles_item ON public.user_item_titles USING btree (item_id)
 CREATE UNIQUE INDEX admin_audit_pkey ON public.admin_audit USING btree (id)
+CREATE UNIQUE INDEX admin_task_runs_one_active ON public.admin_task_runs USING btree ((true)) WHERE (state = ANY (ARRAY['queued'::text, 'running'::text]))
+CREATE UNIQUE INDEX admin_task_runs_pkey ON public.admin_task_runs USING btree (id)
 CREATE UNIQUE INDEX assets_hash_key ON public.assets USING btree (hash)
 CREATE UNIQUE INDEX assets_pkey ON public.assets USING btree (id)
 CREATE UNIQUE INDEX assets_source_url_key ON public.assets USING btree (source_url)
@@ -1831,6 +1873,7 @@ stats_dirty_gen bigint start 1 min 1 max 9223372036854775807 by 1 cycle false ca
 == policies
 == rows
 admin_audit 0 d41d8cd98f00b204e9800998ecf8427e
+admin_task_runs 0 d41d8cd98f00b204e9800998ecf8427e
 assets 0 d41d8cd98f00b204e9800998ecf8427e
 auth_sessions 0 d41d8cd98f00b204e9800998ecf8427e
 book_edition_ids 0 d41d8cd98f00b204e9800998ecf8427e
