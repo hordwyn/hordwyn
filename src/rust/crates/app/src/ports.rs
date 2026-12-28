@@ -621,6 +621,97 @@ pub trait ListRepo: Send + Sync {
     async fn instance_visible(&self) -> RepoResult<Vec<List>>;
 }
 
+/// What comes out on a day (#30): an episode, a season without stored episode dates, or an
+/// item's own release date (a movie, a game, a book).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum ReleaseWhat {
+    Episode { season: u32, number: u32 },
+    Season { season: u32 },
+    Item,
+}
+
+/// One release of an item a person tracks ([`PlanRepo::releases`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReleaseRow {
+    pub item: ItemId,
+    pub date: chrono::NaiveDate,
+    pub what: ReleaseWhat,
+    /// The person's library status; `None`: only on one of their own lists.
+    pub status: Option<Status>,
+}
+
+/// A stored "Because you rated" suggestion (T7).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Suggestion {
+    pub item: ItemId,
+    /// The rated item it was recommended for, and that rating (0..=100).
+    pub seed: ItemId,
+    pub seed_rating: u8,
+    /// Order within the person's suggestions (0 first).
+    pub rank: u32,
+    pub fetched_at: Timestamp,
+}
+
+/// Coming up, suggestions and the calendar feed (package H: #29, #30, #39). "Tracked"
+/// (review X-10): a person's library entries that are not Dropped, and the items of their
+/// own lists that are not in their library.
+#[async_trait]
+pub trait PlanRepo: Send + Sync {
+    /// The releases of the items `user` tracks from `from` to `to` (both included), by date.
+    async fn releases(
+        &self,
+        user: UserId,
+        from: chrono::NaiveDate,
+        to: chrono::NaiveDate,
+    ) -> RepoResult<Vec<ReleaseRow>>;
+    /// Items tracked by anybody whose dates may move, not fetched since `fetched_before`
+    /// (the weekly refresh, #30): shows whose airing status is known and not ended or
+    /// canceled, and movies without a release date or with one from `today` on. The longest
+    /// unfetched first, at most `limit`.
+    async fn dates_to_refresh(
+        &self,
+        today: chrono::NaiveDate,
+        fetched_before: Timestamp,
+        limit: u32,
+    ) -> RepoResult<Vec<ItemId>>;
+    /// The users who track `item`.
+    async fn users_tracking(&self, item: ItemId) -> RepoResult<Vec<UserId>>;
+    /// Items whose stored release date differs from the one last seen: `(item, seen, now)`.
+    async fn moved_release_dates(
+        &self,
+    ) -> RepoResult<Vec<(ItemId, chrono::NaiveDate, chrono::NaiveDate)>>;
+    /// Remember the release date of every tracked item with one from `today` on (and forget
+    /// dates more than 30 days past). Returns the rows written.
+    async fn see_release_dates(&self, today: chrono::NaiveDate, at: Timestamp) -> RepoResult<u64>;
+
+    /// Replace every stored suggestion of `user`.
+    async fn put_suggestions(&self, user: UserId, rows: &[Suggestion]) -> RepoResult<()>;
+    /// The stored suggestions of `user`, by rank.
+    async fn suggestions(&self, user: UserId) -> RepoResult<Vec<Suggestion>>;
+    /// "Not interested" (`true`) or its undo (`false`).
+    async fn set_dismissed(
+        &self,
+        user: UserId,
+        item: ItemId,
+        dismissed: bool,
+        at: Timestamp,
+    ) -> RepoResult<()>;
+    /// The items `user` is not interested in, most recent first.
+    async fn dismissed(&self, user: UserId) -> RepoResult<Vec<ItemId>>;
+
+    /// Set (`Some`) or remove (`None`) the SHA-256 of the person's calendar feed address.
+    async fn set_calendar_feed(
+        &self,
+        user: UserId,
+        token_hash: Option<&str>,
+        at: Timestamp,
+    ) -> RepoResult<()>;
+    /// The person whose feed address has this SHA-256.
+    async fn calendar_feed_user(&self, token_hash: &str) -> RepoResult<Option<UserId>>;
+    /// When the person's feed address was made; `None`: no feed.
+    async fn calendar_feed_since(&self, user: UserId) -> RepoResult<Option<Timestamp>>;
+}
+
 #[async_trait]
 pub trait SessionRepo: Send + Sync {
     async fn insert(&self, s: &Session) -> RepoResult<()>;

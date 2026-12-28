@@ -27,7 +27,8 @@ async fn importing_twice_on_postgres_creates_no_duplicates() {
         progress: store.clone(),
         reviews: store.clone(),
         lists: store.clone(),
-        sessions: store,
+        sessions: store.clone(),
+        plan: store,
     };
     let user = t
         .app
@@ -93,7 +94,8 @@ async fn setup() -> Option<(Importer, domain::user::Actor, sqlx::PgPool)> {
         progress: store.clone(),
         reviews: store.clone(),
         lists: store.clone(),
-        sessions: store,
+        sessions: store.clone(),
+        plan: store,
     };
     let user = t
         .app

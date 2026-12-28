@@ -16,6 +16,7 @@ mod error;
 mod game_groups;
 mod goals;
 mod library;
+mod list_copies;
 mod lists;
 mod manual;
 mod next_step;
@@ -60,6 +61,7 @@ pub use error::{AppError, AppResult};
 pub use game_groups::{GameGroupInput, GameGroupView};
 pub use goals::{ComparePair, GoalProgress, NewGoal, YearCompare, same_day_last_year};
 pub use library::{MAX_EARLIER_PASSES, UNDO_WINDOW_HOURS, last_view_language};
+pub use list_copies::{NewList, NextInOrder, OriginCompare};
 pub use manual::{
     ItemDetails, MAX_COVER_URL_CHARS, MAX_TITLED, MAX_YEARS_AHEAD, checked_cover_url,
 };
@@ -81,7 +83,7 @@ use domain::hlc::Hlc;
 use ports::{
     AppEvent, CatalogRepo, Clock, CompanionRepo, EditionRepo, EventBus, IdGen, InviteRepo,
     JobQueue, KindCatalog, LibraryRepo, LinkRequestRepo, ListRepo, Notification, Notifications,
-    ProgressRepo, ReviewRepo, SessionRepo, UserRepo,
+    PlanRepo, ProgressRepo, ReviewRepo, SessionRepo, UserRepo,
 };
 
 /// How far ahead of the server clock a client's HLC stamp may be (5 minutes).
@@ -101,6 +103,7 @@ pub struct Repos {
     pub reviews: Arc<dyn ReviewRepo>,
     pub lists: Arc<dyn ListRepo>,
     pub sessions: Arc<dyn SessionRepo>,
+    pub plan: Arc<dyn PlanRepo>,
 }
 
 /// The application core: use-cases over ports.

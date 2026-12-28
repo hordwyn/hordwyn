@@ -79,6 +79,28 @@
             "name": "updated_at"
           }
         }
+      },
+      {
+        "ordinal": 7,
+        "name": "numbered",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "lists",
+            "name": "numbered"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "origin",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "lists",
+            "name": "origin"
+          }
+        }
       }
     ],
     "parameters": {
@@ -93,7 +115,9 @@
       true,
       false,
       false,
-      false
+      false,
+      false,
+      true
     ]
   },
   "hash": "274eeeda0c73952c526cdc058cc0a30c9f789b3bd19bdad1d93dfe88fc4bfa33"

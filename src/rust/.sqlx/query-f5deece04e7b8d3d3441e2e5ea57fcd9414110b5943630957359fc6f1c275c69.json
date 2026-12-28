@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM release_dates_seen WHERE release_date < $1::date - 30",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Date"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f5deece04e7b8d3d3441e2e5ea57fcd9414110b5943630957359fc6f1c275c69"
+}

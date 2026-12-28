@@ -60,6 +60,7 @@ impl TestEnv {
                 reviews: store.clone(),
                 lists: store.clone(),
                 sessions: store.clone(),
+                plan: store.clone(),
             },
             kinds,
             clock: clock.clone(),

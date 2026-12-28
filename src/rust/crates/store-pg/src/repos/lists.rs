@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use app::ports::{ListRepo, RepoError};
 use async_trait::async_trait;
 use domain::ids::{ItemId, ListId, UserId};
-use domain::list::{List, ListItem};
+use domain::list::{List, ListItem, UnresolvedItem};
 use sqlx::{Postgres, Transaction};
 
 use crate::conv::{json, to_json};
@@ -18,6 +18,8 @@ struct ListRow {
     visibility: serde_json::Value,
     created_at: chrono::DateTime<chrono::Utc>,
     updated_at: chrono::DateTime<chrono::Utc>,
+    numbered: bool,
+    origin: Option<serde_json::Value>,
 }
 
 impl PgStore {
@@ -25,7 +27,7 @@ impl PgStore {
         let ids: Vec<uuid::Uuid> = rows.iter().map(|r| r.id).collect();
         let mut items: HashMap<uuid::Uuid, Vec<ListItem>> = HashMap::new();
         for r in sqlx::query!(
-            "SELECT list_id, item_id, note, added_at FROM list_items
+            "SELECT list_id, item_id, note, added_at, optional FROM list_items
              WHERE list_id = ANY($1) ORDER BY list_id, position",
             &ids
         )
@@ -37,7 +39,30 @@ impl PgStore {
                 item_id: ItemId(r.item_id),
                 note: r.note,
                 added_at: r.added_at,
+                optional: r.optional,
             });
+        }
+        let mut unresolved: HashMap<uuid::Uuid, Vec<UnresolvedItem>> = HashMap::new();
+        for r in sqlx::query!(
+            "SELECT list_id, kind, title, year, ids, note, optional FROM list_unresolved
+             WHERE list_id = ANY($1) ORDER BY list_id, position",
+            &ids
+        )
+        .fetch_all(&self.pool)
+        .await
+        .map_err(be)?
+        {
+            unresolved
+                .entry(r.list_id)
+                .or_default()
+                .push(UnresolvedItem {
+                    kind: r.kind,
+                    title: r.title,
+                    year: r.year,
+                    ids: r.ids,
+                    note: r.note,
+                    optional: r.optional,
+                });
         }
         rows.into_iter()
             .map(|r| {
@@ -48,6 +73,9 @@ impl PgStore {
                     description: r.description,
                     visibility: json("visibility", r.visibility)?,
                     items: items.remove(&r.id).unwrap_or_default(),
+                    numbered: r.numbered,
+                    origin: r.origin.map(|o| json("origin", o)).transpose()?,
+                    unresolved: unresolved.remove(&r.id).unwrap_or_default(),
                     created_at: r.created_at,
                     updated_at: r.updated_at,
                 })
@@ -58,17 +86,21 @@ impl PgStore {
 
 async fn write_list(tx: &mut Transaction<'static, Postgres>, l: &List) -> Res<()> {
     sqlx::query!(
-        "INSERT INTO lists (id, owner_id, name, description, visibility, created_at, updated_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)
+        "INSERT INTO lists (id, owner_id, name, description, visibility, created_at, updated_at,
+             numbered, origin)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
          ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, description = EXCLUDED.description,
-             visibility = EXCLUDED.visibility, updated_at = EXCLUDED.updated_at",
+             visibility = EXCLUDED.visibility, updated_at = EXCLUDED.updated_at,
+             numbered = EXCLUDED.numbered, origin = EXCLUDED.origin",
         l.id.0,
         l.owner.0,
         l.name,
         l.description,
         to_json(&l.visibility)?,
         l.created_at,
-        l.updated_at
+        l.updated_at,
+        l.numbered,
+        l.origin.as_ref().map(to_json).transpose()?
     )
     .execute(&mut **tx)
     .await
@@ -80,12 +112,36 @@ async fn write_list(tx: &mut Transaction<'static, Postgres>, l: &List) -> Res<()
     for (pos, it) in l.items.iter().enumerate() {
         let pos = i32::try_from(pos).map_err(|_| RepoError::Backend("list too long".into()))?;
         sqlx::query!(
-            "INSERT INTO list_items (list_id, item_id, position, note, added_at) VALUES ($1, $2, $3, $4, $5)",
+            "INSERT INTO list_items (list_id, item_id, position, note, added_at, optional)
+             VALUES ($1, $2, $3, $4, $5, $6)",
             l.id.0,
             it.item_id.0,
             pos,
             it.note,
-            it.added_at
+            it.added_at,
+            it.optional
+        )
+        .execute(&mut **tx)
+        .await
+        .map_err(be)?;
+    }
+    sqlx::query!("DELETE FROM list_unresolved WHERE list_id = $1", l.id.0)
+        .execute(&mut **tx)
+        .await
+        .map_err(be)?;
+    for (pos, u) in l.unresolved.iter().enumerate() {
+        let pos = i32::try_from(pos).map_err(|_| RepoError::Backend("list too long".into()))?;
+        sqlx::query!(
+            "INSERT INTO list_unresolved (list_id, position, kind, title, year, ids, note, optional)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+            l.id.0,
+            pos,
+            u.kind,
+            u.title,
+            u.year,
+            &u.ids,
+            u.note,
+            u.optional
         )
         .execute(&mut **tx)
         .await

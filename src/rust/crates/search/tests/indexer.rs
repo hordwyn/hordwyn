@@ -40,7 +40,8 @@ async fn outbox_rows_become_documents_per_user() {
         progress: store.clone(),
         reviews: store.clone(),
         lists: store.clone(),
-        sessions: store,
+        sessions: store.clone(),
+        plan: store,
     };
     let app = t.app.clone();
     let anna = app
@@ -143,7 +144,8 @@ async fn other_titles_season_names_and_own_titles_are_searchable() {
         progress: store.clone(),
         reviews: store.clone(),
         lists: store.clone(),
-        sessions: store,
+        sessions: store.clone(),
+        plan: store,
     };
     let app = t.app.clone();
     let anna = app

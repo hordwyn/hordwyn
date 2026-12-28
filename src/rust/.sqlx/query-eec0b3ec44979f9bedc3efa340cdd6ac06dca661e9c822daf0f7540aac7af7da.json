@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT c.id FROM catalog_items c\n               WHERE (c.fetched_at IS NULL OR c.fetched_at < $2)\n                 AND EXISTS (SELECT 1 FROM external_ids x WHERE x.item_id = c.id)\n                 AND (EXISTS (SELECT 1 FROM library_entries e\n                              WHERE e.item_id = c.id AND e.status <> 'dropped')\n                      OR EXISTS (SELECT 1 FROM list_items li WHERE li.item_id = c.id))\n                 AND ((c.kind = 'show' AND c.attributes ->> 'airing_status' IS NOT NULL\n                       AND c.attributes ->> 'airing_status' NOT IN ('ended', 'canceled', 'cancelled'))\n                      OR (c.kind = 'movie' AND (c.attributes ->> 'release_date' IS NULL\n                                                OR c.attributes ->> 'release_date' >= $1)))\n               ORDER BY c.fetched_at NULLS FIRST, c.id LIMIT $3",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "catalog_items",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Timestamptz",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "eec0b3ec44979f9bedc3efa340cdd6ac06dca661e9c822daf0f7540aac7af7da"
+}

@@ -289,6 +289,7 @@ impl App {
                         item_id: e.item_id,
                         note: None,
                         added_at: self.now(),
+                        optional: false,
                     });
                     if added {
                         plan.items.push(e.item_id);

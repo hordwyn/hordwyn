@@ -62,6 +62,14 @@ pub struct State {
     pub fail_session_once: std::collections::HashSet<SessionId>,
     /// Single reads of a session and of one item's history, counted (statement budgets).
     pub single_reads: usize,
+    /// Stored suggestions per person (package H).
+    pub suggestions: HashMap<UserId, Vec<app::ports::Suggestion>>,
+    /// "Not interested", per person and item, with when.
+    pub dismissals: HashMap<(UserId, ItemId), domain::Timestamp>,
+    /// Calendar feed address hashes per person, with when they were made.
+    pub calendar_feeds: HashMap<UserId, (String, domain::Timestamp)>,
+    /// The release dates the notice job saw last.
+    pub release_seen: HashMap<ItemId, chrono::NaiveDate>,
 }
 
 #[derive(Default)]
@@ -137,6 +145,9 @@ impl UserRepo for MemStore {
         s.item_watchers.retain(|(_, u), _| *u != id);
         s.game_groups.retain(|_, g| g.owner != id);
         s.lists.retain(|_, l| l.owner != id);
+        s.suggestions.remove(&id);
+        s.dismissals.retain(|(u, _), _| *u != id);
+        s.calendar_feeds.remove(&id);
         s.sessions.retain(|_, x| x.owner != id);
         s.link_requests.retain(|_, r| r.from != id && r.to != id);
         s.share_offers.retain(|(r, x), _| *r != id && *x != id);
@@ -472,7 +483,8 @@ impl CatalogRepo for MemStore {
                 .any(|l| l.items.iter().any(|i| i.item_id == id))
             || s.sessions.values().any(|x| x.item_id == id)
             || s.progress.iter().any(|x| x.item_id == id)
-            || s.reviews.values().any(|x| x.item_id == id);
+            || s.reviews.values().any(|x| x.item_id == id)
+            || s.dismissals.keys().any(|(_, item)| *item == id);
         if referenced {
             return Ok(app::ports::Removal::Kept);
         }
@@ -483,6 +495,10 @@ impl CatalogRepo for MemStore {
         s.expired_at.remove(&id);
         s.episodes.remove(&id);
         s.item_watchers.retain(|(item, _), _| *item != id);
+        for rows in s.suggestions.values_mut() {
+            rows.retain(|r| r.item != id && r.seed != id);
+        }
+        s.release_seen.remove(&id);
         Ok(app::ports::Removal::Deleted {
             cover_asset: item.cover_asset,
         })
@@ -1640,4 +1656,298 @@ fn order(
         _ => Ordering::Equal,
     };
     dir(keys.then_with(|| a_id.cmp(&b_id)))
+}
+
+/// A date attribute of an item (`release_date`, else `published`).
+fn release_date_of(item: &CatalogItem) -> Option<chrono::NaiveDate> {
+    ["release_date", "published"].iter().find_map(|k| {
+        item.attributes
+            .get(*k)
+            .and_then(|v| v.as_str())
+            .and_then(|s| chrono::NaiveDate::parse_from_str(s, "%Y-%m-%d").ok())
+    })
+}
+
+impl State {
+    /// `(item, library status)` of what `user` tracks (see [`app::ports::PlanRepo`]).
+    fn tracked(&self, user: UserId) -> Vec<(ItemId, Option<Status>)> {
+        let mut out: Vec<(ItemId, Option<Status>)> = self
+            .library
+            .values()
+            .filter(|e| e.user_id == user && e.status.value.as_str() != Status::DROPPED)
+            .map(|e| (e.item_id, Some(e.status.value.clone())))
+            .collect();
+        for l in self.lists.values().filter(|l| l.owner == user) {
+            for i in &l.items {
+                let in_library = self
+                    .library
+                    .values()
+                    .any(|e| e.user_id == user && e.item_id == i.item_id);
+                if !in_library && !out.iter().any(|(id, _)| *id == i.item_id) {
+                    out.push((i.item_id, None));
+                }
+            }
+        }
+        out
+    }
+
+    fn tracked_by_anybody(&self, item: ItemId) -> bool {
+        self.library
+            .values()
+            .any(|e| e.item_id == item && e.status.value.as_str() != Status::DROPPED)
+            || self
+                .lists
+                .values()
+                .any(|l| l.items.iter().any(|i| i.item_id == item))
+    }
+}
+
+#[async_trait]
+impl app::ports::PlanRepo for MemStore {
+    async fn releases(
+        &self,
+        user: UserId,
+        from: chrono::NaiveDate,
+        to: chrono::NaiveDate,
+    ) -> RepoResult<Vec<app::ports::ReleaseRow>> {
+        use app::ports::{ReleaseRow, ReleaseWhat};
+        let s = self.state();
+        let within = |d: chrono::NaiveDate| d >= from && d <= to;
+        let mut out = Vec::new();
+        for (item_id, status) in s.tracked(user) {
+            let Some(item) = s.catalog.get(&item_id) else {
+                continue;
+            };
+            let seasons = s.episodes.get(&item_id);
+            for season in seasons.into_iter().flat_map(|m| m.values()) {
+                for e in &season.episodes {
+                    if let Some(d) = e.air_date.filter(|d| within(*d)) {
+                        out.push(ReleaseRow {
+                            item: item_id,
+                            date: d,
+                            what: ReleaseWhat::Episode {
+                                season: e.season,
+                                number: e.number,
+                            },
+                            status: status.clone(),
+                        });
+                    }
+                }
+            }
+            if let Some(list) = item.attributes.get("seasons").and_then(|v| v.as_array()) {
+                for x in list {
+                    let number = x
+                        .get("number")
+                        .and_then(serde_json::Value::as_u64)
+                        .and_then(|n| u32::try_from(n).ok());
+                    let date = x
+                        .get("air_date")
+                        .and_then(|v| v.as_str())
+                        .and_then(|d| chrono::NaiveDate::parse_from_str(d, "%Y-%m-%d").ok());
+                    let (Some(number), Some(date)) = (number, date) else {
+                        continue;
+                    };
+                    let dated = seasons
+                        .and_then(|m| m.get(&number))
+                        .is_some_and(|x| x.episodes.iter().any(|e| e.air_date.is_some()));
+                    if within(date) && !dated {
+                        out.push(ReleaseRow {
+                            item: item_id,
+                            date,
+                            what: ReleaseWhat::Season { season: number },
+                            status: status.clone(),
+                        });
+                    }
+                }
+            }
+            if let Some(d) = release_date_of(item).filter(|d| within(*d)) {
+                out.push(ReleaseRow {
+                    item: item_id,
+                    date: d,
+                    what: ReleaseWhat::Item,
+                    status: status.clone(),
+                });
+            }
+        }
+        out.sort_by_key(|r| (r.date, r.item, r.what));
+        Ok(out)
+    }
+
+    async fn dates_to_refresh(
+        &self,
+        today: chrono::NaiveDate,
+        fetched_before: domain::Timestamp,
+        limit: u32,
+    ) -> RepoResult<Vec<ItemId>> {
+        let s = self.state();
+        let mut due: Vec<&CatalogItem> = s
+            .catalog
+            .values()
+            .filter(|c| c.fetched_at.is_none_or(|f| f < fetched_before))
+            .filter(|c| !c.external_ids.is_empty() && s.tracked_by_anybody(c.id))
+            .filter(|c| match c.kind.as_str() {
+                "show" => c
+                    .attributes
+                    .get("airing_status")
+                    .and_then(|v| v.as_str())
+                    .is_some_and(|a| !matches!(a, "ended" | "canceled" | "cancelled")),
+                "movie" => c
+                    .attributes
+                    .get("release_date")
+                    .and_then(|v| v.as_str())
+                    .is_none_or(|d| d >= today.format("%Y-%m-%d").to_string().as_str()),
+                _ => false,
+            })
+            .collect();
+        due.sort_by_key(|c| (c.fetched_at, c.id));
+        Ok(due.into_iter().take(limit as usize).map(|c| c.id).collect())
+    }
+
+    async fn users_tracking(&self, item: ItemId) -> RepoResult<Vec<UserId>> {
+        let s = self.state();
+        let mut users: Vec<UserId> = s
+            .users
+            .keys()
+            .copied()
+            .filter(|u| s.tracked(*u).iter().any(|(i, _)| *i == item))
+            .collect();
+        users.sort();
+        Ok(users)
+    }
+
+    async fn moved_release_dates(
+        &self,
+    ) -> RepoResult<Vec<(ItemId, chrono::NaiveDate, chrono::NaiveDate)>> {
+        let s = self.state();
+        let mut out: Vec<_> = s
+            .release_seen
+            .iter()
+            .filter_map(|(id, seen)| {
+                let now = s
+                    .catalog
+                    .get(id)?
+                    .attributes
+                    .get("release_date")?
+                    .as_str()
+                    .and_then(|d| chrono::NaiveDate::parse_from_str(d, "%Y-%m-%d").ok())?;
+                (now != *seen).then_some((*id, *seen, now))
+            })
+            .collect();
+        out.sort();
+        Ok(out)
+    }
+
+    async fn see_release_dates(
+        &self,
+        today: chrono::NaiveDate,
+        _at: domain::Timestamp,
+    ) -> RepoResult<u64> {
+        let mut s = self.state();
+        let dated: Vec<(ItemId, chrono::NaiveDate)> = s
+            .catalog
+            .values()
+            .filter_map(|c| {
+                let d = c
+                    .attributes
+                    .get("release_date")?
+                    .as_str()
+                    .and_then(|d| chrono::NaiveDate::parse_from_str(d, "%Y-%m-%d").ok())?;
+                (d >= today && s.tracked_by_anybody(c.id)).then_some((c.id, d))
+            })
+            .collect();
+        let mut written = 0;
+        for (id, d) in dated {
+            if s.release_seen.insert(id, d) != Some(d) {
+                written += 1;
+            }
+        }
+        s.release_seen
+            .retain(|_, d| *d >= today - chrono::Duration::days(30));
+        Ok(written)
+    }
+
+    async fn put_suggestions(
+        &self,
+        user: UserId,
+        rows: &[app::ports::Suggestion],
+    ) -> RepoResult<()> {
+        let mut kept: Vec<app::ports::Suggestion> = Vec::new();
+        for r in rows {
+            if !kept.iter().any(|k| k.item == r.item) {
+                kept.push(r.clone());
+            }
+        }
+        self.state().suggestions.insert(user, kept);
+        Ok(())
+    }
+
+    async fn suggestions(&self, user: UserId) -> RepoResult<Vec<app::ports::Suggestion>> {
+        let mut rows = self
+            .state()
+            .suggestions
+            .get(&user)
+            .cloned()
+            .unwrap_or_default();
+        rows.sort_by_key(|r| (r.rank, r.item));
+        Ok(rows)
+    }
+
+    async fn set_dismissed(
+        &self,
+        user: UserId,
+        item: ItemId,
+        dismissed: bool,
+        at: domain::Timestamp,
+    ) -> RepoResult<()> {
+        let mut s = self.state();
+        if dismissed {
+            s.dismissals.entry((user, item)).or_insert(at);
+        } else {
+            s.dismissals.remove(&(user, item));
+        }
+        Ok(())
+    }
+
+    async fn dismissed(&self, user: UserId) -> RepoResult<Vec<ItemId>> {
+        let s = self.state();
+        let mut rows: Vec<(domain::Timestamp, ItemId)> = s
+            .dismissals
+            .iter()
+            .filter(|((u, _), _)| *u == user)
+            .map(|((_, i), at)| (*at, *i))
+            .collect();
+        rows.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
+        Ok(rows.into_iter().map(|(_, i)| i).collect())
+    }
+
+    async fn set_calendar_feed(
+        &self,
+        user: UserId,
+        token_hash: Option<&str>,
+        at: domain::Timestamp,
+    ) -> RepoResult<()> {
+        let mut s = self.state();
+        match token_hash {
+            Some(h) => {
+                s.calendar_feeds.insert(user, (h.to_string(), at));
+            }
+            None => {
+                s.calendar_feeds.remove(&user);
+            }
+        }
+        Ok(())
+    }
+
+    async fn calendar_feed_user(&self, token_hash: &str) -> RepoResult<Option<UserId>> {
+        Ok(self
+            .state()
+            .calendar_feeds
+            .iter()
+            .find(|(_, (h, _))| h == token_hash)
+            .map(|(u, _)| *u))
+    }
+
+    async fn calendar_feed_since(&self, user: UserId) -> RepoResult<Option<domain::Timestamp>> {
+        Ok(self.state().calendar_feeds.get(&user).map(|(_, at)| *at))
+    }
 }

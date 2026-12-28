@@ -327,6 +327,7 @@ impl CatalogRepo for PgStore {
                  AND NOT EXISTS (SELECT 1 FROM sessions x WHERE x.item_id = c.id)
                  AND NOT EXISTS (SELECT 1 FROM progress_events x WHERE x.item_id = c.id)
                  AND NOT EXISTS (SELECT 1 FROM reviews x WHERE x.item_id = c.id)
+                 AND NOT EXISTS (SELECT 1 FROM suggestion_dismissals x WHERE x.item_id = c.id)
                RETURNING c.cover_asset"#,
             id.0
         )

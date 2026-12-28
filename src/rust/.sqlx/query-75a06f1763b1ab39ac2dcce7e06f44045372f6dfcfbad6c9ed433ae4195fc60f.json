@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO release_dates_seen (item_id, release_date, seen_at)\n               SELECT c.id, (c.attributes ->> 'release_date')::date, $2 FROM catalog_items c\n               WHERE c.attributes ->> 'release_date' ~ '^\\d{4}-\\d{2}-\\d{2}$'\n                 AND (c.attributes ->> 'release_date')::date >= $1\n                 AND (EXISTS (SELECT 1 FROM library_entries e\n                              WHERE e.item_id = c.id AND e.status <> 'dropped')\n                      OR EXISTS (SELECT 1 FROM list_items li WHERE li.item_id = c.id))\n               ON CONFLICT (item_id) DO UPDATE\n                 SET release_date = EXCLUDED.release_date, seen_at = EXCLUDED.seen_at\n                 WHERE release_dates_seen.release_date <> EXCLUDED.release_date",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Date",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "75a06f1763b1ab39ac2dcce7e06f44045372f6dfcfbad6c9ed433ae4195fc60f"
+}

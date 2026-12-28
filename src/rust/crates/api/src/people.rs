@@ -464,7 +464,9 @@ fn added((added, already): (u32, u32)) -> AddedDto {
 /// Unknown list or not visible to the caller.
 pub async fn add_list_to_library(s: &ApiState, a: Actor, id: &str) -> ApiResult<AddedDto> {
     Ok(added(
-        s.app.add_list_to_library(a, parse_id(id, ListId)?).await?,
+        s.app
+            .add_list_to_library(a, parse_id(id, ListId)?, None)
+            .await?,
     ))
 }
 
@@ -473,5 +475,7 @@ pub async fn add_list_to_library(s: &ApiState, a: Actor, id: &str) -> ApiResult<
 /// # Errors
 /// Unknown or revoked token.
 pub async fn add_shared_to_library(s: &ApiState, a: Actor, token: &str) -> ApiResult<AddedDto> {
-    Ok(added(s.app.add_shared_list_to_library(a, token).await?))
+    Ok(added(
+        s.app.add_shared_list_to_library(a, token, None).await?,
+    ))
 }

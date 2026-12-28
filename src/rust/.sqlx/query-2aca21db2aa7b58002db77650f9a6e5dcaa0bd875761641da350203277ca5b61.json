@@ -1,0 +1,60 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH tracked AS (\n                   SELECT e.item_id, e.status FROM library_entries e\n                   WHERE e.user_id = $1 AND e.status <> 'dropped'\n                   UNION\n                   SELECT li.item_id, NULL::text FROM list_items li JOIN lists l ON l.id = li.list_id\n                   WHERE l.owner_id = $1\n                     AND NOT EXISTS (SELECT 1 FROM library_entries e\n                                     WHERE e.user_id = $1 AND e.item_id = li.item_id)\n               ), dated AS (\n                   SELECT t.item_id, t.status, 0 AS what, ep.season, ep.number, ep.air_date AS day\n                   FROM tracked t JOIN catalog_episodes ep ON ep.item_id = t.item_id\n                   WHERE ep.air_date BETWEEN $2 AND $3\n                   UNION ALL\n                   SELECT t.item_id, t.status, 1, (s ->> 'number')::int, NULL::int,\n                          (s ->> 'air_date')::date\n                   FROM tracked t JOIN catalog_items c ON c.id = t.item_id\n                   CROSS JOIN LATERAL jsonb_array_elements(\n                       CASE WHEN jsonb_typeof(c.attributes -> 'seasons') = 'array'\n                            THEN c.attributes -> 'seasons' ELSE '[]'::jsonb END) s\n                   WHERE s ->> 'air_date' ~ '^\\d{4}-\\d{2}-\\d{2}$'\n                     AND (s ->> 'air_date')::date BETWEEN $2 AND $3\n                     AND NOT EXISTS (SELECT 1 FROM catalog_episodes ep\n                                     WHERE ep.item_id = t.item_id\n                                       AND ep.season = (s ->> 'number')::int\n                                       AND ep.air_date IS NOT NULL)\n                   UNION ALL\n                   SELECT t.item_id, t.status, 2, NULL::int, NULL::int, d.v::date\n                   FROM tracked t JOIN catalog_items c ON c.id = t.item_id\n                   CROSS JOIN LATERAL (SELECT COALESCE(c.attributes ->> 'release_date',\n                                                       c.attributes ->> 'published') AS v) d\n                   WHERE d.v ~ '^\\d{4}-\\d{2}-\\d{2}$' AND d.v::date BETWEEN $2 AND $3\n               )\n               SELECT item_id AS \"item_id!\", status, what AS \"what!\", season, number, day AS \"day!\"\n               FROM dated ORDER BY day, item_id, what, season, number",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "item_id!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "status",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "what!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "season",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "number",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "day!",
+        "type_info": "Date",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Date",
+        "Date"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "2aca21db2aa7b58002db77650f9a6e5dcaa0bd875761641da350203277ca5b61"
+}

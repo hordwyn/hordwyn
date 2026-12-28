@@ -27,6 +27,9 @@ impl App {
             description,
             visibility,
             items: Vec::new(),
+            numbered: false,
+            origin: None,
+            unresolved: Vec::new(),
             created_at: now,
             updated_at: now,
         };
@@ -165,32 +168,58 @@ impl App {
         Ok(lists)
     }
 
-    /// "Add all to my library" on a list the actor may read: returns how many were added and
-    /// how many were there already.
+    /// "Add to my library" on a list the actor may read (T2): `only` the ticked items of
+    /// the checklist (each must be on the list), or every item when `None`. The added items
+    /// are Planned. Returns how many were added and how many were there already.
     ///
     /// # Errors
-    /// Unknown list or not visible to the actor.
-    pub async fn add_list_to_library(&self, actor: Actor, id: ListId) -> AppResult<(u32, u32)> {
+    /// Unknown list, not visible to the actor, or an item that is not on the list.
+    pub async fn add_list_to_library(
+        &self,
+        actor: Actor,
+        id: ListId,
+        only: Option<&[ItemId]>,
+    ) -> AppResult<(u32, u32)> {
         let list = self.list(actor, id).await?;
-        self.add_all(actor, &list).await
+        self.add_all(actor, &list, only).await
     }
 
     /// [`App::add_list_to_library`] for a link-shared list, by its token.
     ///
     /// # Errors
-    /// Unknown or revoked token.
+    /// Unknown or revoked token, or an item that is not on the list.
     pub async fn add_shared_list_to_library(
         &self,
         actor: Actor,
         token: &str,
+        only: Option<&[ItemId]>,
     ) -> AppResult<(u32, u32)> {
         let list = self.list_by_token(token).await?;
-        self.add_all(actor, &list).await
+        self.add_all(actor, &list, only).await
     }
 
-    async fn add_all(&self, actor: Actor, list: &List) -> AppResult<(u32, u32)> {
+    async fn add_all(
+        &self,
+        actor: Actor,
+        list: &List,
+        only: Option<&[ItemId]>,
+    ) -> AppResult<(u32, u32)> {
+        if let Some(only) = only
+            && let Some(stray) = only
+                .iter()
+                .find(|id| !list.items.iter().any(|i| i.item_id == **id))
+        {
+            return Err(domain::DomainError::invalid(
+                "item_ids",
+                format!("item {stray} is not on the list"),
+            )
+            .into());
+        }
         let (mut added, mut there) = (0, 0);
         for i in &list.items {
+            if only.is_some_and(|o| !o.contains(&i.item_id)) {
+                continue;
+            }
             if self
                 .repos
                 .library
@@ -277,12 +306,20 @@ impl App {
         note: Option<String>,
     ) -> AppResult<List> {
         let mut list = self.owned_list(actor, id).await?;
-        self.catalog_item(item_id).await?;
-        let added = list.add(ListItem {
+        let item = self.catalog_item(item_id).await?;
+        let mut added = list.add(ListItem {
             item_id,
             note,
             added_at: self.now(),
+            optional: false,
         });
+        // the item found by hand for an unresolved row of an imported file takes its place
+        let before = list.unresolved.len();
+        list.unresolved.retain(|u| {
+            !(u.kind == item.kind.as_str()
+                && u.title.trim().eq_ignore_ascii_case(item.title.trim()))
+        });
+        added |= list.unresolved.len() != before;
         if added {
             self.save_list(list).await
         } else {

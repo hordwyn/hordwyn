@@ -10,6 +10,7 @@ assets r
 auth_sessions r
 book_edition_ids r
 book_editions r
+calendar_feeds r
 catalog_episode_seasons r
 catalog_episode_titles r
 catalog_episodes r
@@ -40,6 +41,7 @@ jobs r
 library_entries r
 link_requests r
 list_items r
+list_unresolved r
 lists r
 notify_channels r
 notify_deliveries r
@@ -53,6 +55,7 @@ oidc_used_states r
 outbox r
 password_resets r
 progress_events r
+release_dates_seen r
 reviews r
 search_docs r
 secrets_keys r
@@ -72,6 +75,8 @@ stats_months r
 stats_users r
 storage_ops r
 stored_objects r
+suggestion_dismissals r
+suggestions r
 totp_recovery_codes r
 usage_funnel_daily r
 user_change_seq r
@@ -136,6 +141,9 @@ book_editions.cover_url text
 book_editions.provenance jsonb not null default '{}'::jsonb
 book_editions.created_at timestamp with time zone not null default now()
 book_editions.updated_at timestamp with time zone not null default now()
+calendar_feeds.user_id uuid not null
+calendar_feeds.token_hash text not null
+calendar_feeds.created_at timestamp with time zone not null
 catalog_episode_seasons.item_id uuid not null
 catalog_episode_seasons.season integer not null
 catalog_episode_seasons.connector text not null
@@ -383,6 +391,15 @@ list_items.item_id uuid not null
 list_items.position integer not null
 list_items.note text
 list_items.added_at timestamp with time zone not null
+list_items.optional boolean not null default false
+list_unresolved.list_id uuid not null
+list_unresolved.position integer not null
+list_unresolved.kind text not null
+list_unresolved.title text not null
+list_unresolved.year integer
+list_unresolved.ids text[] not null default '{}'::text[]
+list_unresolved.note text
+list_unresolved.optional boolean not null default false
 lists.id uuid not null
 lists.owner_id uuid not null
 lists.name text not null
@@ -390,6 +407,8 @@ lists.description text
 lists.visibility jsonb not null
 lists.created_at timestamp with time zone not null
 lists.updated_at timestamp with time zone not null
+lists.numbered boolean not null default false
+lists.origin jsonb
 notify_channels.id uuid not null
 notify_channels.user_id uuid not null
 notify_channels.name text not null
@@ -497,6 +516,9 @@ progress_events.client_op_id uuid
 progress_events.recorded_at timestamp with time zone not null default now()
 progress_events.status_change jsonb
 progress_events.undoes uuid
+release_dates_seen.item_id uuid not null
+release_dates_seen.release_date date not null
+release_dates_seen.seen_at timestamp with time zone not null
 reviews.id uuid not null
 reviews.user_id uuid not null
 reviews.item_id uuid not null
@@ -620,6 +642,15 @@ stored_objects.owner_id uuid
 stored_objects.asset_id uuid
 stored_objects.priority text not null
 stored_objects.last_accessed timestamp with time zone not null
+suggestion_dismissals.user_id uuid not null
+suggestion_dismissals.item_id uuid not null
+suggestion_dismissals.dismissed_at timestamp with time zone not null
+suggestions.user_id uuid not null
+suggestions.item_id uuid not null
+suggestions.seed_item_id uuid not null
+suggestions.seed_rating smallint not null
+suggestions.rank integer not null
+suggestions.fetched_at timestamp with time zone not null
 totp_recovery_codes.id uuid not null
 totp_recovery_codes.user_id uuid not null
 totp_recovery_codes.code_hash text not null
@@ -706,6 +737,12 @@ book_editions book_editions_pkey PRIMARY KEY (id)
 book_editions book_editions_provenance_not_null NOT NULL provenance
 book_editions book_editions_publishers_not_null NOT NULL publishers
 book_editions book_editions_updated_at_not_null NOT NULL updated_at
+calendar_feeds calendar_feeds_created_at_not_null NOT NULL created_at
+calendar_feeds calendar_feeds_pkey PRIMARY KEY (user_id)
+calendar_feeds calendar_feeds_token_hash_key UNIQUE (token_hash)
+calendar_feeds calendar_feeds_token_hash_not_null NOT NULL token_hash
+calendar_feeds calendar_feeds_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+calendar_feeds calendar_feeds_user_id_not_null NOT NULL user_id
 catalog_episode_seasons catalog_episode_seasons_connector_not_null NOT NULL connector
 catalog_episode_seasons catalog_episode_seasons_episode_count_check CHECK ((episode_count >= 0))
 catalog_episode_seasons catalog_episode_seasons_episode_count_not_null NOT NULL episode_count
@@ -971,11 +1008,21 @@ list_items list_items_item_id_fkey FOREIGN KEY (item_id) REFERENCES catalog_item
 list_items list_items_item_id_not_null NOT NULL item_id
 list_items list_items_list_id_fkey FOREIGN KEY (list_id) REFERENCES lists(id) ON DELETE CASCADE
 list_items list_items_list_id_not_null NOT NULL list_id
+list_items list_items_optional_not_null NOT NULL optional
 list_items list_items_pkey PRIMARY KEY (list_id, item_id)
 list_items list_items_position_not_null NOT NULL "position"
+list_unresolved list_unresolved_ids_not_null NOT NULL ids
+list_unresolved list_unresolved_kind_not_null NOT NULL kind
+list_unresolved list_unresolved_list_id_fkey FOREIGN KEY (list_id) REFERENCES lists(id) ON DELETE CASCADE
+list_unresolved list_unresolved_list_id_not_null NOT NULL list_id
+list_unresolved list_unresolved_optional_not_null NOT NULL optional
+list_unresolved list_unresolved_pkey PRIMARY KEY (list_id, "position")
+list_unresolved list_unresolved_position_not_null NOT NULL "position"
+list_unresolved list_unresolved_title_not_null NOT NULL title
 lists lists_created_at_not_null NOT NULL created_at
 lists lists_id_not_null NOT NULL id
 lists lists_name_not_null NOT NULL name
+lists lists_numbered_not_null NOT NULL numbered
 lists lists_owner_id_fkey FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE CASCADE
 lists lists_owner_id_not_null NOT NULL owner_id
 lists lists_pkey PRIMARY KEY (id)
@@ -1095,6 +1142,11 @@ progress_events progress_events_undoes_fkey FOREIGN KEY (undoes) REFERENCES prog
 progress_events progress_events_user_id_client_op_id_key UNIQUE (user_id, client_op_id)
 progress_events progress_events_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 progress_events progress_events_user_id_not_null NOT NULL user_id
+release_dates_seen release_dates_seen_item_id_fkey FOREIGN KEY (item_id) REFERENCES catalog_items(id) ON DELETE CASCADE
+release_dates_seen release_dates_seen_item_id_not_null NOT NULL item_id
+release_dates_seen release_dates_seen_pkey PRIMARY KEY (item_id)
+release_dates_seen release_dates_seen_release_date_not_null NOT NULL release_date
+release_dates_seen release_dates_seen_seen_at_not_null NOT NULL seen_at
 reviews reviews_body_not_null NOT NULL body
 reviews reviews_contains_spoilers_not_null NOT NULL contains_spoilers
 reviews reviews_created_at_not_null NOT NULL created_at
@@ -1231,6 +1283,22 @@ stored_objects stored_objects_priority_check CHECK ((priority = ANY (ARRAY['visi
 stored_objects stored_objects_priority_not_null NOT NULL priority
 stored_objects stored_objects_tier_check CHECK ((tier = ANY (ARRAY['pinned'::text, 'cache'::text])))
 stored_objects stored_objects_tier_not_null NOT NULL tier
+suggestion_dismissals suggestion_dismissals_dismissed_at_not_null NOT NULL dismissed_at
+suggestion_dismissals suggestion_dismissals_item_id_fkey FOREIGN KEY (item_id) REFERENCES catalog_items(id)
+suggestion_dismissals suggestion_dismissals_item_id_not_null NOT NULL item_id
+suggestion_dismissals suggestion_dismissals_pkey PRIMARY KEY (user_id, item_id)
+suggestion_dismissals suggestion_dismissals_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+suggestion_dismissals suggestion_dismissals_user_id_not_null NOT NULL user_id
+suggestions suggestions_fetched_at_not_null NOT NULL fetched_at
+suggestions suggestions_item_id_fkey FOREIGN KEY (item_id) REFERENCES catalog_items(id) ON DELETE CASCADE
+suggestions suggestions_item_id_not_null NOT NULL item_id
+suggestions suggestions_pkey PRIMARY KEY (user_id, item_id)
+suggestions suggestions_rank_not_null NOT NULL rank
+suggestions suggestions_seed_item_id_fkey FOREIGN KEY (seed_item_id) REFERENCES catalog_items(id) ON DELETE CASCADE
+suggestions suggestions_seed_item_id_not_null NOT NULL seed_item_id
+suggestions suggestions_seed_rating_not_null NOT NULL seed_rating
+suggestions suggestions_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+suggestions suggestions_user_id_not_null NOT NULL user_id
 totp_recovery_codes totp_recovery_codes_code_hash_not_null NOT NULL code_hash
 totp_recovery_codes totp_recovery_codes_created_at_not_null NOT NULL created_at
 totp_recovery_codes totp_recovery_codes_id_not_null NOT NULL id
@@ -1319,6 +1387,7 @@ CREATE INDEX link_requests_from ON public.link_requests USING btree (from_user) 
 CREATE INDEX link_requests_to ON public.link_requests USING btree (to_user) WHERE (state = 'pending'::text)
 CREATE INDEX list_items_item ON public.list_items USING btree (item_id)
 CREATE INDEX lists_instance ON public.lists USING btree (updated_at DESC) WHERE ((visibility ->> 'type'::text) = 'instance'::text)
+CREATE INDEX lists_origin ON public.lists USING btree (((origin ->> 'id'::text))) WHERE (origin IS NOT NULL)
 CREATE INDEX lists_owner ON public.lists USING btree (owner_id)
 CREATE INDEX notify_channels_user ON public.notify_channels USING btree (user_id)
 CREATE INDEX notify_deliveries_digest ON public.notify_deliveries USING btree (channel_id, state, due_at)
@@ -1354,6 +1423,8 @@ CREATE UNIQUE INDEX assets_source_url_key ON public.assets USING btree (source_u
 CREATE UNIQUE INDEX auth_sessions_pkey ON public.auth_sessions USING btree (token_hash)
 CREATE UNIQUE INDEX book_edition_ids_pkey ON public.book_edition_ids USING btree (source, value)
 CREATE UNIQUE INDEX book_editions_pkey ON public.book_editions USING btree (id)
+CREATE UNIQUE INDEX calendar_feeds_pkey ON public.calendar_feeds USING btree (user_id)
+CREATE UNIQUE INDEX calendar_feeds_token_hash_key ON public.calendar_feeds USING btree (token_hash)
 CREATE UNIQUE INDEX catalog_episode_seasons_pkey ON public.catalog_episode_seasons USING btree (item_id, season)
 CREATE UNIQUE INDEX catalog_episode_titles_pkey ON public.catalog_episode_titles USING btree (item_id, season, number, language)
 CREATE UNIQUE INDEX catalog_episodes_pkey ON public.catalog_episodes USING btree (item_id, season, number)
@@ -1392,6 +1463,7 @@ CREATE UNIQUE INDEX library_entries_pkey ON public.library_entries USING btree (
 CREATE UNIQUE INDEX library_entries_user_id_item_id_key ON public.library_entries USING btree (user_id, item_id)
 CREATE UNIQUE INDEX link_requests_pkey ON public.link_requests USING btree (id)
 CREATE UNIQUE INDEX list_items_pkey ON public.list_items USING btree (list_id, item_id)
+CREATE UNIQUE INDEX list_unresolved_pkey ON public.list_unresolved USING btree (list_id, "position")
 CREATE UNIQUE INDEX lists_pkey ON public.lists USING btree (id)
 CREATE UNIQUE INDEX lists_share_token ON public.lists USING btree (((visibility ->> 'token'::text))) WHERE ((visibility ->> 'type'::text) = 'link'::text)
 CREATE UNIQUE INDEX notify_channels_pkey ON public.notify_channels USING btree (id)
@@ -1414,6 +1486,7 @@ CREATE UNIQUE INDEX password_resets_token_hash_key ON public.password_resets USI
 CREATE UNIQUE INDEX progress_events_pkey ON public.progress_events USING btree (id)
 CREATE UNIQUE INDEX progress_events_undoes ON public.progress_events USING btree (undoes) WHERE (undoes IS NOT NULL)
 CREATE UNIQUE INDEX progress_events_user_id_client_op_id_key ON public.progress_events USING btree (user_id, client_op_id)
+CREATE UNIQUE INDEX release_dates_seen_pkey ON public.release_dates_seen USING btree (item_id)
 CREATE UNIQUE INDEX reviews_pkey ON public.reviews USING btree (id)
 CREATE UNIQUE INDEX reviews_user_id_item_id_key ON public.reviews USING btree (user_id, item_id)
 CREATE UNIQUE INDEX search_docs_pkey ON public.search_docs USING btree (index_name, id)
@@ -1436,6 +1509,8 @@ CREATE UNIQUE INDEX stats_months_pkey ON public.stats_months USING btree (user_i
 CREATE UNIQUE INDEX stats_users_pkey ON public.stats_users USING btree (user_id)
 CREATE UNIQUE INDEX storage_ops_pkey ON public.storage_ops USING btree (day)
 CREATE UNIQUE INDEX stored_objects_pkey ON public.stored_objects USING btree (key)
+CREATE UNIQUE INDEX suggestion_dismissals_pkey ON public.suggestion_dismissals USING btree (user_id, item_id)
+CREATE UNIQUE INDEX suggestions_pkey ON public.suggestions USING btree (user_id, item_id)
 CREATE UNIQUE INDEX totp_recovery_codes_pkey ON public.totp_recovery_codes USING btree (id)
 CREATE UNIQUE INDEX usage_funnel_daily_pkey ON public.usage_funnel_daily USING btree (day, flow, subject, outcome, taps_bucket, ms_bucket)
 CREATE UNIQUE INDEX user_change_seq_pkey ON public.user_change_seq USING btree (user_id)
@@ -1635,6 +1710,7 @@ assets 0 d41d8cd98f00b204e9800998ecf8427e
 auth_sessions 0 d41d8cd98f00b204e9800998ecf8427e
 book_edition_ids 0 d41d8cd98f00b204e9800998ecf8427e
 book_editions 0 d41d8cd98f00b204e9800998ecf8427e
+calendar_feeds 0 d41d8cd98f00b204e9800998ecf8427e
 catalog_episode_seasons 0 d41d8cd98f00b204e9800998ecf8427e
 catalog_episode_titles 0 d41d8cd98f00b204e9800998ecf8427e
 catalog_episodes 0 d41d8cd98f00b204e9800998ecf8427e
@@ -1665,6 +1741,7 @@ jobs 0 d41d8cd98f00b204e9800998ecf8427e
 library_entries 0 d41d8cd98f00b204e9800998ecf8427e
 link_requests 0 d41d8cd98f00b204e9800998ecf8427e
 list_items 0 d41d8cd98f00b204e9800998ecf8427e
+list_unresolved 0 d41d8cd98f00b204e9800998ecf8427e
 lists 0 d41d8cd98f00b204e9800998ecf8427e
 notify_channels 0 d41d8cd98f00b204e9800998ecf8427e
 notify_deliveries 0 d41d8cd98f00b204e9800998ecf8427e
@@ -1678,6 +1755,7 @@ oidc_used_states 0 d41d8cd98f00b204e9800998ecf8427e
 outbox 0 d41d8cd98f00b204e9800998ecf8427e
 password_resets 0 d41d8cd98f00b204e9800998ecf8427e
 progress_events 0 d41d8cd98f00b204e9800998ecf8427e
+release_dates_seen 0 d41d8cd98f00b204e9800998ecf8427e
 reviews 0 d41d8cd98f00b204e9800998ecf8427e
 search_docs 0 d41d8cd98f00b204e9800998ecf8427e
 secrets_keys 0 d41d8cd98f00b204e9800998ecf8427e
@@ -1697,6 +1775,8 @@ stats_months 0 d41d8cd98f00b204e9800998ecf8427e
 stats_users 0 d41d8cd98f00b204e9800998ecf8427e
 storage_ops 0 d41d8cd98f00b204e9800998ecf8427e
 stored_objects 0 d41d8cd98f00b204e9800998ecf8427e
+suggestion_dismissals 0 d41d8cd98f00b204e9800998ecf8427e
+suggestions 0 d41d8cd98f00b204e9800998ecf8427e
 totp_recovery_codes 0 d41d8cd98f00b204e9800998ecf8427e
 usage_funnel_daily 0 d41d8cd98f00b204e9800998ecf8427e
 user_change_seq 0 d41d8cd98f00b204e9800998ecf8427e

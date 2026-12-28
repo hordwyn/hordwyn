@@ -47,6 +47,7 @@ async fn offline_clients_converge_and_replays_are_no_ops() {
         reviews: store.clone(),
         lists: store.clone(),
         sessions: store.clone(),
+        plan: store.clone(),
     };
     let user = t
         .app
