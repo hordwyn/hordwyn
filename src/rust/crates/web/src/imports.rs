@@ -61,7 +61,7 @@ pub fn card_of(format: &str) -> &'static str {
 }
 
 /// The file picker's label: a link button that shows the focus of its hidden input.
-const PICK_LABEL: &str = "inline-flex h-9 w-fit cursor-pointer items-center justify-center gap-2 \
+pub(crate) const PICK_LABEL: &str = "inline-flex h-9 w-fit cursor-pointer items-center justify-center gap-2 \
     whitespace-nowrap rounded-md border border-input bg-background px-4 py-2 text-sm \
     font-medium hover:bg-accent hover:text-accent-foreground peer-focus-visible:ring-2 \
     peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-background";

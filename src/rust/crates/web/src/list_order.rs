@@ -412,13 +412,11 @@ pub(crate) fn ImportList() -> impl IntoView {
     let on_change = move |_| read_file(input, send);
     view! {
         <div class="grid gap-2">
-            <label class="w-fit">
-                <span class=ui::cn(&["inline-flex h-9 cursor-pointer items-center rounded-md border border-input px-4 text-sm font-medium hover:bg-accent focus-within:ring-2 focus-within:ring-ring"])>
-                    {t("lists-import")}
-                    <input node_ref=input type="file" accept="application/json,.json" class="sr-only" data-testid="lst-import"
-                        on:change=on_change/>
-                </span>
-            </label>
+            <div>
+                <input node_ref=input id="lst-import" type="file" accept="application/json,.json" class="peer sr-only"
+                    data-testid="lst-import" on:change=on_change/>
+                <label for="lst-import" class=crate::imports::PICK_LABEL>{t("lists-import")}</label>
+            </div>
             <Outcome message=message/>
         </div>
     }
