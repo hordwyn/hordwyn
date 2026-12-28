@@ -34,6 +34,10 @@ Released <YYYY-MM-DD>, tag `v1.2.0`. Changes in detail: `CHANGELOG.md`, section 
   (a device password from _Settings > Integrations_, never the account password). Your
   subscriptions become Planned podcasts, an episode heard to 90 % or two minutes before its end
   is logged once, and podcast episodes have names and numbers that never change.
+* Admin > Tasks: the repair commands of the admin tool (refresh failed titles, refresh one
+  source, match books, match editions, orphaned sessions, rebuild the search index) in the
+  panel. A free dry run first; the apply asks for the password again; one task at a time; a
+  run page with progress, log and cancel; every run audited, from the shell too.
 
 == Upgrade steps, routine
 
@@ -69,6 +73,10 @@ rides in the step's stored data). Going back to 1.1.x needs the dump (see Rollba
 |The podcast sync (#37). Additive: seven new tables (`gpodder_passwords`, `gpodder_sessions`,
 `gpodder_devices`, `gpodder_feeds`, `gpodder_actions`, `podcast_feeds`,
 `podcast_episode_keys`). It rewrites no rows.
+
+|`0010_tasks_and_tokens`
+|The task executor (#34). Additive: one new table (`admin_task_runs`) and one index on `jobs`
+(the jobs a task run queued). It rewrites no rows.
 |===
 
 Other steps, in the order they are needed:
@@ -102,6 +110,10 @@ instance). With the Postgres search backend the same command applies.
 . The reverse proxy must pass `/api/2/` to the application unchanged (the podcast sync for
   AntennaPod: HTTP Basic, no sign-in page in front, bodies up to 4 MiB; see
   xref:reverse-proxy.adoc[Behind a reverse proxy]).
+
+. Nothing to run for the task executor. Release notes that name a `cli` repair command (for
+  example `cli reindex --clear`) can from now on also be followed on _Admin > Tasks_; the
+  `--now` form stays a shell command (an instance without a worker).
 
 Skipping versions: 1.1.0 and 1.1.1 upgrade to 1.2.0 in one step.
 

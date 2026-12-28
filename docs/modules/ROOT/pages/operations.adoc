@@ -367,6 +367,62 @@ Rotate every two years or when staff changes (the admin overview reminds after t
 . when no value uses `v1` any more, the page marks it removable: delete the line yourself once
   no backup you keep still needs it. The server never edits the key file.
 
+== Tasks in the admin panel (1.2.0)
+
+Six repair commands of the admin tool are also tasks on _Admin > Tasks_ (#34). The panel
+queues a job that the worker runs with the same code as `cli`; the run page shows the state,
+the progress, a log, the result and the refreshes the run queued, and can cancel it.
+
+[cols="2,3"]
+|===
+|Command |Task on Admin > Tasks
+
+|`cli refresh-failed [--kind K] [--apply]`
+|Refresh failed titles (the kind as a choice)
+
+|`cli refresh-source <source> [--apply]`
+|Refresh one source (the registered sources that are switched on)
+
+|`cli match-books [--apply]`, `--applied`
+|Match books; "What Match books changed" lists the stored matches
+
+|`cli editions match [--apply]`
+|Match editions
+
+|`cli sessions orphaned [--apply]`
+|Orphaned sessions
+
+|`cli reindex [--clear]`
+|Rebuild the search index ("Empty the indexes first" is chosen with the dry run)
+|===
+
+The rules, panel and shell alike:
+
+* *Dry run first.* A dry run changes nothing and needs no new proof. Its run page offers
+  _Apply_ for 24 hours; the apply asks for the password (or the sign-in provider) again, like
+  a settings change, and runs the task again on the data as it is then. For Orphaned sessions
+  and for a rebuild that empties the indexes the admin types the dry run's number.
+* *One run at a time* on the instance. A second start names the running task, who started it
+  and when. A `cli` run without a sign of life for 15 minutes counts as ended; a stuck run is
+  ended from the shell with `--force` on any of the six commands (audit row `task.forced`).
+* *Maintenance mode:* dry runs run, applies are refused until it is off. `cli` is not
+  stopped by it (the shell is the break-glass).
+* *Cancel* stops a run between batches; what is done stays done. "Also drop the refreshes
+  still queued" removes the refresh jobs of the run that no worker took yet.
+* *Audit:* `task.started`, `task.finished`, `task.cancelled` from the panel (actor: the
+  admin) and from the shell (actor `cli`), with counts and arguments, never titles.
+* *Privacy:* a run's log may show catalog titles, never the user names of members (the
+  shell's output still names them, as before).
+* Run records are kept 90 days (the nightly audit retention deletes older ones).
+* On an instance without a worker the run waits; after a minute the run page says "Waiting
+  for a worker": use the command instead.
+
+Shell only, on purpose: `migrate`, the escape hatches (`admin promote`, `admin
+reset-password`, `admin reset-totp`, `admin disable-sso-only`, `setup reopen`), `secrets
+rotate|prune|status`, `reindex --now`, `storage evict` without a worker and `maintenance
+on|off`. "Run eviction now" stays on _Storage and jobs_, "Re-encrypt now" on _Instance_; the
+Tasks page links to both.
+
 == Titles that never got their data
 
 An item can be left with a title and nothing else: an import ran while its source had no
