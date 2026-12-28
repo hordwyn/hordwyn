@@ -99,6 +99,40 @@ const namedSeason = (language) => {
   };
 };
 
+// Package G (1.2.0, #12, L5): one more synthetic show (id 990004, "Pocket Tales") with a German
+// title and an alternative title appended to its details (`append_to_response`), and a season
+// whose own name answers in the asked language: "Indigo Bay" in English, none in German.
+byPath.set(
+  "/3/tv/990004",
+  synthetic({
+    id: 990004,
+    name: "Pocket Tales",
+    original_name: "Pocket Tales",
+    first_air_date: "2022-04-01",
+    overview: "Synthetic show of the e2e tests.",
+    genres: [{ id: 16, name: "Animation" }],
+    networks: [{ id: 1, name: "Test Network" }],
+    status: "Ended",
+    episode_run_time: [22],
+    original_language: "en",
+    poster_path: null,
+    backdrop_path: null,
+    seasons: [{ air_date: "2022-04-01", episode_count: 2, season_number: 1 }],
+    translations: {
+      translations: [
+        { iso_3166_1: "DE", iso_639_1: "de", name: "Deutsch", english_name: "German", data: { name: "Taschengeschichten", overview: "" } },
+      ],
+    },
+    alternative_titles: { results: [{ iso_3166_1: "US", title: "Pocket Tales: Harbour League", type: "" }] },
+  }),
+);
+const talesSeason = (language) => ({
+  air_date: "2022-04-01",
+  season_number: 1,
+  name: (language ?? "en").startsWith("de") ? "Staffel 1" : "Indigo Bay",
+  episodes: [episode(1, 1, "2022-04-01"), episode(1, 2, "2022-04-08")],
+});
+
 const port = Number(process.env.TMDB_MOCK_PORT ?? 3011);
 
 // A show search for "fight club <number>" (the query of the palette test alone, OT1A-7: the
@@ -161,6 +195,11 @@ createServer((req, res) => {
       release(hold);
     }
     res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ released: n }));
+    return;
+  }
+  if (path === "/3/tv/990004/season/1") {
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(JSON.stringify(talesSeason(url.searchParams.get("language"))));
     return;
   }
   if (path === "/3/tv/990003/season/1") {
