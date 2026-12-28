@@ -393,9 +393,6 @@ fn WatchedFields(
             }>
             {again.map(|a| view! { <p class="text-sm text-muted-foreground">{a}</p> })}
             <DateChips id="watched-when" chip=s.chip picked=s.picked error=s.date_error/>
-            <FormField id="watched-language" label=t("log-language") description=t("log-language-hint")>
-                <Select id="watched-language" value=s.language options=Signal::derive(move || language_options.clone())/>
-            </FormField>
             <div class="grid gap-1">
                 <CompanionPicker id="watched-people" legend=t(with_legend_key(verb)) companions=companions selected=s.with
                     described_by="watched-people-hint"/>
@@ -404,6 +401,9 @@ fn WatchedFields(
             <Disclosure id="watched-more" title=t("log-more") summary=t("log-more-watched")
                 mode=DisclosureMode::Button level=3 storage_key=disclosure_storage_key("item", "log-more")>
                 <div class="grid gap-4 pt-2">
+                    <FormField id="watched-language" label=t("log-language") description=t("log-language-hint")>
+                        <Select id="watched-language" value=s.language options=Signal::derive(move || language_options.clone())/>
+                    </FormField>
                     <div class="grid gap-1">
                         <span class="text-sm font-medium">{t("item-rating")}</span>
                         <RatingInput value=s.rating id="watched-rating"/>

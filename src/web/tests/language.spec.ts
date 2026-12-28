@@ -86,6 +86,8 @@ test("a view's language is asked once and kept; own titles find the show", async
   await page.getByRole("button", { name: `Watched with...: ${SHOW}` }).click();
   const sheet = page.getByRole("dialog", { name: "Watched S1 E1", exact: true });
   await expect(sheet).toBeVisible();
+  // the field waits behind "More" (DEC-567: the dialog opens with when and who)
+  await sheet.getByRole("button", { name: /^More/ }).click();
   await sheet.getByLabel("Language").selectOption({ label: "German" });
   await expectNoA11yViolations(page, "log dialog with language");
   await sheet.getByRole("button", { name: "Save" }).click();
