@@ -42,6 +42,11 @@ same instance into another one can log them again (a known gap of 1.1.0). Sessio
 not in the file: a play comes back as a play without its people, scores and duration, a
 view "watched with" people as a view alone (DEC-909). A read or listen again of a book, comic, manga, audiobook or album is the
 run marker `{"type": "rewatch"}` followed by its pages or positions (1.1.0), as for a show.
+A step may carry the language it was watched, read or heard in (1.2.0, #22):
+`{"type": "episode", "season": 1, "episode": 5, "language": "de"}`, an ISO 639-1 code of
+the 41 title languages; written only when set. The import keeps it; an unknown code is
+dropped (the step imports without one). A build before 1.2.0 reads such a file and passes
+the key over.
 |`lists` |list of strings |Names of the user's lists the entry is on; missing lists are
 created (private). Added in version 1 without a version bump: older files have none.
 |`cover_url` |string |Address of the picture a person typed for an item added by hand

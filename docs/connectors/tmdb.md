@@ -148,3 +148,21 @@ them before six months pass; a purge removes their names with the episodes.
 Fixtures: `fixtures/tmdb/tv-1399-season-1-{en,de,ru}.json` - **synthetic**, the shape of
 `tv-1399-season-1.json` plus a `name` per episode, written for the test (the German one has a
 made-up "Episode 3" and an empty name, as TMDB answers without a translation).
+
+## Titles in other languages, alternative titles and season names (1.2.0, package G)
+
+Source: the TMDB API reference (TV Series and Movie Translations, Alternative Titles, TV
+Series Details, Append To Response; read 2026-12-24). The details request of the refresh now
+asks `append_to_response=translations,alternative_titles` (two of the 20 appends allowed): no
+extra request. Kept: per translation `iso_639_1`, `iso_3166_1` and `data.name` (shows) or
+`data.title` (movies), only for the 41 title languages (an empty one is stored as "none in that
+language"); per alternative title (`results` for shows, `titles` for movies) `iso_3166_1` and
+`title`. The season request (`/3/tv/{id}/season/{n}?language=<l>`) also gives the season's
+`name` in the asked language; a name that only numbers the season ("Season 1") is stored empty.
+All of it is replaced at every refresh (150 days at most, inside the six-month cache rule) and
+deleted with the rest of the source data by the retention purge (DEC-953, DEC-954).
+
+Fixtures: `tv-1399.json` and `movie-11.json` carry synthetic `translations` and
+`alternative_titles`; the season fixtures carry synthetic season names. Not verified live (no
+key on the build host): whether shows' translations of season names differ from what the
+season request answers.

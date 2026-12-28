@@ -1,0 +1,87 @@
+= Release notes 1.2.0
+
+// DRAFT, not linked from releases/index.adoc or nav.adoc yet. Packages add their parts as
+// they land (package G: language and search). Before the tag: the release date, the other
+// packages' highlights, migrations and steps, and the links.
+
+Released <YYYY-MM-DD>, tag `v1.2.0`. Changes in detail: `CHANGELOG.md`, section 1.2.0.
+
+== Highlights
+
+* Titles in each person's language: shows and movies read in the person's "Language for
+  titles and names" where TMDB or TheTVDB has a title in it, on every page (item, library and
+  its A to Z order, Home, History, lists, search, the notices of shared sessions). The search
+  of the sources asks in that language too.
+* Find a show by another title: its titles in other languages and its alternative titles
+  ("Haus des Geldes" finds "Money Heist"), its season names ("Indigo League" offers Pokemon,
+  season 1, and opens it there), and your own "also known as" titles on an item (private).
+* The language of each logged view: the log dialog has a "Language" field, filled with the
+  language of your last view of the item. History says "..., in German", the item page
+  "Watched in German, English", Stats has a "By language" table. Counting does not change.
+* Admin > Instance > "Language of this instance": any of the 41 title languages, applied at
+  once without a restart.
+
+== Upgrade steps, routine
+
+From 1.1.1 (or 1.1.0): the steps of xref:operations.adoc#_upgrade[Operations, Upgrade], tried on
+xref:staging.adoc[a staging copy] first. In short: backup (database dump and secrets key),
+`git fetch --tags` and `git checkout v1.2.0`, `APP_IMAGE=...:1.2.0` in `config/.env` and
+`dc pull` (self-built: `dc build`), `cli migrate --dry-run`, `dc up -d --no-build`, check.
+
+== Upgrade steps, release-specific
+
+Database migrations of this release:
+
+[cols="1,4"]
+|===
+|Migration |What it does, and what to know
+
+|`0006_integration_connections`
+|Connected servers (package F). Additive: two new tables.
+
+|`0007_language_and_search`
+|Additive: one nullable column (`instance_settings.language`) and three new tables
+(`catalog_item_titles`, `catalog_season_titles`, `user_item_titles`). It rewrites no rows and
+takes a moment on any size of database. The language of a logged view needs no column (it
+rides in the step's stored data). Going back to 1.1.x needs the dump (see Rollback).
+|===
+
+Other steps, in the order they are needed:
+
+. *Rebuild the search index once* (required for the new search fields). 1.2.0 adds searchable
+  fields to the search documents (`aka`: titles in other languages, alternative titles and a
+  person's own titles; `seasons`: season names). Meilisearch takes the new settings when the
+  server starts, but documents written before the upgrade do not have the fields until they
+  are written again. After `dc up -d --no-build`:
++
+[source,shell]
+----
+dc exec app cli reindex --clear --now
+----
++
+Search answers from the database while the index is rebuilt (about a minute for a household
+instance). With the Postgres search backend the same command applies.
+. Nothing else to run by hand: the titles in other languages come with each item's next
+  refresh (stale items are refreshed when somebody opens them, library items within a week);
+  the season names come with the hourly episode-name sweep, which asks every library show once
+  more after the upgrade (more requests to TMDB than usual for some hours, at its pace).
+. Optional: Admin > Instance > "Language of this instance". Empty keeps the brand's language,
+  as before.
+
+Skipping versions: 1.1.0 and 1.1.1 upgrade to 1.2.0 in one step.
+
+== Known issues
+
+* A library export with view languages is read by 1.1.x builds, which drop the languages.
+* TheTVDB shows have no season names in 1.2.0 (titles in other languages and aliases they
+  have); season names come from TMDB.
+* Pages and minutes per language are not in Stats yet ("By language" counts episode views and
+  finishes); History has no filter by language yet.
+* Own "also known as" titles are not in the library export yet.
+
+== Rollback
+
+Back to 1.1.1: the database dump taken in the first upgrade step and
+xref:operations.adoc#_going_back[Going back]. Everything entered after that dump is lost
+(languages of views, own titles). After going back run `dc exec app cli reindex --clear --now`
+once, so the search documents lose the fields 1.1.1 does not know.

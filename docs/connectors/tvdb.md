@@ -83,3 +83,17 @@ TheTVDB's terms (attribution with a link, no redistribution) are unchanged by na
 shown to the members of the instance like the show's title and are not exported. Fixtures:
 `fixtures/tvdb/episodes-81189-deu-p{0,1}.json` (names written for the test, the second page with
 the episodes under `data.series`) and `episodes-81189-rus-p0.json` (a 404), all synthetic.
+
+## Titles in other languages and aliases (1.2.0, package G)
+
+Source: the official OpenAPI spec, https://thetvdb.github.io/v4-api/swagger.yml (`info.version`
+4.9.0, read 2026-12-28). `GET /series/{id}/extended` takes `meta` (`translations` or
+`episodes`); with `meta=translations` the record carries `translations` (`TranslationExtended`:
+`nameTranslations`, a list of `Translation` with `language` and `name`), and every extended
+record has `aliases` (`Alias`: `language`, a 3-4 character code, and `name`). The details
+request now asks `meta=translations`; kept: each translation's name in one of the 41 title
+languages (ISO 639-2/T mapped to 639-1) and every alias (its language when offered, else none).
+Season names (the spec gives them per language with the extended record's `language`
+parameter) are not read in 1.2.0. Not verified live (no key): the exact shape of a real answer
+with `meta=translations`; `cargo xtask record tvdb` checks it once a key exists. The fixture
+`series-81189.json` is synthetic.

@@ -473,6 +473,25 @@ the sources' pace; nothing needs to be run by hand. Shows nobody has keep the re
 sweep. With many library shows and several languages the first hours after the upgrade make
 more source requests than usual (one per season and language).
 
+== Titles, season names and the instance language (1.2.0)
+
+Since 1.2.0 each person reads shows and movies in their "Language for titles and names"
+where the source has a title in it: the refresh of an item keeps its titles in the 41 title
+languages and its alternative titles (TMDB in the same request, TheTVDB with the extended
+record; no extra request). The season names come with the episode job, once per season and
+language in use; after the upgrade the hourly `catalog.episode_names` sweep asks every library
+show once more for them, at the sources' pace, as it did for episode names in 1.1.0.
+
+The search finds an item by its other titles and season names, and each person by their own
+"also known as" titles. The search documents get these fields only when they are written
+again: run `cli reindex` once after the upgrade (see the release notes). Until then a new title
+is found only once its item was refreshed.
+
+Admin > Instance > "Language of this instance" sets the language titles are fetched in and
+the fallback of page and mail texts (English and German have texts; for another language the
+brand's language stays). It applies at once, without a restart; stored titles follow at each
+item's next refresh. Empty means the brand's `default_locale`, as before 1.2.0.
+
 == Sessions left behind by an undone view
 
 Before 1.0.1, Undo of a view logged "Watched with ..." took back the view but kept its
