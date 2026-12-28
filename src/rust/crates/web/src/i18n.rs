@@ -281,8 +281,11 @@ pub fn effective_locale(user: Option<&str>, accept_language: Option<&str>, brand
 /// The current request's / page's messages.
 ///
 /// # Panics
-/// If no `I18n` was provided (the app root always provides one).
+/// If no `I18n` was provided (the app root always provides one). The panic names the
+/// caller's line (`track_caller` here, in [`t`] and [`kind_label`]): the one panic seen (#49)
+/// named only this function.
 #[must_use]
+#[track_caller]
 pub fn use_i18n() -> Arc<I18n> {
     expect_context::<Arc<I18n>>()
 }
@@ -290,6 +293,7 @@ pub fn use_i18n() -> Arc<I18n> {
 /// Label of a media kind; kinds without a message (new or plugin kinds) show their id in
 /// words, e.g. `wine_bottle` -> "Wine bottle" (DEC-098).
 #[must_use]
+#[track_caller]
 pub fn kind_label(kind: &str) -> String {
     let key = format!("kind-{kind}");
     let text = t(&key);
@@ -309,6 +313,7 @@ pub fn kind_label(kind: &str) -> String {
 
 /// Shorthand inside views: `t("nav-library")`.
 #[must_use]
+#[track_caller]
 pub fn t(key: &str) -> String {
     use_i18n().t(key)
 }
@@ -335,6 +340,33 @@ impl I18n {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// #49: a view that reads the messages outside the provider names its own line in the
+    /// panic, not this module (the one panic seen named only `use_i18n`, so its caller was
+    /// unknown).
+    #[test]
+    fn a_missing_provider_names_the_caller() {
+        for (read, line) in [
+            ((|| drop(use_i18n())) as fn(), line!()),
+            (|| drop(t("nav-library")), line!()),
+            (|| drop(kind_label("movie")), line!()),
+        ] {
+            let owner = Owner::new();
+            let payload = owner
+                .with(|| std::panic::catch_unwind(read))
+                .expect_err("no provider: the read panics");
+            let msg = payload
+                .downcast_ref::<String>()
+                .cloned()
+                .unwrap_or_default();
+            assert!(msg.contains("I18n"), "{msg}");
+            // `Location` in its debug form: `Location { file: "..", line: 12, column: 5 }`
+            assert!(
+                msg.contains(file!()) && msg.contains(&format!("line: {line},")),
+                "the caller's line {line}, not use_i18n's: {msg}"
+            );
+        }
+    }
 
     #[test]
     fn an_expired_title_reads_as_the_placeholder() {

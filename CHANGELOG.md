@@ -171,6 +171,9 @@ Every change that is merged after v1 adds its line under "Unreleased" in the sam
   on the container image; tests pin the rules across clock changes, and timestamps on the
   REST API keep their spelling (#31 part 1, DEC-931). The chrono-tz advisory exception is
   gone; chrono's stays while sign-in through an identity provider needs it.
+- The messages of a page read outside their provider now name the line that read them in
+  the panic (the one server panic of #49 named only the reader); a test renders every page
+  while browsers leave mid-stream. The cause of #49 was not found (DEC-975).
 
 ## [1.1.1] - 2026-12-26
 
