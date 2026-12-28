@@ -69,6 +69,9 @@ fn ci_runs_the_upgrade_test_in_every_pipeline() {
         .take_while(|l| l.is_empty() || l.starts_with(' ') || l.starts_with('#'))
         .collect::<Vec<_>>()
         .join("\n");
+    // the one rule allowed: not in the scheduled image scan pipeline (DEC-974), which runs
+    // no other job
+    let job = job.replace("  rules: !reference [.not-scheduled, rules]\n", "");
     assert!(
         !job.contains("rules:") && !job.contains("only:"),
         "the upgrade-test job is limited to some pipelines:\n{job}"
