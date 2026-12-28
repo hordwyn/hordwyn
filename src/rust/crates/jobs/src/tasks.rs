@@ -637,3 +637,43 @@ impl PgQueue {
         Ok(done.rows_affected())
     }
 }
+
+/// A row of `catalog_match_log`: when, source, id, title and year before.
+type MatchRow = (DateTime<Utc>, String, String, Option<String>, Option<i64>);
+
+/// One match `match_books` stored (`catalog_match_log`), for the panel's "What was changed".
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StoredMatch {
+    pub at: DateTime<Utc>,
+    pub source: String,
+    pub external_id: String,
+    pub title_before: String,
+    pub year_before: Option<i32>,
+}
+
+impl PgQueue {
+    /// The newest `limit` matches `match_books --apply` stored, newest first.
+    ///
+    /// # Errors
+    /// Database errors.
+    pub async fn recent_matches(&self, limit: i64) -> Result<Vec<StoredMatch>, QueueError> {
+        let rows: Vec<MatchRow> = sqlx::query_as(
+            "SELECT matched_at, source, external_id, before->>'title',
+                        (before->>'year')::bigint
+                 FROM catalog_match_log ORDER BY id DESC LIMIT $1",
+        )
+        .bind(limit)
+        .fetch_all(self.pool())
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(|(at, source, external_id, title, year)| StoredMatch {
+                at,
+                source,
+                external_id,
+                title_before: title.unwrap_or_default(),
+                year_before: year.and_then(|y| i32::try_from(y).ok()),
+            })
+            .collect())
+    }
+}

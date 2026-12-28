@@ -264,6 +264,8 @@ pub fn App() -> impl IntoView {
                         <Route path=path!("/admin/sources") view=crate::admin::Sources/>
                         <Route path=path!("/admin/storage") view=crate::admin::Storage/>
                         <Route path=path!("/admin/notifications") view=crate::admin::NotificationDefaults/>
+                        <Route path=path!("/admin/tasks") view=crate::admin::Tasks/>
+                        <Route path=path!("/admin/tasks/:id") view=crate::admin::TaskRunPage/>
                         <Route path=path!("/admin/audit") view=crate::admin::Audit/>
                         <Route path=path!("/dev/gallery") view=GalleryPage/>
                     </Routes>

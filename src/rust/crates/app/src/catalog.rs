@@ -708,6 +708,20 @@ impl App {
         kind: Option<&KindId>,
         namespaces: &[String],
     ) -> AppResult<Vec<CatalogItem>> {
+        self.requeue_failed_for(kind, namespaces, None).await
+    }
+
+    /// [`App::requeue_failed`] for a run of the task executor (#34): each refresh job names
+    /// `task_run` in its payload, so the run page counts them.
+    ///
+    /// # Errors
+    /// Storage errors.
+    pub async fn requeue_failed_for(
+        &self,
+        kind: Option<&KindId>,
+        namespaces: &[String],
+        task_run: Option<uuid::Uuid>,
+    ) -> AppResult<Vec<CatalogItem>> {
         let mut again = Vec::new();
         for mut item in self.unfetched_items(kind).await? {
             if !item
@@ -726,7 +740,7 @@ impl App {
                 .enqueue(crate::ports::NewJob {
                     lane: crate::ports::Lane::BackgroundRefresh,
                     kind: REFRESH_JOB.into(),
-                    payload: serde_json::json!({ "item_id": item.id }),
+                    payload: refresh_payload(item.id, task_run),
                     dedupe_key: Some(format!("{REFRESH_JOB}:{}", item.id)),
                     priority: 0,
                     run_at: None,
@@ -751,6 +765,20 @@ impl App {
         namespace: &str,
         apply: bool,
     ) -> AppResult<Vec<CatalogItem>> {
+        self.requeue_source_for(namespace, apply, None).await
+    }
+
+    /// [`App::requeue_source`] for a run of the task executor (#34): each refresh job names
+    /// `task_run` in its payload.
+    ///
+    /// # Errors
+    /// Storage errors.
+    pub async fn requeue_source_for(
+        &self,
+        namespace: &str,
+        apply: bool,
+        task_run: Option<uuid::Uuid>,
+    ) -> AppResult<Vec<CatalogItem>> {
         let mut found = Vec::new();
         let ids = self.repos.catalog.library_items_from(namespace).await?;
         for mut item in self.repos.catalog.get_many(&ids).await? {
@@ -761,7 +789,7 @@ impl App {
                     .enqueue(crate::ports::NewJob {
                         lane: crate::ports::Lane::BackgroundRefresh,
                         kind: REFRESH_JOB.into(),
-                        payload: serde_json::json!({ "item_id": item.id }),
+                        payload: refresh_payload(item.id, task_run),
                         dedupe_key: Some(format!("{REFRESH_JOB}:{}", item.id)),
                         priority: 0,
                         run_at: None,
@@ -803,5 +831,13 @@ impl App {
         let mut items = self.repos.catalog.get_many(&ids).await?;
         items.sort_by_key(|i| ids.iter().position(|id| *id == i.id));
         Ok(items)
+    }
+}
+
+/// The payload of a refresh job; one queued by a task run names it (#34).
+fn refresh_payload(item: ItemId, task_run: Option<uuid::Uuid>) -> serde_json::Value {
+    match task_run {
+        Some(run) => serde_json::json!({ "item_id": item, "task_run": run }),
+        None => serde_json::json!({ "item_id": item }),
     }
 }

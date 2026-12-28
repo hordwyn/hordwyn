@@ -321,6 +321,48 @@ impl AdminBackend for WebAdmin {
         admin::audit_log(&self.0, a, q).await.map_err(err)
     }
 
+    async fn tasks(&self, token: &str) -> BResult<contracts::admin::TasksPageDto> {
+        let a = self.actor(token).await?;
+        admin::tasks::page(&self.0, a).await.map_err(err)
+    }
+
+    async fn task_dry_run(
+        &self,
+        token: &str,
+        task: &str,
+        args: contracts::admin::TaskArgsDto,
+    ) -> BResult<contracts::admin::TaskRunDto> {
+        let a = self.actor(token).await?;
+        admin::tasks::dry_run(&self.0, a, task, args)
+            .await
+            .map_err(err)
+    }
+
+    async fn task_apply(
+        &self,
+        token: &str,
+        task: &str,
+        b: contracts::admin::TaskApplyDto,
+    ) -> BResult<contracts::admin::TaskRunDto> {
+        let c = self.caller(token).await?;
+        admin::tasks::apply(&self.0, c, task, b).await.map_err(err)
+    }
+
+    async fn task_run(&self, token: &str, id: &str) -> BResult<contracts::admin::TaskRunDto> {
+        let a = self.actor(token).await?;
+        admin::tasks::run(&self.0, a, id).await.map_err(err)
+    }
+
+    async fn task_cancel(
+        &self,
+        token: &str,
+        id: &str,
+        b: contracts::admin::TaskCancelDto,
+    ) -> BResult<contracts::admin::TaskRunDto> {
+        let a = self.actor(token).await?;
+        admin::tasks::cancel(&self.0, a, id, b).await.map_err(err)
+    }
+
     async fn sign_in_page(&self) -> BResult<web::admin_api::SignInPageDto> {
         Ok(web::admin_api::SignInPageDto {
             providers: admin::oidc_buttons(&self.0).await.map_err(err)?,

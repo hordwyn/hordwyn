@@ -1,4 +1,4 @@
-//! The admin area (addendum-1 3.4, design.md 6.13): eight pages in the settings side nav,
+//! The admin area (addendum-1 3.4, design.md 6.13): nine pages in the settings side nav,
 //! each with the anatomy H1, lead, attention block (only when something needs attention,
 //! D14), open set, disclosures. Members get a clear "admins only" page and no data; the
 //! server refuses them anyway (`forbidden`).
@@ -11,6 +11,7 @@ mod security;
 mod sources;
 mod sso;
 mod storage;
+mod tasks;
 mod usage;
 mod users;
 
@@ -31,6 +32,7 @@ pub(crate) use sources::{
 };
 pub use sso::SignInSso;
 pub use storage::Storage;
+pub use tasks::{TaskRunPage, Tasks};
 pub use users::Users;
 
 use crate::admin_api;

@@ -15,6 +15,7 @@ pub mod podcast_source;
 pub mod read_timeout;
 pub mod security_headers;
 pub mod serve;
+pub mod tasks;
 pub mod web_admin;
 pub mod web_backend;
 

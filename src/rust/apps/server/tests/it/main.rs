@@ -45,6 +45,7 @@ mod setup_page;
 mod sharing;
 mod shell;
 mod ssr_routes;
+mod tasks;
 mod titles;
 #[cfg(feature = "tmdb")]
 mod upcoming;

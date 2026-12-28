@@ -46,6 +46,11 @@ const USAGE: &str = "usage: cli [--config <file>] <command>
                                    --apply sets it
   sessions orphaned [--apply]      list the sessions of views watched with people that an undo
                                    before 1.0.1 left behind; --apply deletes them
+
+  The six commands above are tasks (Admin > Tasks): one runs at a time on the instance,
+  panel and shell alike, and each run is recorded and audited. --force ends a stuck run
+  first (with an audit row).
+
   admin promote <username>         make an account admin
   admin reset-password <username>  print a one-time password reset link (1 hour)
   admin reset-totp <username>      remove the authenticator and its recovery codes
@@ -92,12 +97,15 @@ enum Cmd {
 struct Args {
     config: Option<PathBuf>,
     cmd: Cmd,
+    /// `--force`: end the active task run first (the six task commands, #34).
+    force: bool,
 }
 
 fn parse(args: &[String]) -> Result<Args> {
     let mut config = None;
     let mut kind = None;
     let mut note = None;
+    let mut force = false;
     let mut rest = Vec::new();
     let mut it = args.iter();
     while let Some(a) = it.next() {
@@ -105,6 +113,7 @@ fn parse(args: &[String]) -> Result<Args> {
             "--config" => config = Some(PathBuf::from(it.next().context("--config needs a path")?)),
             "--kind" => kind = Some(it.next().context("--kind needs a kind id")?.clone()),
             "--note" => note = Some(it.next().context("--note needs a text")?.clone()),
+            "--force" => force = true,
             _ => rest.push(a.as_str()),
         }
     }
@@ -116,7 +125,12 @@ fn parse(args: &[String]) -> Result<Args> {
     if note.is_some() {
         bail!("--note belongs to maintenance on\n\n{USAGE}");
     }
-    Ok(Args { config, cmd })
+    if force && task_of(&cmd).is_none() {
+        bail!(
+            "--force belongs to the task commands (refresh-failed, refresh-source, match-books, editions match, sessions orphaned, reindex)\n\n{USAGE}"
+        );
+    }
+    Ok(Args { config, cmd, force })
 }
 
 /// The command of the words and options of a call; `kind` is the value of `--kind`, taken
@@ -336,6 +350,69 @@ impl app::ports::EventBus for NoEvents {
     async fn publish(&self, _event: app::ports::AppEvent) {}
 }
 
+/// The task (#34) a command runs, with its arguments and whether it applies; `None` for the
+/// other commands. `reindex` has no dry run in the shell: it always queues.
+fn task_of(cmd: &Cmd) -> Option<(jobs::tasks::Task, jobs::tasks::TaskArgs, bool)> {
+    use jobs::tasks::{Task, TaskArgs};
+    let none = TaskArgs::default();
+    Some(match cmd {
+        Cmd::RefreshFailed { kind, apply } => (
+            Task::RefreshFailed,
+            TaskArgs {
+                kind: kind.clone(),
+                ..none
+            },
+            *apply,
+        ),
+        Cmd::RefreshSource { source, apply } => (
+            Task::RefreshSource,
+            TaskArgs {
+                source: Some(source.clone()),
+                ..none
+            },
+            *apply,
+        ),
+        Cmd::MatchBooks { apply } => (Task::MatchBooks, none, *apply),
+        Cmd::MatchEditions { apply } => (Task::MatchEditions, none, *apply),
+        Cmd::OrphanedSessions { apply } => (Task::OrphanedSessions, none, *apply),
+        Cmd::Reindex { clear, .. } => (
+            Task::Reindex,
+            TaskArgs {
+                clear: *clear,
+                ..none
+            },
+            true,
+        ),
+        _ => return None,
+    })
+}
+
+/// Run one of the six task commands through the task executor (#34): a run record with
+/// actor `cli`, the one-active rule, the audit rows; prints the text the command always
+/// printed. `reindex --now` then indexes in this process.
+async fn task(args: &Args, cfg: &config::AppConfig) -> Result<bool> {
+    let Some((task, task_args, apply)) = task_of(&args.cmd) else {
+        return Ok(false);
+    };
+    let env = server::tasks::TaskEnv::open(cfg).await?;
+    // nothing is decrypted: the audit rows are plain
+    let cipher: Arc<dyn app::ports::SecretCipher> = Arc::new(auth::secrets::KeyRing::generate().0);
+    let store = auth::admin_pg::PgAdminStore::new(env.pool.clone(), cipher);
+    let run = server::tasks::CliRun {
+        task,
+        args: task_args,
+        apply,
+        force: args.force,
+    };
+    println!("{}", server::tasks::cli_run(&env, &store, run).await?);
+    if let Cmd::Reindex { now: true, .. } = args.cmd {
+        let index = server::tasks::open_index(cfg, &env.pool, false).await?;
+        let done = server::escape::index_now(&env.pool, index).await?;
+        println!("indexed them in this process ({done} outbox rows)");
+    }
+    Ok(true)
+}
+
 async fn run(args: Args) -> Result<()> {
     if args.cmd == Cmd::Help {
         println!("{USAGE}");
@@ -344,6 +421,9 @@ async fn run(args: Args) -> Result<()> {
     let cfg = config::AppConfig::load(args.config.as_deref())?;
     if let Some(done) = escape(&args.cmd, &cfg).await? {
         println!("{done}");
+        return Ok(());
+    }
+    if task(&args, &cfg).await? {
         return Ok(());
     }
     if let Some(done) = catalog(&args.cmd, &cfg).await? {
@@ -417,45 +497,16 @@ async fn run(args: Args) -> Result<()> {
                 human(r.after)
             );
         }
-        Cmd::Reindex { clear, now } => {
-            let index = open_index(&cfg, &pool, clear).await?;
-            let n = search::indexer::Indexer::enqueue_all(&pool).await?;
-            if now {
-                let done = server::escape::index_now(&pool, index).await?;
-                println!("queued {n} documents and indexed them ({done} outbox rows)");
-            } else {
-                println!("queued {n} documents; the worker's indexer picks them up");
-            }
-        }
-        Cmd::OrphanedSessions { apply } => {
-            println!("{}", server::escape::orphaned_sessions(&pool, apply).await?);
-        }
         _ => unreachable!("handled above"),
     }
     Ok(())
 }
 
-/// `refresh-failed`, `refresh-source` and `match-books` (`server::book_stubs`); `None` for the
-/// other commands.
+/// `match-books --applied` (`server::book_stubs`); `None` for the other commands.
 async fn catalog(cmd: &Cmd, cfg: &config::AppConfig) -> Result<Option<String>> {
-    use server::book_stubs::{Catalog, match_text, refresh_text};
+    use server::book_stubs::Catalog;
     Ok(Some(match cmd {
-        Cmd::RefreshFailed { kind, apply } => {
-            let c = Catalog::open(cfg).await?;
-            refresh_text(&c.refresh_failed(kind.as_deref(), *apply).await?)
-        }
         Cmd::MatchesApplied => Catalog::open(cfg).await?.applied_matches().await?,
-        Cmd::RefreshSource { source, apply } => {
-            Catalog::open(cfg)
-                .await?
-                .refresh_source(source, *apply)
-                .await?
-        }
-        Cmd::MatchBooks { apply } => {
-            let c = Catalog::open(cfg).await?;
-            match_text(&c.match_books(*apply).await?, *apply)
-        }
-        Cmd::MatchEditions { apply } => Catalog::open(cfg).await?.match_editions(*apply).await?,
         _ => return Ok(None),
     }))
 }
@@ -563,48 +614,6 @@ async fn meili_stats(cfg: &config::AppConfig) -> Option<(u64, u64)> {
     m.stats().await.ok()
 }
 
-/// The configured search index; `clear` empties its indexes first.
-async fn open_index(
-    cfg: &config::AppConfig,
-    pool: &sqlx::PgPool,
-    clear: bool,
-) -> Result<Arc<dyn app::ports::SearchIndex>> {
-    let index: Arc<dyn app::ports::SearchIndex> = match cfg.search.backend {
-        config::SearchBackend::Postgres => {
-            let pg = search::pg::PgSearch::new(pool.clone());
-            if clear {
-                for ix in search::INDEXES {
-                    pg.clear(ix).await?;
-                }
-            }
-            Arc::new(pg)
-        }
-        config::SearchBackend::Meilisearch => {
-            let key = cfg
-                .search
-                .meili_master_key
-                .as_ref()
-                .context("search.meili_master_key is required")?;
-            let m = search::meili::MeiliIndex::connect(
-                &cfg.search.meili_url,
-                key.expose(),
-                &cfg.search.index_prefix,
-            )
-            .await?;
-            if clear {
-                for ix in search::INDEXES {
-                    m.clear(ix).await?;
-                }
-            }
-            Arc::new(m)
-        }
-    };
-    if clear {
-        println!("search indexes cleared");
-    }
-    Ok(index)
-}
-
 fn budget(cfg: &config::AppConfig, pool: &sqlx::PgPool) -> Result<assets::StorageBudget> {
     Ok(assets::StorageBudget::open(
         cfg.storage.clone(),
@@ -673,6 +682,24 @@ mod tests {
         parse(&s.split_whitespace().map(String::from).collect::<Vec<_>>())
     }
 
+    /// #34: `--force` ends a stuck task run first; only the six task commands take it.
+    #[test]
+    fn parses_force_for_the_task_commands() {
+        let a = p("match-books --apply --force").unwrap();
+        assert_eq!((a.cmd, a.force), (Cmd::MatchBooks { apply: true }, true));
+        assert!(!p("reindex --clear").unwrap().force);
+        assert!(p("migrate --force").is_err());
+        assert!(
+            p("match-books --applied --force").is_err(),
+            "a list, no task"
+        );
+        let (task, args, apply) = task_of(&p("reindex --clear").unwrap().cmd).unwrap();
+        assert_eq!(
+            (task, args.clear, apply),
+            (jobs::tasks::Task::Reindex, true, true)
+        );
+    }
+
     /// #23: `maintenance on [--note <text>] [--wait]`, `off`, `status`.
     #[test]
     fn parses_maintenance() {
@@ -703,7 +730,8 @@ mod tests {
             p("--config app.toml storage report --dry-run").unwrap(),
             Args {
                 config: Some("app.toml".into()),
-                cmd: Cmd::StorageReport { json: false }
+                cmd: Cmd::StorageReport { json: false },
+                force: false,
             }
         );
         assert_eq!(

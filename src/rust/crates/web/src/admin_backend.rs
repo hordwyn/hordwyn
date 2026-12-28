@@ -113,6 +113,28 @@ pub trait AdminBackend: Send + Sync {
     -> BResult<MaintenanceDto>;
     async fn audit(&self, token: &str, q: AuditQueryDto) -> BResult<AuditPageDto>;
 
+    // the task executor (#34)
+    async fn tasks(&self, token: &str) -> BResult<contracts::admin::TasksPageDto>;
+    async fn task_dry_run(
+        &self,
+        token: &str,
+        task: &str,
+        args: contracts::admin::TaskArgsDto,
+    ) -> BResult<contracts::admin::TaskRunDto>;
+    async fn task_apply(
+        &self,
+        token: &str,
+        task: &str,
+        b: contracts::admin::TaskApplyDto,
+    ) -> BResult<contracts::admin::TaskRunDto>;
+    async fn task_run(&self, token: &str, id: &str) -> BResult<contracts::admin::TaskRunDto>;
+    async fn task_cancel(
+        &self,
+        token: &str,
+        id: &str,
+        b: contracts::admin::TaskCancelDto,
+    ) -> BResult<contracts::admin::TaskRunDto>;
+
     // phase 3 (WP3-4): sign-in pages, linked sign-ins, Instance and Sign-in and SSO
     /// The sign-in page: the enabled providers and whether `auto` mode is on (no session).
     async fn sign_in_page(&self) -> BResult<crate::admin_api::SignInPageDto>;

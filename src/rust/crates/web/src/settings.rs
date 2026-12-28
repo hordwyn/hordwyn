@@ -900,6 +900,7 @@ mod tests {
                     "Data sources",
                     "Notification defaults",
                     "Storage and jobs",
+                    "Tasks",
                     "Audit log"
                 ]
             );

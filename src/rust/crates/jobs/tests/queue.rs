@@ -642,9 +642,9 @@ async fn maintenance_mode_pauses_claims_and_cron() {
     assert_eq!(q.running().await.unwrap(), 0);
 }
 
-/// #23 and #34: the list of kinds that run in maintenance mode is the hook for the task
-/// executor's dry runs. It is empty until a kind that only reads is added on purpose.
+/// #23 and #34: only the task executor's dry runs run in maintenance mode (they only read);
+/// a kind is added here on purpose.
 #[test]
-fn no_job_kind_runs_in_maintenance_mode_yet() {
-    assert_eq!(jobs::RUNS_IN_MAINTENANCE, &[] as &[&str]);
+fn only_task_dry_runs_run_in_maintenance_mode() {
+    assert_eq!(jobs::RUNS_IN_MAINTENANCE, &["admin.task.dry_run"]);
 }

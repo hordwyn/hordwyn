@@ -397,6 +397,52 @@ pub async fn set_maintenance(input: MaintenanceInputDto) -> Result<MaintenanceDt
     a.set_maintenance(&t, input).await.map_err(server::code)
 }
 
+/// Admin > Tasks (#34).
+#[server(prefix = "/_fn")]
+pub async fn admin_tasks() -> Result<contracts::admin::TasksPageDto, ServerFnError> {
+    let (a, t) = server::admin_token().await?;
+    a.tasks(&t).await.map_err(server::code)
+}
+
+/// Start a dry run (free; runs in maintenance mode too).
+#[server(prefix = "/_fn", input = Json)]
+pub async fn start_task_dry_run(
+    task: String,
+    args: contracts::admin::TaskArgsDto,
+) -> Result<contracts::admin::TaskRunDto, ServerFnError> {
+    let (a, t) = server::admin_token().await?;
+    a.task_dry_run(&t, &task, args).await.map_err(server::code)
+}
+
+/// Apply a task after its dry run (needs a fresh proof: `reauth_required`).
+#[server(prefix = "/_fn", input = Json)]
+pub async fn apply_task(
+    task: String,
+    input: contracts::admin::TaskApplyDto,
+) -> Result<contracts::admin::TaskRunDto, ServerFnError> {
+    let (a, t) = server::admin_token().await?;
+    a.task_apply(&t, &task, input).await.map_err(server::code)
+}
+
+/// One task run with its log.
+#[server(prefix = "/_fn")]
+pub async fn task_run(id: String) -> Result<contracts::admin::TaskRunDto, ServerFnError> {
+    let (a, t) = server::admin_token().await?;
+    a.task_run(&t, &id).await.map_err(server::code)
+}
+
+/// Cancel a task run.
+#[server(prefix = "/_fn")]
+pub async fn cancel_task_run(
+    id: String,
+    drop_queued: bool,
+) -> Result<contracts::admin::TaskRunDto, ServerFnError> {
+    let (a, t) = server::admin_token().await?;
+    a.task_cancel(&t, &id, contracts::admin::TaskCancelDto { drop_queued })
+        .await
+        .map_err(server::code)
+}
+
 #[server(prefix = "/_fn", input = Json)]
 pub async fn audit_log(query: AuditQueryDto) -> Result<AuditPageDto, ServerFnError> {
     let (a, t) = server::admin_token().await?;

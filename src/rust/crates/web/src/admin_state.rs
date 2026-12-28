@@ -7,9 +7,10 @@ use contracts::admin::{AuditQueryDto, SettingDto};
 use serde_json::Value;
 use ui::StatusState;
 
-/// The eight admin pages (path, nav label key) in the order of addendum-1 3.4 (DEC-255
-/// reversed in phase 3: Branding is the Overview card, Security moved into Instance).
-pub const ADMIN_PAGES: [(&str, &str); 8] = [
+/// The nine admin pages (path, nav label key) in the order of addendum-1 3.4 (DEC-255
+/// reversed in phase 3: Branding is the Overview card, Security moved into Instance; Tasks
+/// added by #34).
+pub const ADMIN_PAGES: [(&str, &str); 9] = [
     ("/admin", "admin-nav-overview"),
     ("/admin/instance", "admin-nav-instance"),
     ("/admin/sso", "admin-nav-sso"),
@@ -17,6 +18,7 @@ pub const ADMIN_PAGES: [(&str, &str); 8] = [
     ("/admin/sources", "admin-nav-sources"),
     ("/admin/notifications", "admin-nav-notifications"),
     ("/admin/storage", "admin-nav-storage"),
+    ("/admin/tasks", "admin-nav-tasks"),
     ("/admin/audit", "admin-nav-audit"),
 ];
 
@@ -349,7 +351,7 @@ mod tests {
     }
 
     #[test]
-    fn eight_admin_pages_in_the_addendum_order() {
+    fn nine_admin_pages_in_the_addendum_order() {
         let hrefs: Vec<_> = ADMIN_PAGES.iter().map(|(h, _)| *h).collect();
         assert_eq!(
             hrefs,
@@ -361,6 +363,7 @@ mod tests {
                 "/admin/sources",
                 "/admin/notifications",
                 "/admin/storage",
+                "/admin/tasks",
                 "/admin/audit"
             ]
         );

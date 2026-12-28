@@ -323,8 +323,8 @@ impl Handler for Digest {
     }
 }
 
-/// `admin.audit_retention`: delete audit rows older than 365 days (OD-13) and expired
-/// password reset links (UX3-12).
+/// `admin.audit_retention`: delete audit rows older than 365 days (OD-13), expired
+/// password reset links (UX3-12) and task runs older than 90 days (#34).
 struct AuditRetention(api::admin::AdminApi, auth::Auth);
 
 #[async_trait]
@@ -343,6 +343,13 @@ impl Handler for AuditRetention {
             .map_err(|e| e.to_string())?;
         if n > 0 {
             tracing::info!(count = n, "deleted expired password reset links");
+        }
+        if let Some(q) = &self.0.queue {
+            let before = chrono::Utc::now() - chrono::Duration::days(jobs::tasks::KEEP_DAYS);
+            let n = q.purge_task_runs(before).await.map_err(|e| e.to_string())?;
+            if n > 0 {
+                tracing::info!(count = n, "deleted task runs past the retention period");
+            }
         }
         Ok(())
     }
@@ -547,6 +554,26 @@ pub async fn schedule_admin_jobs(s: &Server) {
     }
 }
 
+/// The handler of the task executor's jobs (#34): the catalog commands on the server's
+/// parts, so a run uses its registry and governed client.
+fn task_job(s: &Server) -> Arc<crate::tasks::TaskJob> {
+    Arc::new(crate::tasks::TaskJob {
+        env: Arc::new(crate::tasks::TaskEnv {
+            catalog: crate::book_stubs::Catalog::from_parts(
+                s.app.clone(),
+                &s.registry,
+                s.http.clone(),
+                s.pool.clone(),
+                &s.config,
+            ),
+            pool: s.pool.clone(),
+            config: s.config.clone(),
+        }),
+        queue: s.queue.clone(),
+        audit: s.api.admin.as_ref().map(|a| a.store.clone()),
+    })
+}
+
 pub fn worker(s: &Server) -> Worker {
     let podcasts = s.api.podcast_sync.as_ref().map(|p| p.sync.clone());
     let podcasts = podcasts.expect("the podcast sync is wired");
@@ -561,6 +588,10 @@ pub fn worker(s: &Server) -> Worker {
         ..WorkerConfig::default()
     };
     let mut w = Worker::new(s.queue.clone(), cfg);
+    let tasks = task_job(s);
+    w = w
+        .handle(jobs::tasks::DRY_RUN_JOB, tasks.clone())
+        .handle(jobs::tasks::APPLY_JOB, tasks);
     if let Some(a) = &s.api.admin {
         w = w
             .handle(

@@ -100,6 +100,17 @@ Every change that is merged after v1 adds its line under "Unreleased" in the sam
   `GET /podcast-sync`, `POST /podcast-sync/passwords`, `DELETE /podcast-sync/passwords/{id}`,
   `POST /podcast-sync/feeds/match|ignore`, `POST /podcast-sync/episodes/ignore`. Migration
   0009.
+- Admin > Tasks (#34, DEC-969, DEC-970): the six repair commands of `cli` (refresh failed
+  titles, refresh one source, match books, match editions, orphaned sessions, rebuild the
+  search index) as tasks in the panel. A dry run is free and also runs in maintenance mode;
+  its run page offers the apply for 24 hours, which asks for the password again (and the dry
+  run's number for the two that delete or empty something) and is refused in maintenance
+  mode. One run at a time on the instance, panel and `cli` alike (`--force` ends a stuck run
+  from the shell); a run page with progress, log (titles, no member names), result, the
+  refreshes it queued, and cancel. Audit rows `task.started`, `task.finished`,
+  `task.cancelled` (and `task.forced`), from the shell too; runs are kept 90 days. REST:
+  `GET /admin/tasks`, `POST /admin/tasks/{task}/dry-run`, `POST /admin/tasks/{task}/apply`,
+  `GET /admin/tasks/runs/{id}`, `POST /admin/tasks/runs/{id}/cancel`. Migration 0010.
 
 ### Maintenance (1.2.0)
 

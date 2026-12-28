@@ -39,20 +39,30 @@ pub(crate) fn shell_app(pool: &sqlx::PgPool) -> App {
     }
 }
 
-/// `cli sessions orphaned [--apply]` (OT-22, #1): the sessions of views "watched with" whose
-/// view was undone before 1.0.1 (Undo left them behind), as lines `owner  started  title`;
-/// with `apply` they are deleted. Nothing else is touched.
+/// One session `cli sessions orphaned` finds.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OrphanedSession {
+    /// The owner's user name (the shell prints it; the panel does not, #34).
+    pub owner: String,
+    pub started_at: chrono::DateTime<chrono::Utc>,
+    pub title: String,
+}
+
+/// The sessions of views "watched with" whose view was undone before 1.0.1 (Undo left them
+/// behind, OT-22, #1); with `apply` they are deleted. Nothing else is touched.
 ///
 /// # Errors
 /// Database errors.
-pub async fn orphaned_sessions(pool: &sqlx::PgPool, apply: bool) -> anyhow::Result<String> {
-    use std::fmt::Write;
+pub async fn orphaned_session_rows(
+    pool: &sqlx::PgPool,
+    apply: bool,
+) -> anyhow::Result<Vec<OrphanedSession>> {
     let app = shell_app(pool);
     let found = app
         .orphaned_view_sessions(apply)
         .await
         .map_err(|e| anyhow::anyhow!("{e}"))?;
-    let mut out = String::new();
+    let mut out = Vec::new();
     for s in &found {
         let owner = app
             .user(s.owner)
@@ -62,19 +72,56 @@ pub async fn orphaned_sessions(pool: &sqlx::PgPool, apply: bool) -> anyhow::Resu
             .catalog_item(s.item_id)
             .await
             .map_or_else(|_| s.item_id.0.to_string(), |i| i.title);
-        let _ = writeln!(out, "  {owner}  {}  {title}", s.started_at.to_rfc3339());
+        out.push(OrphanedSession {
+            owner,
+            started_at: s.started_at,
+            title,
+        });
     }
-    let _ = write!(
-        out,
-        "{} session(s) left behind by an undone view{}",
-        found.len(),
-        match (apply, found.is_empty()) {
+    Ok(out)
+}
+
+/// The last line of `cli sessions orphaned`.
+#[must_use]
+pub fn orphaned_summary(n: usize, apply: bool) -> String {
+    format!(
+        "{n} session(s) left behind by an undone view{}",
+        match (apply, n == 0) {
             (_, true) => "; nothing to do",
             (true, false) => ", deleted",
             (false, false) => "; nothing was changed, --apply deletes them",
         }
-    );
-    Ok(out)
+    )
+}
+
+/// `cli sessions orphaned [--apply]` (OT-22, #1): [`orphaned_session_rows`] as lines
+/// `owner  started  title`.
+///
+/// # Errors
+/// Database errors.
+pub async fn orphaned_sessions(pool: &sqlx::PgPool, apply: bool) -> anyhow::Result<String> {
+    Ok(orphaned_sessions_text(
+        &orphaned_session_rows(pool, apply).await?,
+        apply,
+    ))
+}
+
+/// The lines `cli sessions orphaned` prints for `found`.
+#[must_use]
+pub fn orphaned_sessions_text(found: &[OrphanedSession], apply: bool) -> String {
+    use std::fmt::Write;
+    let mut out = String::new();
+    for s in found {
+        let _ = writeln!(
+            out,
+            "  {}  {}  {}",
+            s.owner,
+            s.started_at.to_rfc3339(),
+            s.title
+        );
+    }
+    out.push_str(&orphaned_summary(found.len(), apply));
+    out
 }
 
 /// `cli reindex --now` (REL-1): index everything the outbox holds in this process and wait,

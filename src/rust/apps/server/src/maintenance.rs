@@ -9,9 +9,9 @@
 //! - Server functions (`/_fn/...`, always `POST`): each is marked in [`server_fns`]; a test
 //!   fails when a registered function is missing, and a path not in it counts as a write.
 //!
-//! The task executor's dry runs (#34, task-executor design Q7) read only: when they come,
-//! their server function is marked [`Access::Read`] and their job kind goes into
-//! `jobs::RUNS_IN_MAINTENANCE`; nothing else here changes.
+//! The task executor's dry runs (#34, task-executor design Q7) read only: their server
+//! function and REST route are marked [`Access::Read`] and their job kind is in
+//! `jobs::RUNS_IN_MAINTENANCE`; an apply is a write; a cancel stays open.
 
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock};
@@ -60,9 +60,11 @@ pub fn server_fns() -> Vec<(&'static str, Access)> {
             ad::AdminOverview, ad::AdminSettings, ad::AdminUsers, ad::AdminInvites,
             ad::AdminSources, ad::StorageJobs, ad::NotificationDefaults, ad::AdminBrand,
             ad::AdminSecurity, ad::AuditLog, ad::SignInPage, ad::MyIdentities, ad::AdminOidc,
-            ad::AdminMail, ad::MaintenanceStatus,
+            ad::AdminMail, ad::MaintenanceStatus, ad::AdminTasks, ad::TaskRun,
+            // a dry run only reads (#34, design Q7)
+            ad::StartTaskDryRun,
         ],
-        Open: [w::SignIn, ad::Reauth, ad::SetMaintenance],
+        Open: [w::SignIn, ad::Reauth, ad::SetMaintenance, ad::CancelTaskRun],
         Write: [
             w::SignUp, w::AddToLibrary, w::LogProgress, w::LogPlay, w::Rate,
             w::CreateCompanion, w::CreateList, w::AddToList, w::RequestLink, w::AnswerLink,
@@ -78,7 +80,7 @@ pub fn server_fns() -> Vec<(&'static str, Access)> {
             ad::SetUserDisabled, ad::DeleteUser, ad::ResetUserTotp, ad::UnlinkUserIdentity,
             ad::CreateAdminInvite, ad::RevokeAdminInvite, ad::SetSourceCredential,
             ad::ClearSourceCredential, ad::TestSource, ad::SetSourceLicence, ad::RunEviction,
-            ad::FailedJob, ad::RewrapSecrets, ad::ConfirmKeyBackup,
+            ad::FailedJob, ad::RewrapSecrets, ad::ConfirmKeyBackup, ad::ApplyTask,
         ],
     }
 }
@@ -121,6 +123,12 @@ pub fn rest_access(method: &Method, path: &str) -> Access {
         )
         | ("PUT", "/auth/reauth/pending" | "/admin/maintenance") => Access::Open,
         ("POST", "/auth/username-available" | "/library/query") => Access::Read,
+        // the task executor (#34, design Q7): a dry run only reads (its run record may be lost
+        // on a rollback without harm); a cancel only stops what runs
+        ("POST", p) if p.starts_with("/admin/tasks/") && p.ends_with("/dry-run") => Access::Read,
+        ("POST", p) if p.starts_with("/admin/tasks/runs/") && p.ends_with("/cancel") => {
+            Access::Open
+        }
         _ => Access::Write,
     }
 }
@@ -215,5 +223,11 @@ mod tests {
             rest_access(&Method::GET, "/api/2/episodes/robin.json"),
             Access::Read
         );
+        // the task executor (#34): dry runs run, applies wait, a cancel stays open
+        let t = |p: &str| rest_access(&post, &format!("/api/v1/admin/tasks/{p}"));
+        assert_eq!(t("reindex/dry-run"), Access::Read);
+        assert_eq!(t("reindex/apply"), Access::Write);
+        assert_eq!(t("runs/0190/cancel"), Access::Open);
+        assert_eq!(t("runs/0190/dry-run/x"), Access::Write);
     }
 }

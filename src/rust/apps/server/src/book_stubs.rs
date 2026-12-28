@@ -160,6 +160,13 @@ pub trait MatchLog: Send + Sync {
     async fn matched(&self, before: &CatalogItem, id: &str) -> anyhow::Result<()>;
 }
 
+/// Progress of a long command, per row (a task run of the panel, #34): `done` of `total`
+/// rows are behind it. Answers `false` when the run was asked to stop; the command then
+/// returns what it did so far.
+#[async_trait::async_trait]
+pub trait Steps: Send + Sync {
+    async fn step(&self, done: usize, total: usize) -> bool;
+}
 #[async_trait::async_trait]
 impl MatchLog for store_pg::PgStore {
     async fn matched(&self, before: &CatalogItem, id: &str) -> anyhow::Result<()> {
@@ -206,7 +213,7 @@ mod books {
 
     use super::{
         App, BOOK, CatalogItem, Ctx, ExternalId, ItemId, KindId, MATCH_ROWS, MatchLog,
-        MatchOutcome, MatchRow, authors_of, entered_by_hand, named, pick, row_refresh,
+        MatchOutcome, MatchRow, Steps, authors_of, entered_by_hand, named, pick, row_refresh,
     };
 
     /// The Open Library work id of an item, if it holds one.
@@ -271,11 +278,19 @@ mod books {
         ol: &OpenLibrary,
         ctx: &Ctx,
         apply: Option<&dyn MatchLog>,
+        steps: Option<&dyn Steps>,
     ) -> anyhow::Result<Vec<MatchRow>> {
         let kind = KindId::new(BOOK).map_err(|e| anyhow::anyhow!("{e}"))?;
         let mut taken: Vec<String> = Vec::new();
         let mut rows = Vec::new();
-        for item in app.items_without_id_from(&kind, ID).await? {
+        let items = app.items_without_id_from(&kind, ID).await?;
+        let total = items.len();
+        for (done, item) in items.into_iter().enumerate() {
+            if let Some(s) = steps
+                && !s.step(done, total).await
+            {
+                break;
+            }
             // a book a person entered by hand is theirs: no source knew it (LC-48)
             if entered_by_hand(&item) {
                 continue;
@@ -370,6 +385,21 @@ pub async fn refresh_failed(
     kind: Option<&str>,
     apply: bool,
 ) -> anyhow::Result<RefreshReport> {
+    refresh_failed_run(app, sources, books, kind, apply, None).await
+}
+
+/// [`refresh_failed`] for a task run (#34): the refresh jobs name `task_run`.
+///
+/// # Errors
+/// See [`refresh_failed`].
+pub async fn refresh_failed_run(
+    app: &App,
+    sources: &[String],
+    books: Option<(&BookSource, &Ctx)>,
+    kind: Option<&str>,
+    apply: bool,
+    task_run: Option<uuid::Uuid>,
+) -> anyhow::Result<RefreshReport> {
     let kind = kind
         .map(|k| {
             let id = KindId::new(k).map_err(|e| anyhow::anyhow!("{e}"))?;
@@ -421,7 +451,7 @@ pub async fn refresh_failed(
         (Vec::new(), Vec::new())
     };
     let queued = app
-        .requeue_failed(kind.as_ref(), sources)
+        .requeue_failed_for(kind.as_ref(), sources, task_run)
         .await?
         .iter()
         .map(named)
@@ -452,7 +482,22 @@ pub async fn match_books(
     ctx: &Ctx,
     apply: Option<&dyn MatchLog>,
 ) -> anyhow::Result<Vec<MatchRow>> {
-    books::match_books(app, ol, ctx, apply).await
+    books::match_books(app, ol, ctx, apply, None).await
+}
+
+/// [`match_books`] with progress per book and a way to stop (#34).
+///
+/// # Errors
+/// See [`match_books`].
+#[cfg(feature = "openlibrary")]
+pub async fn match_books_with(
+    app: &App,
+    ol: &BookSource,
+    ctx: &Ctx,
+    apply: Option<&dyn MatchLog>,
+    steps: Option<&dyn Steps>,
+) -> anyhow::Result<Vec<MatchRow>> {
+    books::match_books(app, ol, ctx, apply, steps).await
 }
 
 /// Most titles a dry run of `refresh-failed` lists per group.
@@ -642,6 +687,37 @@ impl Catalog {
         })
     }
 
+    /// The same parts from a running server (the worker's task runs, #34): its use-cases,
+    /// its registry with the switches applied and its governed client.
+    #[must_use]
+    pub fn from_parts(
+        app: App,
+        registry: &catalog_core::Registry,
+        http: Arc<dyn HttpFetch>,
+        pool: sqlx::PgPool,
+        cfg: &AppConfig,
+    ) -> Self {
+        let sources: Vec<String> = registry
+            .infos()
+            .into_iter()
+            .map(|i| i.id)
+            .filter(|id| registry.is_enabled(id))
+            .collect();
+        Self {
+            app,
+            books: book_source(cfg, &sources),
+            store: store_pg::PgStore::new(pool),
+            sources,
+            http,
+        }
+    }
+
+    /// The ids of the registered sources that are not switched off.
+    #[must_use]
+    pub fn sources(&self) -> &[String] {
+        &self.sources
+    }
+
     fn ctx(&self) -> Ctx {
         Ctx::new(self.http.clone(), Lane::BackgroundRefresh)
     }
@@ -652,6 +728,18 @@ impl Catalog {
     /// # Errors
     /// Open Library is not compiled in or switched off; storage errors.
     pub async fn match_editions(&self, apply: bool) -> anyhow::Result<String> {
+        let rows = self.match_editions_rows(apply).await?;
+        Ok(crate::editions_match::editions_text(&rows, apply))
+    }
+
+    /// The rows of [`Catalog::match_editions`].
+    ///
+    /// # Errors
+    /// Open Library is not compiled in or switched off; storage errors.
+    pub async fn match_editions_rows(
+        &self,
+        apply: bool,
+    ) -> anyhow::Result<Vec<crate::editions_match::EditionMatch>> {
         #[cfg(feature = "openlibrary")]
         {
             let Some(ol) = &self.books else {
@@ -659,9 +747,7 @@ impl Catalog {
                     "Open Library is switched off on this instance: no source lists editions"
                 );
             };
-            let rows =
-                crate::editions_match::match_editions(&self.app, ol, &self.ctx(), apply).await?;
-            Ok(crate::editions_match::editions_text(&rows, apply))
+            crate::editions_match::match_editions(&self.app, ol, &self.ctx(), apply).await
         }
         #[cfg(not(feature = "openlibrary"))]
         {
@@ -679,9 +765,22 @@ impl Catalog {
         kind: Option<&str>,
         apply: bool,
     ) -> anyhow::Result<RefreshReport> {
+        self.refresh_failed_run(kind, apply, None).await
+    }
+
+    /// [`Catalog::refresh_failed`] for a task run: its refresh jobs name `task_run`.
+    ///
+    /// # Errors
+    /// See [`refresh_failed`].
+    pub async fn refresh_failed_run(
+        &self,
+        kind: Option<&str>,
+        apply: bool,
+        task_run: Option<uuid::Uuid>,
+    ) -> anyhow::Result<RefreshReport> {
         let ctx = self.ctx();
         let books = self.books.as_ref().map(|s| (s, &ctx));
-        refresh_failed(&self.app, &self.sources, books, kind, apply).await
+        refresh_failed_run(&self.app, &self.sources, books, kind, apply, task_run).await
     }
 
     /// `cli refresh --source <id> [--apply]`: every stored item with an id of that source;
@@ -690,6 +789,20 @@ impl Catalog {
     /// # Errors
     /// A source that is not registered or is switched off; storage errors.
     pub async fn refresh_source(&self, source: &str, apply: bool) -> anyhow::Result<String> {
+        Ok(self.refresh_source_run(source, apply, None).await?.1)
+    }
+
+    /// [`Catalog::refresh_source`] for a task run: the items and the text; the refresh
+    /// jobs name `task_run`.
+    ///
+    /// # Errors
+    /// See [`Catalog::refresh_source`].
+    pub async fn refresh_source_run(
+        &self,
+        source: &str,
+        apply: bool,
+        task_run: Option<uuid::Uuid>,
+    ) -> anyhow::Result<(Vec<CatalogItem>, String)> {
         use std::fmt::Write;
         if !self.sources.iter().any(|s| s == source) {
             anyhow::bail!(
@@ -697,7 +810,7 @@ impl Catalog {
                 self.sources.join(", ")
             );
         }
-        let items = self.app.requeue_source(source, apply).await?;
+        let items = self.app.requeue_source_for(source, apply, task_run).await?;
         let mut out = String::new();
         let word = if apply { "queued" } else { "would queue" };
         for i in items
@@ -719,7 +832,7 @@ impl Catalog {
                 "would be queued; nothing was changed, run it again with --apply"
             }
         );
-        Ok(out)
+        Ok((items, out))
     }
 
     /// `cli match-books [--apply]`.
@@ -727,17 +840,29 @@ impl Catalog {
     /// # Errors
     /// Open Library is not compiled in or switched off; storage errors.
     pub async fn match_books(&self, apply: bool) -> anyhow::Result<Vec<MatchRow>> {
+        self.match_books_with(apply, None).await
+    }
+
+    /// [`Catalog::match_books`] with progress per book and a way to stop (#34).
+    ///
+    /// # Errors
+    /// See [`Catalog::match_books`].
+    pub async fn match_books_with(
+        &self,
+        apply: bool,
+        steps: Option<&dyn Steps>,
+    ) -> anyhow::Result<Vec<MatchRow>> {
         #[cfg(feature = "openlibrary")]
         {
             let Some(ol) = &self.books else {
                 anyhow::bail!("Open Library is switched off (Admin > Data sources)");
             };
             let log = apply.then_some(&self.store as &dyn MatchLog);
-            match_books(&self.app, ol, &self.ctx(), log).await
+            match_books_with(&self.app, ol, &self.ctx(), log, steps).await
         }
         #[cfg(not(feature = "openlibrary"))]
         {
-            let _ = apply;
+            let _ = (apply, steps);
             anyhow::bail!("this build has no Open Library connector")
         }
     }

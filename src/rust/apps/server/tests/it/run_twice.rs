@@ -32,6 +32,14 @@ const RUNS_TWICE: &[(&str, Proof)] = &[
         Proof::Here("writes the health rows anew: the last run's answer stays"),
     ),
     (
+        "admin.task.apply",
+        Proof::Test("tasks::every_task_applies_twice"),
+    ),
+    (
+        "admin.task.dry_run",
+        Proof::Test("tasks::every_task_applies_twice (a dry run writes only its run record)"),
+    ),
+    (
         "assets.fetch",
         Proof::Here(
             "content addressed: a second fetch stores the same objects or marks the same failure",

@@ -16,7 +16,8 @@ use contracts::admin::{
 };
 use contracts::admin::{
     MailPasswordDto, MailSettingsDto, MailTestDto, MailTestInputDto, MaintenanceDto,
-    MaintenanceInputDto, SourceEnabledDto,
+    MaintenanceInputDto, SourceEnabledDto, TaskApplyDto, TaskArgsDto, TaskCancelDto, TaskRunDto,
+    TasksPageDto,
 };
 use contracts::{ErrorDto, SessionDto, SignUpDto};
 use serde::Deserialize;
@@ -68,6 +69,11 @@ pub(crate) fn routes() -> OpenApiRouter<ApiState> {
         .routes(routes!(rewrap))
         .routes(routes!(confirm_key_backup))
         .routes(routes!(maintenance, set_maintenance))
+        .routes(routes!(tasks))
+        .routes(routes!(task_dry_run))
+        .routes(routes!(task_apply))
+        .routes(routes!(task_run))
+        .routes(routes!(task_cancel))
         .routes(routes!(audit))
         .routes(routes!(audit_csv))
 }
@@ -613,4 +619,74 @@ async fn set_maintenance(
     Json(b): Json<MaintenanceInputDto>,
 ) -> ApiResult<Json<MaintenanceDto>> {
     Ok(Json(admin::maintenance::set(&s, caller(&t), b).await?))
+}
+
+/// Admin > Tasks (#34): the six repair tasks with their last run, the recent runs (panel
+/// and `cli`), the active one, and whether applies wait for maintenance mode.
+#[utoipa::path(get, path = "/admin/tasks", tag = "admin",
+    responses((status = 200, body = TasksPageDto), (status = 403, body = ErrorDto)))]
+async fn tasks(State(s): State<ApiState>, Authed(a): Authed) -> ApiResult<Json<TasksPageDto>> {
+    Ok(Json(admin::tasks::page(&s, a).await?))
+}
+
+/// Start a dry run of a task (no fresh proof; runs in maintenance mode too). One run at a
+/// time on the instance: `409 task_busy` names the active one.
+#[utoipa::path(post, path = "/admin/tasks/{task}/dry-run", tag = "admin",
+    params(("task" = String, Path, description = "refresh_failed, refresh_source, match_books, match_editions, orphaned_sessions or reindex")),
+    request_body = TaskArgsDto,
+    responses((status = 201, body = TaskRunDto), (status = 409, body = ErrorDto),
+        (status = 422, body = ErrorDto)))]
+async fn task_dry_run(
+    State(s): State<ApiState>,
+    Authed(a): Authed,
+    Path(task): Path<String>,
+    Json(b): Json<TaskArgsDto>,
+) -> ApiResult<(StatusCode, Json<TaskRunDto>)> {
+    let r = admin::tasks::dry_run(&s, a, &task, b).await?;
+    Ok((StatusCode::CREATED, Json(r)))
+}
+
+/// Start the apply of a task after its dry run (fresh proof; the dry run of the same
+/// arguments at most 24 hours old: `409 dry_run_required`; refused in maintenance mode).
+#[utoipa::path(post, path = "/admin/tasks/{task}/apply", tag = "admin",
+    params(("task" = String, Path, description = "the task of the dry run")),
+    request_body = TaskApplyDto,
+    responses((status = 201, body = TaskRunDto), (status = 403, body = ErrorDto),
+        (status = 409, body = ErrorDto), (status = 422, body = ErrorDto),
+        (status = 503, body = ErrorDto)))]
+async fn task_apply(
+    State(s): State<ApiState>,
+    t: AuthedToken,
+    Path(task): Path<String>,
+    Json(b): Json<TaskApplyDto>,
+) -> ApiResult<(StatusCode, Json<TaskRunDto>)> {
+    let r = admin::tasks::apply(&s, caller(&t), &task, b).await?;
+    Ok((StatusCode::CREATED, Json(r)))
+}
+
+/// One task run: state, progress, log, result and the jobs it queued.
+#[utoipa::path(get, path = "/admin/tasks/runs/{id}", tag = "admin",
+    params(("id" = String, Path, description = "task run id")),
+    responses((status = 200, body = TaskRunDto), (status = 404, body = ErrorDto)))]
+async fn task_run(
+    State(s): State<ApiState>,
+    Authed(a): Authed,
+    Path(id): Path<String>,
+) -> ApiResult<Json<TaskRunDto>> {
+    Ok(Json(admin::tasks::run(&s, a, &id).await?))
+}
+
+/// Cancel a task run (between batches; what is done stays done), optionally dropping the
+/// refreshes it queued that no worker took yet.
+#[utoipa::path(post, path = "/admin/tasks/runs/{id}/cancel", tag = "admin",
+    params(("id" = String, Path, description = "task run id")),
+    request_body = TaskCancelDto,
+    responses((status = 200, body = TaskRunDto), (status = 404, body = ErrorDto)))]
+async fn task_cancel(
+    State(s): State<ApiState>,
+    Authed(a): Authed,
+    Path(id): Path<String>,
+    Json(b): Json<TaskCancelDto>,
+) -> ApiResult<Json<TaskRunDto>> {
+    Ok(Json(admin::tasks::cancel(&s, a, &id, b).await?))
 }

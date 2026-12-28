@@ -10,6 +10,7 @@ mod oidc;
 mod probes;
 mod setup;
 mod sources;
+pub mod tasks;
 mod user_menu;
 
 use domain::time::WireTime as _;

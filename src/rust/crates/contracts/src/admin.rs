@@ -6,7 +6,9 @@
 //! `last_admin`, `self_role_change`, `self_disable`, `self_delete`,
 //! `secure_cookies_need_https`, `fixed_by_config`, `invalid_setting`, `invalid_contact`,
 //! `unknown_setting`,
-//! `unknown_source`, `missing_field`, `unknown_field`, `setup_done`, `forbidden`.
+//! `unknown_source`, `missing_field`, `unknown_field`, `setup_done`, `forbidden`, and of the task
+//! executor (#34) `task_busy`, `dry_run_required`, `confirm_mismatch`, `unknown_task`,
+//! `invalid_task_args`.
 
 use std::collections::BTreeMap;
 
@@ -992,4 +994,136 @@ pub struct LinkedIdentityDto {
     pub linked_at: String,
     /// Unlinking would leave a way to sign in (a password or another provider).
     pub can_unlink: bool,
+}
+
+// ---------------------------------------------------------------- tasks (#34)
+
+/// The arguments of a task (each task reads its own: `kind` for `refresh_failed`, `source`
+/// for `refresh_source`, `clear` for `reindex`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
+pub struct TaskArgsDto {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
+    #[serde(default)]
+    pub clear: bool,
+}
+
+/// Start an apply (`POST /admin/tasks/{task}/apply`, fresh proof): after the dry run
+/// `dry_run_of` of the same task and arguments, at most 24 hours old.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
+pub struct TaskApplyDto {
+    pub dry_run_of: String,
+    /// The number the admin typed: the dry run's `confirm` count, for a task that deletes
+    /// or empties something (orphaned sessions, reindex with `clear`).
+    #[serde(default)]
+    pub confirm: Option<u64>,
+}
+
+/// Cancel a run (`POST /admin/tasks/runs/{id}/cancel`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
+pub struct TaskCancelDto {
+    /// Also drop the refreshes the run queued that no worker took yet.
+    #[serde(default)]
+    pub drop_queued: bool,
+}
+
+/// The jobs a run queued (refreshes), by state.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
+pub struct TaskFollowUpsDto {
+    pub queued: u64,
+    pub running: u64,
+    pub done: u64,
+    pub failed: u64,
+}
+
+/// One run of a task, from the panel or `cli`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
+// a wire shape: each flag is a separate fact the page shows
+#[allow(clippy::struct_excessive_bools)]
+pub struct TaskRunDto {
+    pub id: String,
+    /// `refresh_failed`, `refresh_source`, `match_books`, `match_editions`,
+    /// `orphaned_sessions`, `reindex`.
+    pub task: String,
+    pub args: TaskArgsDto,
+    /// `false`: a dry run.
+    pub apply: bool,
+    pub dry_run_of: Option<String>,
+    /// `queued`, `running`, `done`, `failed`, `cancelled`.
+    pub state: String,
+    /// `user` or `cli`.
+    pub actor_kind: String,
+    pub actor_name: Option<String>,
+    /// What it does now, where no total is known.
+    pub phase: Option<String>,
+    pub done: Option<u64>,
+    pub total: Option<u64>,
+    /// Short lines (at most 500): titles and counts, no member names. Empty in lists.
+    pub log: Vec<String>,
+    /// Counts by name when it ended (`confirm`: the number to type for a destructive
+    /// apply).
+    pub counts: BTreeMap<String, u64>,
+    /// The summary line.
+    pub report: Option<String>,
+    pub error: Option<String>,
+    pub cancel_requested: bool,
+    pub cancelled_by: Option<String>,
+    pub created_at: String,
+    pub started_at: Option<String>,
+    pub finished_at: Option<String>,
+    pub follow_ups: TaskFollowUpsDto,
+    /// Queued for a minute and no worker took it: run it with `cli` on an instance without
+    /// a worker.
+    pub waiting_for_worker: bool,
+    /// A finished dry run whose apply the panel offers now (younger than 24 hours).
+    pub can_apply: bool,
+    /// The apply deletes or empties something: the admin types `counts.confirm`.
+    pub destructive: bool,
+}
+
+/// One task on Admin > Tasks.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
+pub struct TaskDto {
+    pub id: String,
+    /// The `cli` command that runs the same task.
+    pub command: String,
+    pub last_run: Option<TaskRunDto>,
+}
+
+/// One match `match_books` stored (the "What was changed" list).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
+pub struct TaskMatchDto {
+    pub at: String,
+    pub title_before: String,
+    pub year_before: Option<i32>,
+    pub source: String,
+    pub external_id: String,
+}
+
+/// Admin > Tasks.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
+pub struct TasksPageDto {
+    pub tasks: Vec<TaskDto>,
+    /// The newest runs, newest first (panel and `cli`).
+    pub runs: Vec<TaskRunDto>,
+    /// The run that holds the instance now (one at a time).
+    pub active: Option<TaskRunDto>,
+    /// Applies are refused while maintenance mode is on; dry runs run.
+    pub maintenance: bool,
+    /// The sources `refresh_source` may name (registered, switched on).
+    pub sources: Vec<String>,
+    /// The kinds `refresh_failed` may name.
+    pub kinds: Vec<String>,
+    /// The newest matches `match_books` stored (at most 200).
+    pub matches: Vec<TaskMatchDto>,
 }
