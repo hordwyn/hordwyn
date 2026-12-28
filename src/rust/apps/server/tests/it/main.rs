@@ -45,6 +45,8 @@ mod sharing;
 mod shell;
 mod ssr_routes;
 mod titles;
+#[cfg(feature = "tmdb")]
+mod upcoming;
 mod upgrade_seed;
 mod usage;
 mod webhook;

@@ -429,6 +429,8 @@ pub async fn shared_list(s: &ApiState, token: &str) -> ApiResult<SharedListDto> 
         items.push(dto::item(s, &item).await);
     }
     Ok(SharedListDto {
+        optional: list.items.iter().map(|i| i.optional).collect(),
+        numbered: list.numbered,
         name: list.name,
         description: list.description,
         owner_name,

@@ -38,6 +38,10 @@ const RUNS_TWICE: &[(&str, Proof)] = &[
         ),
     ),
     (
+        "catalog.dates_refresh",
+        Proof::Here("only queues; the queue holds one refresh per item (dedupe key)"),
+    ),
+    (
         "catalog.episode_names",
         Proof::Here("only queues; the queue holds one job per show (dedupe key)"),
     ),
@@ -78,12 +82,24 @@ const RUNS_TWICE: &[(&str, Proof)] = &[
         Proof::Test("notify tests engine::two_runs_of_a_digest_send_it_once (DEC-860)"),
     ),
     (
+        "release.notices",
+        Proof::Test(
+            "upcoming::coming_up_the_calendar_feed_and_the_notices_of_the_day (two runs at once, one notice)",
+        ),
+    ),
+    (
         "secrets.rewrap",
         Proof::Test("run_twice::rewrap_twice_writes_one_audit_row"),
     ),
     (
         "storage.evict",
         Proof::Here("evicts down to the budget: a second run is under it"),
+    ),
+    (
+        "suggestions.refresh",
+        Proof::Test(
+            "upcoming::suggestions_are_fetched_by_the_job_and_kept_per_person (a second run stores the same rows)",
+        ),
     ),
     (
         "usage.funnel_daily",

@@ -5,7 +5,7 @@ use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use contracts::{
-    AddedDto, CompanionDto, ListDto, ListPageDto, ListPatchDto, ListsOverviewDto, PeoplePageDto,
+    CompanionDto, ListDto, ListPageDto, ListPatchDto, ListsOverviewDto, PeoplePageDto,
     PersonPageDto, PersonPatchDto, PositionDto, VisibilityDto,
 };
 use utoipa_axum::router::OpenApiRouter;
@@ -26,8 +26,6 @@ pub(crate) fn routes() -> OpenApiRouter<ApiState> {
         .routes(routes!(remove_item))
         .routes(routes!(move_item))
         .routes(routes!(set_visibility))
-        .routes(routes!(add_list_to_library))
-        .routes(routes!(add_shared_to_library))
 }
 
 /// Requests for the caller, the people with their stats, the duplicate suggestions.
@@ -162,27 +160,4 @@ async fn set_visibility(
     Json(b): Json<VisibilityDto>,
 ) -> ApiResult<Json<ListDto>> {
     Ok(Json(people::set_visibility(&s, a, &id, b).await?))
-}
-
-/// "Add all to my library".
-#[utoipa::path(post, path = "/lists/{id}/library", tag = "lists", params(("id" = String, Path)),
-    responses((status = 200, body = AddedDto)))]
-async fn add_list_to_library(
-    State(s): State<ApiState>,
-    Authed(a): Authed,
-    Path(id): Path<String>,
-) -> ApiResult<Json<AddedDto>> {
-    Ok(Json(people::add_list_to_library(&s, a, &id).await?))
-}
-
-/// "Add all to my library" from the public page of a link-shared list.
-#[utoipa::path(post, path = "/shared/lists/{token}/library", tag = "sharing",
-    params(("token" = String, Path)),
-    responses((status = 200, body = AddedDto), (status = 404, body = contracts::ErrorDto)))]
-async fn add_shared_to_library(
-    State(s): State<ApiState>,
-    Authed(a): Authed,
-    Path(token): Path<String>,
-) -> ApiResult<Json<AddedDto>> {
-    Ok(Json(people::add_shared_to_library(&s, a, &token).await?))
 }

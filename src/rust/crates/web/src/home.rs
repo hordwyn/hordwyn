@@ -1010,6 +1010,8 @@ mod tests {
                 undated_completions: 0,
                 languages: Vec::new(),
             },
+            coming_up: Vec::new(),
+            for_you: Vec::new(),
         }
     }
 

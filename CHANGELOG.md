@@ -54,6 +54,37 @@ Every change that is merged after v1 adds its line under "Unreleased" in the sam
 - Admin > Instance "Language of this instance" (#17, DEC-958): any of the 41 title languages;
   it applies at once, titles are fetched in it, pages and mails use it for people without a
   language when the app has texts in it (English, German), else the brand's language.
+- Lists with an order (#29, DEC-959): a list can be "numbered" (a watch, reading or play
+  order) and shows each reader "You: 3 of 7 done, next: ..."; an item can be marked
+  "optional". "Add to my library" is a checklist: every item is ticked but the optional
+  ones and those in your library, and the ticked ones are added as Planned. "Save to my lists" makes your own copy that
+  remembers its original; while you can read the original, the copy's page shows what the
+  original added or removed since, to tick and take. "Export list" and "Import list" use a
+  small JSON file (`list-export` version 1: source ids and titles); rows that match nothing
+  stay on the list to be found by hand. REST: `PATCH /lists/{id}` (`numbered`),
+  `PUT /lists/{id}/items/{item}/optional`, `POST /lists/{id}/library` (`item_ids`),
+  `POST /lists/{id}/copy`, `POST /lists/{id}/take`, `GET /lists/{id}/export`,
+  `POST /lists/import`, `DELETE /lists/{id}/unresolved/{index}`, and the same for link-shared
+  lists under `/shared/lists/{token}/`. Migration 0008.
+- Film series (#29, DEC-960): a movie of a TMDB collection says "Part of ..." on its page with
+  "Make a list of this series": a numbered list of its films in release order, films not out
+  yet last. REST `POST /items/{id}/series-list`.
+- Coming up (#30, DEC-961): a block on Home (the next 7 days) and an Upcoming page (90 days,
+  by week, filter by kind) with the episodes, new seasons and release dates of everything in
+  your library that is not Dropped and of the items of your own lists. Shows still airing and
+  movies not out yet are refreshed about once a week. REST `GET /upcoming`.
+- Release notices (#30, DEC-962): "new episode" lands in your inbox for shows In progress,
+  Planned or Paused, one notice per show and day ("8 new episodes of ..."), on for everybody
+  unless you turn it off in Settings > Notifications; "item released" and "release date
+  changed" for those who subscribe to them.
+- Calendar feed (#39, DEC-963): a secret iCalendar address of your Upcoming page to subscribe
+  to in a calendar app (no sign-in needed for the feed); a new address replaces the old one,
+  and it can be turned off. REST `POST`/`DELETE /calendar-feed`, `GET /calendar/{token}.ics`.
+- For you (#30, DEC-964): "Next in order" (the next part of a numbered list you started) and
+  "Because you rated ..." (TMDB recommendations for your movies and shows rated 7/10 or more,
+  fetched in the background with the title's id only), with "Add as Planned" and "Not
+  interested"; a page in the account menu and three rows on Home. REST `GET /for-you`,
+  `POST`/`DELETE /for-you/{item}/dismissed`.
 
 ### Maintenance (1.2.0)
 

@@ -7,13 +7,13 @@ use std::collections::{HashMap, HashSet};
 use app::time_zone::{Tz, local_day};
 use app::{CompanionStats, suggest_merges};
 use contracts::{
-    AddedDto, CompanionDto, ImageDto, ListCardDto, ListDto, ListPageDto, ListPatchDto, ListRowDto,
+    CompanionDto, ImageDto, ListCardDto, ListDto, ListPageDto, ListPatchDto, ListRowDto,
     ListsOverviewDto, MergeSuggestionDto, MergedDto, MostPlayedDto, PeoplePageDto, PersonDto,
     PersonPageDto, PersonPatchDto, PersonRefDto, StatItemDto, VisibilityDto,
 };
 use domain::companion::Companion;
 use domain::ids::{CompanionId, ItemId, ListId, UserId};
-use domain::list::{List, Visibility, VisibilityChoice};
+use domain::list::{List, ListOrigin, Visibility, VisibilityChoice};
 use domain::user::Actor;
 
 use crate::error::ApiResult;
@@ -345,25 +345,69 @@ pub async fn lists_overview(s: &ApiState, a: Actor) -> ApiResult<ListsOverviewDt
     })
 }
 
-/// A list the caller may read, with its items and whether each is in their library.
+/// A list the caller may read, with its items and whether each is in their library; on a
+/// numbered list the caller's progress; for the owner of a saved copy how it stands against
+/// its original (compared now, review H-1), and the unresolved rows of an imported file.
 ///
 /// # Errors
 /// Unknown list or not visible to the caller.
 pub async fn list_page(s: &ApiState, a: Actor, id: &str) -> ApiResult<ListPageDto> {
     let l = s.app.list(a, parse_id(id, ListId)?).await?;
     let zone = s.app.user_zone(a.user_id).await?;
+    let today = zone.local(s.app.clock.now()).date();
+    let ids: Vec<ItemId> = l.items.iter().map(|i| i.item_id).collect();
+    let mut catalog = s
+        .app
+        .repos
+        .catalog
+        .get_many(&ids)
+        .await
+        .map_err(app::AppError::from)?;
+    s.app.titles_for(a.user_id, &mut catalog).await?;
+    let entries = s
+        .app
+        .repos
+        .library
+        .entries_for(a.user_id, &ids)
+        .await
+        .map_err(app::AppError::from)?;
     let mut items = Vec::with_capacity(l.items.len());
     for i in &l.items {
-        let item = s
-            .app
-            .title_for(a.user_id, s.app.catalog_item(i.item_id).await?)
-            .await?;
+        let Some(item) = catalog.iter().find(|c| c.id == i.item_id) else {
+            continue;
+        };
+        let entry = entries.iter().find(|e| e.item_id == i.item_id);
         items.push(ListRowDto {
-            item: dto::item(s, &item).await,
-            in_library: s.app.entry(a, i.item_id).await?.is_some(),
+            item: dto::item(s, item).await,
+            in_library: entry.is_some(),
+            optional: i.optional,
+            done: entry.is_some_and(|e| e.status.value.as_str() == domain::kind::Status::COMPLETED),
+            unreleased: unreleased(item, today),
         });
     }
     let mine = l.owner == a.user_id;
+    let progress = if l.numbered {
+        let p = s.app.list_progress(a, &l).await?;
+        Some(contracts::ListProgressDto {
+            done: p.done,
+            total: p.total,
+            next: items
+                .iter()
+                .find(|r| p.next.is_some_and(|n| n.0.to_string() == r.item.id))
+                .map(|r| r.item.clone()),
+        })
+    } else {
+        None
+    };
+    let compare = match s.app.compare_with_origin(a, &l).await? {
+        Some(c) => Some(contracts::OriginCompareDto {
+            original_id: c.original.0.to_string(),
+            original_name: c.original_name,
+            added: crate::planning::titled_items(s, a, &c.diff.added).await?,
+            removed: crate::planning::titled_items(s, a, &c.diff.removed).await?,
+        }),
+        None => None,
+    };
     Ok(ListPageDto {
         id: l.id.0.to_string(),
         name: l.name.clone(),
@@ -378,7 +422,43 @@ pub async fn list_page(s: &ApiState, a: Actor, id: &str) -> ApiResult<ListPageDt
         items,
         updated_at: l.updated_at.wire(),
         updated_day: local_day(l.updated_at, &zone),
+        numbered: l.numbered,
+        progress,
+        origin: l.origin.as_ref().map(|o| {
+            match o {
+                ListOrigin::List { .. } => "list",
+                ListOrigin::TmdbCollection { .. } => "tmdb_collection",
+                ListOrigin::File => "file",
+            }
+            .to_string()
+        }),
+        compare,
+        unresolved: if mine {
+            l.unresolved
+                .iter()
+                .map(|u| contracts::UnresolvedRowDto {
+                    kind: u.kind.clone(),
+                    title: u.title.clone(),
+                    year: u.year,
+                    ids: u.ids.clone(),
+                })
+                .collect()
+        } else {
+            Vec::new()
+        },
     })
+}
+
+/// A movie not out yet for the reader: its release date is after `today`, or it has none
+/// (a part of a series that is announced, T4). Other kinds never say so.
+fn unreleased(item: &domain::catalog::CatalogItem, today: chrono::NaiveDate) -> bool {
+    if item.kind.as_str() != "movie" {
+        return false;
+    }
+    match item.attributes.get("release_date").and_then(|v| v.as_str()) {
+        Some(d) => chrono::NaiveDate::parse_from_str(d, "%Y-%m-%d").is_ok_and(|d| d > today),
+        None => item.year.is_none(),
+    }
 }
 
 /// Rename a list or change its description (an empty description clears it).
@@ -389,10 +469,14 @@ pub async fn patch_list(s: &ApiState, a: Actor, id: &str, b: ListPatchDto) -> Ap
     let description = b
         .description
         .map(|d| Some(d.trim().to_string()).filter(|d| !d.is_empty()));
-    let l = s
-        .app
-        .update_list(a, parse_id(id, ListId)?, b.name, description, None)
-        .await?;
+    let id = parse_id(id, ListId)?;
+    if let Some(numbered) = b.numbered {
+        s.app.set_list_numbered(a, id, numbered).await?;
+    }
+    if b.name.is_none() && description.is_none() {
+        return Ok(list_dto(&s.app.list(a, id).await?));
+    }
+    let l = s.app.update_list(a, id, b.name, description, None).await?;
     Ok(list_dto(&l))
 }
 
@@ -452,30 +536,4 @@ pub async fn set_visibility(
         .set_list_visibility(a, parse_id(id, ListId)?, choice, b.new_link)
         .await?;
     Ok(list_dto(&l))
-}
-
-fn added((added, already): (u32, u32)) -> AddedDto {
-    AddedDto { added, already }
-}
-
-/// "Add all to my library" for a list the caller may read.
-///
-/// # Errors
-/// Unknown list or not visible to the caller.
-pub async fn add_list_to_library(s: &ApiState, a: Actor, id: &str) -> ApiResult<AddedDto> {
-    Ok(added(
-        s.app
-            .add_list_to_library(a, parse_id(id, ListId)?, None)
-            .await?,
-    ))
-}
-
-/// "Add all to my library" for a link-shared list.
-///
-/// # Errors
-/// Unknown or revoked token.
-pub async fn add_shared_to_library(s: &ApiState, a: Actor, token: &str) -> ApiResult<AddedDto> {
-    Ok(added(
-        s.app.add_shared_list_to_library(a, token, None).await?,
-    ))
 }

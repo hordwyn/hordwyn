@@ -131,6 +131,7 @@ pub fn router(state: ApiState) -> axum::Router {
         .routes(routes!(set_edition_pages))
         .merge(crate::admin_routes::routes())
         .merge(crate::people_routes::routes())
+        .merge(crate::planning_routes::routes())
         .merge(crate::goals_routes::routes())
         .merge(crate::manual_routes::routes())
         .merge(crate::oidc_routes::routes())

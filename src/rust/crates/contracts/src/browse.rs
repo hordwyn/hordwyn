@@ -489,6 +489,12 @@ pub struct HomeDto {
     /// The first 5 activity rows; `next` set when there are more (link to History).
     pub activity: ActivityPageDto,
     pub stats: StatsTotalsDto,
+    /// "Coming up" (T5): the next 7 days, at most 5 rows.
+    #[serde(default)]
+    pub coming_up: Vec<crate::UpcomingRowDto>,
+    /// "For you" (T7): up to 3 rows, "Next in order" first.
+    #[serde(default)]
+    pub for_you: Vec<crate::ForYouRowDto>,
 }
 
 /// One player of a logged play.

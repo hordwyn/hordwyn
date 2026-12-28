@@ -671,14 +671,23 @@ pub async fn home(s: &ApiState, a: Actor) -> ApiResult<HomeDto> {
         name_activity(s, a, &mut page).await?;
         Ok::<_, ApiError>(page)
     };
-    let (counts, continue_rows, up_next, activity, stats) =
-        tokio::try_join!(counts, continue_rows, up_next, activity, stats_totals(s, a))?;
+    let (counts, continue_rows, up_next, activity, stats, coming_up, for_you) = tokio::try_join!(
+        counts,
+        continue_rows,
+        up_next,
+        activity,
+        stats_totals(s, a),
+        crate::planning::coming_up(s, a),
+        crate::planning::for_you_rows(s, a)
+    )?;
     Ok(HomeDto {
         library_total: counts.total,
         continue_rows,
         up_next,
         activity,
         stats,
+        coming_up,
+        for_you,
     })
 }
 

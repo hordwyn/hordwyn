@@ -142,6 +142,72 @@ impl Handler for EpisodeNames {
     }
 }
 
+/// `catalog.dates_refresh` (daily): queue a refresh of the tracked items whose dates may move
+/// (#30, DEC-961). Safe to run twice: it only queues, one refresh per item (dedupe key).
+struct DatesRefresh(App);
+
+#[async_trait]
+impl Handler for DatesRefresh {
+    async fn run(&self, _job: &Job) -> Result<(), String> {
+        let queued = self
+            .0
+            .queue_date_refreshes()
+            .await
+            .map_err(|e| e.to_string())?;
+        if !queued.is_empty() {
+            tracing::info!(count = queued.len(), "dates of tracked items queued");
+        }
+        Ok(())
+    }
+}
+
+/// `release.notices` (hourly): the release notices of each person's day (#30, DEC-962). Safe
+/// to run twice: every notice has a dedupe key.
+struct ReleaseNotices(App);
+
+#[async_trait]
+impl Handler for ReleaseNotices {
+    async fn run(&self, _job: &Job) -> Result<(), String> {
+        self.0
+            .send_release_notices()
+            .await
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    }
+}
+
+/// `suggestions.refresh`: "Because you rated" of one person (`user_id`) or of everybody
+/// (`{}`, daily), asked of the sources with ids only, never while a page loads (DEC-964).
+/// Safe to run twice: a run replaces the person's stored suggestions.
+struct Suggest {
+    app: App,
+    registry: Registry,
+    http: Arc<dyn HttpFetch>,
+}
+
+#[async_trait]
+impl Handler for Suggest {
+    async fn run(&self, job: &Job) -> Result<(), String> {
+        if job.payload.get("user_id").is_some() {
+            let user = domain::ids::UserId(uuid_field(job, "user_id")?);
+            catalog_core::suggest::refresh_suggestions(
+                &self.app,
+                &self.registry,
+                self.http.clone(),
+                user,
+            )
+            .await
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+        } else {
+            catalog_core::suggest::refresh_all(&self.app, &self.registry, self.http.clone())
+                .await
+                .map(|_| ())
+                .map_err(|e| e.to_string())
+        }
+    }
+}
+
 struct FetchAsset(Arc<assets::AssetService>);
 
 #[async_trait]
@@ -443,6 +509,9 @@ pub async fn schedule_admin_jobs(s: &Server) {
             "* * * * *",
             integrations::connections::DUE_JOB,
         ),
+        ("catalog.dates_refresh", "29 4 * * *", app::DATES_JOB),
+        ("release.notices", "11 * * * *", app::NOTICES_JOB),
+        ("suggestions.refresh", "53 4 * * *", app::SUGGEST_JOB),
     ] {
         if let Err(e) = s
             .queue
@@ -541,6 +610,16 @@ pub fn worker(s: &Server) -> Worker {
     .handle(
         integrations::connections::DUE_JOB,
         Arc::new(ConnectionsDue(connections)),
+    )
+    .handle(app::DATES_JOB, Arc::new(DatesRefresh(s.app.clone())))
+    .handle(app::NOTICES_JOB, Arc::new(ReleaseNotices(s.app.clone())))
+    .handle(
+        app::SUGGEST_JOB,
+        Arc::new(Suggest {
+            app: s.app.clone(),
+            registry: s.registry.clone(),
+            http: s.http.clone(),
+        }),
     )
 }
 

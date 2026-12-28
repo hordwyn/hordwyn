@@ -227,10 +227,20 @@ pub struct ListsOverviewDto {
 /// A row of the list page.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(ToSchema))]
+#[allow(clippy::struct_excessive_bools)]
 pub struct ListRowDto {
     pub item: CatalogItemDto,
     /// The item is in the caller's library.
     pub in_library: bool,
+    /// An optional part (T2): lighter, unticked in the checklist.
+    #[serde(default)]
+    pub optional: bool,
+    /// The caller finished it (Completed).
+    #[serde(default)]
+    pub done: bool,
+    /// A movie with a release date after today, or none yet: "Not released yet".
+    #[serde(default)]
+    pub unreleased: bool,
 }
 
 /// `GET /lists/{id}` (design.md 6.5).
@@ -248,6 +258,21 @@ pub struct ListPageDto {
     pub items: Vec<ListRowDto>,
     pub updated_at: String,
     pub updated_day: String,
+    /// A watch, reading or play order (T1).
+    #[serde(default)]
+    pub numbered: bool,
+    /// The reader's progress on a numbered list.
+    #[serde(default)]
+    pub progress: Option<crate::ListProgressDto>,
+    /// `list`, `tmdb_collection` or `file`; absent: made here by hand.
+    #[serde(default)]
+    pub origin: Option<String>,
+    /// For the owner of a saved copy whose original they may still read.
+    #[serde(default)]
+    pub compare: Option<crate::OriginCompareDto>,
+    /// Rows of an imported file still to be found (owner only).
+    #[serde(default)]
+    pub unresolved: Vec<crate::UnresolvedRowDto>,
 }
 
 /// Body of `PUT /lists/{id}/visibility`.
@@ -269,6 +294,8 @@ pub struct VisibilityDto {
 pub struct ListPatchDto {
     pub name: Option<String>,
     pub description: Option<String>,
+    /// A watch, reading or play order (T1).
+    pub numbered: Option<bool>,
 }
 
 /// Body of `PATCH /companions/{id}`: only the fields present change; an empty note clears it.

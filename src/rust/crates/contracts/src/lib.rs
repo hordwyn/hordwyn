@@ -11,12 +11,14 @@ pub mod editions;
 pub mod goals;
 pub mod imports;
 pub mod locale;
+pub mod planning;
 pub mod sharing;
 pub mod usage;
 
 pub use browse::*;
 pub use editions::*;
 pub use goals::*;
+pub use planning::*;
 pub use sharing::*;
 
 use serde::{Deserialize, Serialize};
@@ -530,6 +532,11 @@ pub struct SharedListDto {
     pub description: Option<String>,
     pub owner_name: String,
     pub items: Vec<CatalogItemDto>,
+    #[serde(default)]
+    pub numbered: bool,
+    /// Per item, whether it is optional (same order as `items`).
+    #[serde(default)]
+    pub optional: Vec<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
