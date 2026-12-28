@@ -38,6 +38,9 @@ Released <YYYY-MM-DD>, tag `v1.2.0`. Changes in detail: `CHANGELOG.md`, section 
   source, match books, match editions, orphaned sessions, rebuild the search index) in the
   panel. A free dry run first; the apply asks for the password again; one task at a time; a
   run page with progress, log and cancel; every run audited, from the shell too.
+* Older sessions filled in: a one-time task (and `cli sessions backfill`) records the episode
+  or page of sessions "watched with" people from before 1.1.0 and the origin of copies made by
+  1.0, from exact pairs only, so offers and copies of them carry their step.
 
 == Upgrade steps, routine
 
@@ -114,6 +117,10 @@ instance). With the Postgres search backend the same command applies.
 . Nothing to run for the task executor. Release notes that name a `cli` repair command (for
   example `cli reindex --clear`) can from now on also be followed on _Admin > Tasks_; the
   `--now` form stays a shell command (an instance without a worker).
+. Only for an instance that ran a release before 1.1.0: fill in the older sessions once,
+  `cli sessions backfill` (a dry run), then `cli sessions backfill --apply`, or _Fill in older
+  sessions_ on _Admin > Tasks_; see xref:operations.adoc#_sessions_from_before_1_1_0[Operations,
+  Sessions from before 1.1.0]. It writes only exact pairs and lists what stays without a step.
 
 Skipping versions: 1.1.0 and 1.1.1 upgrade to 1.2.0 in one step.
 
@@ -136,6 +143,8 @@ Skipping versions: 1.1.0 and 1.1.1 upgrade to 1.2.0 in one step.
 * Votes on lists and suggestions from linked people are not in 1.2.0; "Because you rated"
   covers movies and shows only.
 * The calendar feed's rate limit counts per server process.
+* Copies of an episode or a page made with "Copy to my log" by 1.0 get their origin from the
+  backfill but no step: 1.0 logged no view of them for the copier.
 * Podcast sync: AntennaPod's exact calls were written from the gpodder.net API documentation
   and have not yet been checked against a real AntennaPod; subscriptions are one list per
   person for all their devices; a second listen of an episode is not counted by itself; the

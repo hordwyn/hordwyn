@@ -369,7 +369,7 @@ Rotate every two years or when staff changes (the admin overview reminds after t
 
 == Tasks in the admin panel (1.2.0)
 
-Six repair commands of the admin tool are also tasks on _Admin > Tasks_ (#34). The panel
+Seven repair commands of the admin tool are also tasks on _Admin > Tasks_ (#34, #43). The panel
 queues a job that the worker runs with the same code as `cli`; the run page shows the state,
 the progress, a log, the result and the refreshes the run queued, and can cancel it.
 
@@ -392,6 +392,9 @@ the progress, a log, the result and the refreshes the run queued, and can cancel
 |`cli sessions orphaned [--apply]`
 |Orphaned sessions
 
+|`cli sessions backfill [--apply]`
+|Fill in older sessions (once, after an upgrade from a release before 1.1.0)
+
 |`cli reindex [--clear]`
 |Rebuild the search index ("Empty the indexes first" is chosen with the dry run)
 |===
@@ -404,7 +407,7 @@ The rules, panel and shell alike:
   and for a rebuild that empties the indexes the admin types the dry run's number.
 * *One run at a time* on the instance. A second start names the running task, who started it
   and when. A `cli` run without a sign of life for 15 minutes counts as ended; a stuck run is
-  ended from the shell with `--force` on any of the six commands (audit row `task.forced`).
+  ended from the shell with `--force` on any of the seven commands (audit row `task.forced`).
 * *Maintenance mode:* dry runs run, applies are refused until it is off. `cli` is not
   stopped by it (the shell is the break-glass).
 * *Cancel* stops a run between batches; what is done stays done. "Also drop the refreshes
@@ -621,6 +624,36 @@ cli sessions orphaned --apply  # deletes the sessions it listed
 It lists only a session whose view was undone (the session id is derived from the view's
 client operation id); plays, sessions of views that stand and copies a linked person made
 with "Copy to my log" are never touched. Running it again finds nothing.
+
+== Sessions from before 1.1.0
+
+1.1.0 records with each session the episode, page or finish it was (its step), the view it
+was logged with and, for a copy, the session it was copied from. Sessions logged before 1.1.0
+have none of these: an offer or "Copy to my log" of such a session adds the show or the book
+without its episode or page, and a 1.0 copy is not known as a copy. Once, after upgrading an
+instance that ran a release before 1.1.0, fill them in (#43):
+
+[source,sh]
+----
+cli sessions backfill          # a dry run: lists what it would fill and what stays open
+cli sessions backfill --apply  # writes it
+----
+
+or run _Fill in older sessions_ on _Admin > Tasks_ (dry run, then apply). It fills only exact
+pairs, never by date or title:
+
+* a session of a view "watched with" people gets the step and the view whose client operation
+  id derives the session id (the rule of `cli sessions orphaned`);
+* a play gets its play event;
+* a copy made with "Copy to my log" by 1.0 (its id is derived from the original and the
+  copier) gets its original and counts as the copier's own (withdrawing the original does not
+  remove it); its step only when the copier's own view of it exists (1.0 logged one for a
+  play and a finished movie, not for an episode or a page).
+
+What stays without a step is listed with the reason: `undone_view` (left behind by an undo:
+`cli sessions orphaned` deletes it), `copy_without_view` (a 1.0 copy of an episode or a page)
+and `no_view` (a session logged by hand without a view). Running it again fills nothing more.
+An instance that started on 1.1.0 or later has nothing to fill.
 
 == Search index
 
