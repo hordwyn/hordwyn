@@ -519,6 +519,37 @@ The calendar feed (`GET /api/v1/calendar/<secret>.ics`) answers without a sessio
 proxy that requires a sign-in for `/api/` must let this path through. It is rate limited in
 each server process (60 requests per address and hour, 300 an hour for unknown addresses).
 
+== Podcast sync for AntennaPod (1.2.0)
+
+The server answers the gpodder.net protocol AntennaPod uses under `/api/2` (outside
+`/api/v1`, DEC-965). What the operator should know:
+
+* The reverse proxy must pass `/api/2/` unchanged, with the `Authorization` header and
+  bodies up to 4 MiB, and must not put a sign-in in front of it
+  (xref:reverse-proxy.adoc[Behind a reverse proxy]). AntennaPod is given the public address
+  without a path; an instance under a sub-path cannot be used for the sync.
+* Members sign in there with their user name and a device password made on their card
+  (only a hash is stored; the account password is refused). Wrong passwords count in the
+  sign-in limits like any other (<<sign-in-limits>>); each person has 120 calls a minute in
+  each server process.
+* Maintenance mode refuses the uploads with `503` and `Retry-After` (AntennaPod tries again
+  at its next sync); its login and logout and the reads stay open.
+* Uploads are stored at once; the job `gpodder.process` (worker role, background lane, one
+  per person, safe to run twice) matches feeds through Podcast Index
+  (`/podcasts/byfeedurl`) and, when a listened episode is not known yet, fetches the
+  podcast's episodes (`/episodes/byfeedid`, at most every 6 hours per podcast). Without a
+  Podcast Index key every feed waits for the member's *Find a match*.
+* `admin_audit` records `gpodder.password_created` and `gpodder.password_revoked`.
+* The episode actions are kept per person until the account is deleted.
+
+Check from outside, with a device password of a test account:
+
+[source,shell]
+----
+curl -s -o /dev/null -w '%{http_code}\n' -u robin:<device-password> \
+  -X POST https://tracker.example.org/api/2/auth/robin/login.json   # 200
+----
+
 == Sessions left behind by an undone view
 
 Before 1.0.1, Undo of a view logged "Watched with ..." took back the view but kept its

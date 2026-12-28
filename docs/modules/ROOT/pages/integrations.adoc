@@ -123,6 +123,58 @@ through the webhook above. *Bring in your history* reads your played movies and 
 and prepares a preview on the _Imports_ page (format `jellyfin-json`): rows are matched by
 their TMDB, IMDb or TVDB ids, the rest stay on the import's unmatched list.
 
+== Podcast sync (AntennaPod)
+
+AntennaPod (an Android podcast app) can sync with this server as if it were a gpodder.net
+server: your subscriptions, and what you listened to, land here; a second phone or tablet
+with AntennaPod gets the same subscriptions and play positions. The server answers the part of
+the gpodder.net API AntennaPod uses, under `/api/2` (DEC-939, DEC-965).
+
+Step by step:
+
+. Open _Settings > Integrations_ and find the card *Podcast sync (AntennaPod)*. It shows the
+  *Server* and your *User name*.
+. Give the device a name (for example `Pixel`) and choose *Make a device password*. The
+  password (four groups of five letters and digits, for example `k3p9x-...`) is shown once:
+  keep the page open until AntennaPod is set up. Your account password never works for the
+  sync, and a device password works for nothing else.
+. In AntennaPod open _Settings > Synchronization_, choose *gpodder.net* and enter the
+  *Server* from the card as a custom server address, then your user name and the device
+  password (upper or lower case and the dashes do not matter).
+. AntennaPod lists your devices: create a new one (or pick the one this phone used before)
+  and finish. AntennaPod then uploads your subscriptions and plays and syncs from then on;
+  _Force sync_ in AntennaPod sends earlier plays too.
+
+What happens here:
+
+* Each subscription is looked up on Podcast Index by its feed address. A podcast you never
+  played becomes *Planned* in your library, but only when it is not there already (a podcast
+  you dropped stays dropped). Unsubscribing in AntennaPod changes nothing here; set it to
+  Paused or Dropped yourself if you like.
+* A feed Podcast Index does not know waits on the card: *Find a match* (choose the podcast in
+  the search) or *Ignore*. Your choice holds for you only.
+* An episode counts as listened when AntennaPod reports a play at 90 % of its length or two
+  minutes before its end (whichever comes first; for a short clip, after half of it). It is
+  logged once, on the day and time AntennaPod says; a second listen is not counted by
+  itself (log it by hand), and an episode you already logged by hand is not logged again.
+  Partial positions are not stored here.
+* The podcast's episodes come from its feed through Podcast Index, with their names. Each
+  episode gets a number once (oldest first, or the feed's own numbers) and keeps it, even
+  when the feed later lists older episodes. An episode the feed does not list waits on the
+  card with *Ignore*.
+* Your other devices get back what your devices uploaded; views you log by hand are not
+  sent to AntennaPod (DEC-968).
+
+On the card you see your device passwords (with their last use), your devices, how many
+subscriptions there are and how many episodes were logged. *Revoke* signs the app with that
+password out at once; what it synced stays. Creating and revoking a password is in the audit
+log. Your sync data is yours only: other people see none of it, and it goes with your
+account.
+
+The server address must be the instance's address without a path (for example
+`https://tracker.example.org`); AntennaPod adds `/api/2/...` itself. The instance must have a
+Podcast Index key (_Admin > Data sources_), otherwise every feed waits for *Find a match*.
+
 == Radarr and Sonarr
 
 Not available yet (DEC-148).

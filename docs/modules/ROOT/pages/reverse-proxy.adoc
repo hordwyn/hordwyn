@@ -29,6 +29,9 @@ What the proxy must do:
 * pass the `Host` header unchanged (the cross-site request check compares the browser's
   `Origin` with the public URL and with `Host`);
 * set `X-Forwarded-For` (the visitor's address in the audit log) and `X-Forwarded-Proto`;
+* pass `/api/2/` to the application unchanged (the podcast sync for AntennaPod, which talks
+  the gpodder.net protocol there and signs in with HTTP Basic: no sign-in page, no rewriting
+  of the path, the `Authorization` header passed through; uploads up to 4 MiB);
 * not buffer the event stream `/api/v1/events` (server-sent events: live updates, search
   results as they arrive) and not cut it after a short idle time;
 * allow request bodies of 64 MiB (import uploads; everything else stays under 2 MiB);

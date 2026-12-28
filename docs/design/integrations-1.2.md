@@ -424,3 +424,8 @@ Rules carried over: subscriptions never played show as Planned, unsubscribing ch
 tables with stable numbers (F-2); a device token reaches only these endpoints; the endpoints
 follow maintenance mode like every write. Migration (additive, next free number at build
 time): device tokens, subscriptions per person, stored actions.
+
+Built on 2026-12-28 (branch release/1.2.0-gpodder, DEC-965..968): the endpoints above at
+`/api/2`, written from the gpodder.net docs. Still open: the request log of a real AntennaPod
+against a test instance (the order of calls, whether it sends `guid`, the `timestamp` format,
+whether it keeps Basic on every call or uses the cookie) to confirm the list.

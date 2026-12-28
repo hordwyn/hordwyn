@@ -30,6 +30,10 @@ Released <YYYY-MM-DD>, tag `v1.2.0`. Changes in detail: `CHANGELOG.md`, section 
   (one notice per show and day, on for everybody unless turned off).
 * For you: "Next in order" and "Because you rated ..." (TMDB recommendations fetched in the
   background with ids only), with "Add as Planned" and "Not interested".
+* Podcast sync for AntennaPod: AntennaPod syncs with this server as its gpodder.net server
+  (a device password from _Settings > Integrations_, never the account password). Your
+  subscriptions become Planned podcasts, an episode heard to 90 % or two minutes before its end
+  is logged once, and podcast episodes have names and numbers that never change.
 
 == Upgrade steps, routine
 
@@ -60,6 +64,11 @@ rides in the step's stored data). Going back to 1.1.x needs the dump (see Rollba
 (`lists.numbered`, `lists.origin`, `list_items.optional`) and five new tables
 (`list_unresolved`, `suggestions`, `suggestion_dismissals`, `calendar_feeds`,
 `release_dates_seen`). It rewrites no rows.
+
+|`0009_podcast_sync`
+|The podcast sync (#37). Additive: seven new tables (`gpodder_passwords`, `gpodder_sessions`,
+`gpodder_devices`, `gpodder_feeds`, `gpodder_actions`, `podcast_feeds`,
+`podcast_episode_keys`). It rewrites no rows.
 |===
 
 Other steps, in the order they are needed:
@@ -90,6 +99,9 @@ instance). With the Postgres search backend the same command applies.
   upgrade: on by default) and remembers today's release dates without notices.
 . A reverse proxy that requires a sign-in for `/api/` must let
   `/api/v1/calendar/<secret>.ics` through (calendar apps cannot sign in).
+. The reverse proxy must pass `/api/2/` to the application unchanged (the podcast sync for
+  AntennaPod: HTTP Basic, no sign-in page in front, bodies up to 4 MiB; see
+  xref:reverse-proxy.adoc[Behind a reverse proxy]).
 
 Skipping versions: 1.1.0 and 1.1.1 upgrade to 1.2.0 in one step.
 
@@ -112,12 +124,18 @@ Skipping versions: 1.1.0 and 1.1.1 upgrade to 1.2.0 in one step.
 * Votes on lists and suggestions from linked people are not in 1.2.0; "Because you rated"
   covers movies and shows only.
 * The calendar feed's rate limit counts per server process.
+* Podcast sync: AntennaPod's exact calls were written from the gpodder.net API documentation
+  and have not yet been checked against a real AntennaPod; subscriptions are one list per
+  person for all their devices; a second listen of an episode is not counted by itself; the
+  instance must be reachable without a path; AntennaPod's Nextcloud provider is not
+  supported; the rate limit counts per server process.
 
 == Rollback
 
 Back to 1.1.1: the database dump taken in the first upgrade step and
 xref:operations.adoc#_going_back[Going back]. Everything entered after that dump is lost
 (languages of views, own titles, numbered lists and optional marks, saved copies, imported
-lists, suggestions, "Not interested" and calendar feed addresses; a calendar app then gets
+lists, suggestions, "Not interested", calendar feed addresses, device passwords and what the
+podcast sync brought in; a calendar app then gets
 404 until a new address is made). After going back run `dc exec app cli reindex --clear --now`
 once, so the search documents lose the fields 1.1.1 does not know.
