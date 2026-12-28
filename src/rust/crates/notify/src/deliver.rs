@@ -121,7 +121,7 @@ impl Deliverer {
             .engine
             .locale_for(channel.user)
             .await
-            .unwrap_or_else(|_| self.engine.locale().to_string());
+            .unwrap_or_else(|_| self.engine.locale());
         let r = t.render("test", channel.config.kind(), &locale, &args);
         let m = Message {
             id: Uuid::new_v5(&channel.id, self.clock.now().wire().as_bytes()),

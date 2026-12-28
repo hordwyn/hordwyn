@@ -84,7 +84,17 @@ pub struct SettingDef {
 /// Key of the operator contact (an e-mail address or https URL, `catalog_core::check_contact`).
 pub const OPERATOR_CONTACT: &str = "instance.operator_contact";
 
-pub const SETTINGS: [SettingDef; 15] = [
+/// Key of the instance language (#17, DEC-958): one of the 41 title languages.
+pub const INSTANCE_LANGUAGE: &str = "instance.language";
+
+pub const SETTINGS: [SettingDef; 16] = [
+    // #17: the language titles are stored in, and the fallback of page and mail texts
+    SettingDef {
+        key: INSTANCE_LANGUAGE,
+        env: "APP__INSTANCE__LANGUAGE",
+        gated: false,
+        next_session: false,
+    },
     // v1-books: sent to the sources that ask clients to identify themselves
     SettingDef {
         key: OPERATOR_CONTACT,
@@ -453,6 +463,7 @@ fn stored_value(st: &StoredSettings, key: &str) -> Option<Value> {
         "mail.from" => st.mail.from.clone().map(Value::String),
         "usage.funnel" => st.usage_funnel.map(Value::Bool),
         OPERATOR_CONTACT => st.operator_contact.clone().map(Value::String),
+        INSTANCE_LANGUAGE => st.language.clone().map(Value::String),
         _ => None,
     }
 }
@@ -536,6 +547,20 @@ fn set_stored(st: &mut StoredSettings, key: &str, v: Option<&Value>) -> ApiResul
                         .ok_or(catalog_core::ContactError::Form)
                         .and_then(catalog_core::check_contact)
                         .map_err(|e| invalid("invalid_contact", e.to_string()))
+                })
+                .transpose()?;
+        }
+        INSTANCE_LANGUAGE => {
+            // an empty text clears it (the brand's language), like `null`
+            st.language = v
+                .filter(|v| v.as_str().is_none_or(|s| !s.trim().is_empty()))
+                .map(|v| {
+                    v.as_str()
+                        .and_then(domain::language::content_language)
+                        .map(String::from)
+                        .ok_or_else(|| {
+                            invalid("invalid_setting", "one of the offered title languages")
+                        })
                 })
                 .transpose()?;
         }
@@ -720,6 +745,14 @@ pub fn apply(s: &ApiState, st: &StoredSettings) {
             .unwrap_or_else(std::sync::PoisonError::into_inner) = h.to_string();
     }
     // a value the check refuses (a configuration typo) leaves the sources without a contact
+    // the instance language applies at once (#17): the registry, the use-cases and the texts
+    // share it
+    s.app.instance_language.set(
+        get(INSTANCE_LANGUAGE)
+            .as_str()
+            .and_then(domain::language::content_language)
+            .map(String::from),
+    );
     if let Err(e) = a.contact.set(get(OPERATOR_CONTACT).as_str()) {
         tracing::warn!(error = %e, "instance.operator_contact is not usable; sending none");
         let _ = a.contact.set(None);

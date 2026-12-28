@@ -1062,3 +1062,83 @@ async fn overview_reads_the_probe_rows_and_never_probes() {
         "the probes make no provider call either: no source is set up"
     );
 }
+
+/// #17 (DEC-958): Admin > Instance "Language of this instance" offers the 41 title languages,
+/// applies without a restart (the sources and the use-cases share it), page texts fall back
+/// to it only when the app has texts in it, and every change writes an audit row.
+#[tokio::test]
+async fn the_instance_language_applies_at_once_and_is_audited() {
+    let Some(t) = start("[auth]\nsignup = \"open\"\n", Vec::new()).await else {
+        return;
+    };
+    let admin = call(&t, "POST", "/auth/sign-up", None, Some(account("root")))
+        .await
+        .cookie
+        .unwrap();
+    let a = Some(admin.as_str());
+    let page = call(&t, "GET", "/admin/settings", a, None).await.body;
+    assert_eq!(setting(&page, "instance.language")["value"], Value::Null);
+    assert_eq!(t.srv.app.instance_language.get().as_deref(), Some("en"));
+    let put = |v: Value| Some(json!({ "values": v }));
+    let r = call(
+        &t,
+        "PUT",
+        "/admin/settings",
+        a,
+        put(json!({"instance.language": "tlh"})),
+    )
+    .await;
+    assert_eq!(
+        (r.status, r.body["code"].as_str()),
+        (422, Some("invalid_setting"))
+    );
+    let r = call(
+        &t,
+        "PUT",
+        "/admin/settings",
+        a,
+        put(json!({"instance.language": "ru"})),
+    )
+    .await;
+    assert_eq!(r.status, 200, "{}", r.body);
+    assert_eq!(setting(&r.body, "instance.language")["value"], "ru");
+    // at once: titles are fetched in Russian; texts keep the brand's English (no Russian texts)
+    assert_eq!(t.srv.app.instance_language.get().as_deref(), Some("ru"));
+    assert_eq!(t.srv.app.instance_language.texts(), "en");
+    let r = call(
+        &t,
+        "PUT",
+        "/admin/settings",
+        a,
+        put(json!({"instance.language": "deu"})),
+    )
+    .await;
+    assert_eq!(
+        setting(&r.body, "instance.language")["value"],
+        "de",
+        "{}",
+        r.body
+    );
+    assert_eq!(t.srv.app.instance_language.texts(), "de");
+    let audit = call(&t, "GET", "/admin/audit?action=setting.changed", a, None)
+        .await
+        .body;
+    let keys: Vec<&str> = audit["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|e| e["detail"]["key"].as_str())
+        .collect();
+    assert_eq!(keys, ["instance.language", "instance.language"], "{audit}");
+    // empty: the brand's language again
+    let r = call(
+        &t,
+        "PUT",
+        "/admin/settings",
+        a,
+        put(json!({"instance.language": ""})),
+    )
+    .await;
+    assert_eq!(r.status, 200, "{}", r.body);
+    assert_eq!(t.srv.app.instance_language.get().as_deref(), Some("en"));
+}

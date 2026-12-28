@@ -34,6 +34,8 @@ pub struct Engine {
     ids: Arc<dyn IdGen>,
     product: String,
     locale: String,
+    /// The instance language an admin chose (#17): texts follow it when they exist in it.
+    language: Option<app::InstanceLanguage>,
     brand: Overrides,
     templates: RwLock<Arc<Templates>>,
 }
@@ -61,6 +63,7 @@ impl Engine {
             ids,
             product: product.to_string(),
             locale: locale.to_string(),
+            language: None,
             brand,
             templates: RwLock::new(Arc::new(templates)),
         }
@@ -84,9 +87,22 @@ impl Engine {
         &self.store
     }
 
+    /// Follow the instance language an admin chooses (#17, DEC-958): texts of members
+    /// without a language of their own use it when the app has texts in it, else the brand's.
     #[must_use]
-    pub fn locale(&self) -> &str {
-        &self.locale
+    pub fn with_instance_language(mut self, language: app::InstanceLanguage) -> Self {
+        self.language = Some(language);
+        self
+    }
+
+    /// The language of texts for a member without one of their own.
+    #[must_use]
+    pub fn locale(&self) -> String {
+        self.language
+            .as_ref()
+            .map(app::InstanceLanguage::texts)
+            .filter(|l| crate::template::LOCALES.contains(&l.as_str()))
+            .unwrap_or_else(|| self.locale.clone())
     }
 
     #[must_use]
@@ -108,7 +124,7 @@ impl Engine {
             .user_locale(user)
             .await?
             .filter(|l| crate::template::LOCALES.contains(&l.as_str()))
-            .unwrap_or_else(|| self.locale.clone()))
+            .unwrap_or_else(|| self.locale()))
     }
 
     /// Rebuild the texts after admin overrides changed.

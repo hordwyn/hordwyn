@@ -90,6 +90,8 @@ struct NotifyWith {
     mail: domain::net::PrivateAllow,
     /// May notification channels be on a private address?
     channels: domain::net::PrivateAllow,
+    /// The instance language (#17), shared with the use-cases.
+    language: app::InstanceLanguage,
 }
 
 /// The notification engine and deliverer, and the VAPID public key if web push is on.
@@ -106,17 +108,21 @@ async fn notify_engine(
         cipher,
         mail,
         channels,
+        language,
     } = with;
-    let engine = Arc::new(notify::Engine::new(
-        Arc::new(notify::pg::PgNotifyStore::new(pool.clone(), cipher)),
-        Arc::new(queue.clone()),
-        Arc::new(bus.clone()),
-        clock.clone(),
-        Arc::new(infra::SystemIds),
-        &brand.name,
-        &brand.default_locale,
-        brand.strings.clone(),
-    ));
+    let engine = Arc::new(
+        notify::Engine::new(
+            Arc::new(notify::pg::PgNotifyStore::new(pool.clone(), cipher)),
+            Arc::new(queue.clone()),
+            Arc::new(bus.clone()),
+            clock.clone(),
+            Arc::new(infra::SystemIds),
+            &brand.name,
+            &brand.default_locale,
+            brand.strings.clone(),
+        )
+        .with_instance_language(language),
+    );
     engine
         .reload_templates()
         .await
@@ -321,6 +327,8 @@ async fn core(config: &AppConfig, brand: &brand::Brand, role: ServerRole) -> any
     let (kinds, kind_ids) = enabled_kinds(config);
     // the hosting mode and the rules for private addresses (DEC-534, review SEC2-3)
     let outbound = outbound::Outbound::new(config);
+    // the instance language (#17): the brand's until an admin chooses one
+    let language = app::InstanceLanguage::new(&brand.default_locale);
     let NotifyParts {
         engine,
         deliverer,
@@ -337,6 +345,7 @@ async fn core(config: &AppConfig, brand: &brand::Brand, role: ServerRole) -> any
             cipher: keys.ring.clone(),
             mail: outbound.mail(),
             channels: outbound.channels(),
+            language: language.clone(),
         },
     )
     .await?;
@@ -348,7 +357,7 @@ async fn core(config: &AppConfig, brand: &brand::Brand, role: ServerRole) -> any
         events: Arc::new(bus.clone()),
         jobs: Arc::new(queue.clone()),
         notifications: engine.clone(),
-        instance_language: app::InstanceLanguage::new(&brand.default_locale),
+        instance_language: language,
     };
     let budget = storage_budget(config, &pool, &bus, &engine, &clock, &queue)?;
     Ok(Core {
@@ -950,7 +959,11 @@ impl Server {
 
     /// Per-request context for the web app: brand and the server-function backend.
     pub fn web_context(&self) -> impl Fn() + Clone + Send + Sync + 'static {
-        let brand = Arc::new(self.brand.clone());
+        let base = Arc::new(self.brand.clone());
+        // the pages fall back to the instance language when they have texts in it, else to
+        // the brand's (#17, DEC-958); the brand with that language is kept until it changes
+        let language = self.app.instance_language.clone();
+        let shown = Arc::new(std::sync::Mutex::new(base.clone()));
         let backend = self.web_backend();
         let admin: Arc<dyn web::admin_backend::AdminBackend> =
             Arc::new(web_admin::WebAdmin(self.api.clone()));
@@ -964,7 +977,19 @@ impl Server {
             if let Some(Some(nonce)) = nonce {
                 leptos::prelude::provide_context(leptos::nonce::Nonce::from_value(nonce.0));
             }
-            leptos::prelude::provide_context(brand.clone());
+            let want = language.texts();
+            let brand = {
+                let mut b = shown
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                if b.default_locale != want {
+                    let mut next = (*base).clone();
+                    next.default_locale = want;
+                    *b = Arc::new(next);
+                }
+                b.clone()
+            };
+            leptos::prelude::provide_context(brand);
             leptos::prelude::provide_context(backend.clone());
             leptos::prelude::provide_context(admin.clone());
         }

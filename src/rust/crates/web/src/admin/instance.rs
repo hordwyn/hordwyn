@@ -58,6 +58,7 @@ fn InstanceBody() -> impl IntoView {
         <SecurityWarnings data=security/>
         {loaded(settings, |s| view! {
             {find_setting(&s.settings, "instance.hosting").cloned().map(|h| view! { <Hosting s=h/> })}
+            {find_setting(&s.settings, "instance.language").cloned().map(|l| view! { <InstanceLanguage s=l/> })}
             {find_setting(&s.settings, "auth.signup").cloned().map(|x| view! {
                 <section class="mb-8 max-w-2xl"><SignupForm s=x/></section>
             })}
@@ -139,6 +140,63 @@ fn Hosting(s: SettingDto) -> impl IntoView {
                 <Outcome message=message/>
                 {(!fixed).then(|| view! { <Button r#type="submit" class="w-fit" loading=busy>{t("admin-save")}</Button> })}
             </div>
+        </form>
+    }
+}
+
+/// "Language of this instance" (#17, DEC-958): the 41 title languages; empty follows the
+/// brand's language. It applies at once: sources are asked in it, and pages and mails fall
+/// back to it when the app has texts in it, else to the brand's language.
+#[component]
+fn InstanceLanguage(s: SettingDto) -> impl IntoView {
+    let reauth = use_reauth();
+    let fixed = origin(&s) != Origin::Editable;
+    let value = RwSignal::new(s.value.as_str().unwrap_or_default().to_string());
+    let busy = RwSignal::new(false);
+    let message = kept("instance-language", || None::<Result<String, String>>);
+    let i18n = use_i18n();
+    let mut options: Vec<SelectOption> = contracts::CONTENT_LANGUAGES
+        .iter()
+        .map(|c| SelectOption {
+            value: (*c).to_string(),
+            label: i18n.t(&format!("names-lang-{c}")),
+        })
+        .collect();
+    options.sort_by_key(|o| o.label.to_lowercase());
+    options.insert(
+        0,
+        SelectOption {
+            value: String::new(),
+            label: i18n.t("admin-instance-language-brand"),
+        },
+    );
+    let save = move || {
+        let saved = i18n.t("admin-saved");
+        let v = value.get_untracked();
+        let values = BTreeMap::from([(
+            "instance.language".to_string(),
+            if v.is_empty() {
+                Value::Null
+            } else {
+                Value::from(v)
+            },
+        )]);
+        gated_settings(
+            reauth,
+            busy,
+            values,
+            Callback::new(move |r: Result<_, String>| message.set(Some(r.map(|_| saved.clone())))),
+        );
+    };
+    view! {
+        <form class="mb-8 grid max-w-2xl gap-3" data-testid="instance-language" on:submit=move |ev| { ev.prevent_default(); save(); }>
+            <h2 class="text-lg font-semibold">{t("admin-instance-language")}</h2>
+            <FormField id="adm-language" label=t("admin-instance-language-field") description=t("admin-instance-language-hint")>
+                <Select id="adm-language" value=value options=Signal::derive(move || options.clone())/>
+            </FormField>
+            <SettingNote s=s.clone()/>
+            <Outcome message=message/>
+            {(!fixed).then(|| view! { <Button r#type="submit" class="w-fit" loading=busy>{t("admin-save")}</Button> })}
         </form>
     }
 }

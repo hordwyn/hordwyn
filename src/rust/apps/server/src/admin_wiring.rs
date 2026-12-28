@@ -210,6 +210,7 @@ pub fn config_values(
             smtp.map_or(Value::Null, |s| Value::from(s.from.as_str())),
         ),
         ("usage.funnel", Value::from(config.usage.funnel)),
+        (api::admin::INSTANCE_LANGUAGE, Value::Null),
         (
             api::admin::OPERATOR_CONTACT,
             config

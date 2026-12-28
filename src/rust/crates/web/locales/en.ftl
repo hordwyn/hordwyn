@@ -1670,6 +1670,11 @@ reauth-error-no_linked_provider = This account has no sign-in at a provider. Use
 # Admin > Instance (addendum-1 3.4).
 admin-instance-lead = Settings that apply to everyone here. Values set in the environment are shown but cannot be changed from this page.
 admin-hosting-title = How you host
+admin-instance-language = Language of this instance
+admin-instance-language-field = Language
+admin-instance-language-hint = Titles are fetched in this language, and pages and mails use it for people who chose no language. Pages and mails exist in English and German only; for another language they keep the brand's language. Each person can still choose their own language for titles.
+admin-instance-language-brand = The brand's language
+admin-setting-instance_language = Language of this instance
 admin-hosting-home = Home: free, for family and friends
 admin-hosting-home-hint = Open defaults; each data source key is the instance's own.
 admin-hosting-hosted = Hosted: for other people

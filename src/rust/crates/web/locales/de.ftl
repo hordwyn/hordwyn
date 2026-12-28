@@ -1660,6 +1660,11 @@ reauth-error-no_linked_provider = Dieses Konto hat keine Anmeldung bei einem Anb
 # Admin > Instanz (addendum-1 3.4).
 admin-instance-lead = Einstellungen, die hier für alle gelten. Werte aus der Umgebung werden angezeigt, lassen sich auf dieser Seite aber nicht ändern.
 admin-hosting-title = Wie du hostest
+admin-instance-language = Sprache dieser Instanz
+admin-instance-language-field = Sprache
+admin-instance-language-hint = Titel werden in dieser Sprache geholt, und Seiten und E-Mails nutzen sie für alle, die keine Sprache gewählt haben. Seiten und E-Mails gibt es nur auf Englisch und Deutsch; bei einer anderen Sprache bleibt die Sprache der Marke. Jede Person kann trotzdem ihre eigene Sprache für Titel wählen.
+admin-instance-language-brand = Die Sprache der Marke
+admin-setting-instance_language = Sprache dieser Instanz
 admin-hosting-home = Zuhause: kostenlos, für Familie und Freunde
 admin-hosting-home-hint = Offene Voreinstellungen; jeder Schlüssel einer Datenquelle gehört der Instanz.
 admin-hosting-hosted = Gehostet: für andere Leute

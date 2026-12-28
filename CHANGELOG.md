@@ -51,6 +51,9 @@ Every change that is merged after v1 adds its line under "Unreleased" in the sam
   view of the item: History says "..., in German", the item page "Watched in German, English",
   Stats has a "By language" table. Counting does not change. The library export writes the
   language inside each history step; REST `language` on progress (optional).
+- Admin > Instance "Language of this instance" (#17, DEC-958): any of the 41 title languages;
+  it applies at once, titles are fetched in it, pages and mails use it for people without a
+  language when the app has texts in it (English, German), else the brand's language.
 
 ### Maintenance (1.2.0)
 

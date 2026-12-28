@@ -32,6 +32,8 @@ pub struct StoredSettings {
     pub usage_funnel: Option<bool>,
     /// `instance.operator_contact`: an e-mail address or https URL (v1-books).
     pub operator_contact: Option<String>,
+    /// `instance.language` (#17): one of the 41 title languages; `None`: the brand's.
+    pub language: Option<String>,
     pub setup_completed_at: Option<DateTime<Utc>>,
     /// Last completed wizard step (resumable wizard).
     pub setup_step: Option<String>,

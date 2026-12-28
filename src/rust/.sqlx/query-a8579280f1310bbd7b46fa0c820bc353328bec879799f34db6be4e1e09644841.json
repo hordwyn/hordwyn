@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT hosting, signup, session_days, secure_cookies, storage_max_total_bytes,\n                    storage_high_watermark, storage_low_watermark, setup_completed_at, setup_step,\n                    sign_in_mode, mail_host, mail_port, mail_security, mail_username, mail_from,\n                    mail_password IS NOT NULL AS \"mail_password_set!\", mail_last_test_at,\n                    mail_last_test_result, updated_at, updated_by, usage_funnel,\n                    operator_contact\n             FROM instance_settings WHERE id",
+  "query": "SELECT hosting, signup, session_days, secure_cookies, storage_max_total_bytes,\n                    storage_high_watermark, storage_low_watermark, setup_completed_at, setup_step,\n                    sign_in_mode, mail_host, mail_port, mail_security, mail_username, mail_from,\n                    mail_password IS NOT NULL AS \"mail_password_set!\", mail_last_test_at,\n                    mail_last_test_result, updated_at, updated_by, usage_funnel,\n                    operator_contact, language\n             FROM instance_settings WHERE id",
   "describe": {
     "columns": [
       {
@@ -239,6 +239,17 @@
             "name": "operator_contact"
           }
         }
+      },
+      {
+        "ordinal": 22,
+        "name": "language",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "instance_settings",
+            "name": "language"
+          }
+        }
       }
     ],
     "parameters": {
@@ -266,8 +277,9 @@
       true,
       true,
       true,
+      true,
       true
     ]
   },
-  "hash": "9f0b82fccf39c02b3c92fce9d1d0e035a79fb4cb3748fb144158c4726c2bc1cb"
+  "hash": "a8579280f1310bbd7b46fa0c820bc353328bec879799f34db6be4e1e09644841"
 }
