@@ -68,7 +68,7 @@ pub async fn item_page(s: &ApiState, a: Actor, id: &str) -> ApiResult<ItemPageDt
     let item = s.app.item_detail_where(item_id, None, &known).await?;
     let entry = s.app.entry(a, item_id).await?;
     // the title in the reader's title language (L5)
-    let item = s.app.title_for(a.user_id, item).await?;
+    let item = Box::pin(s.app.title_for(a.user_id, item)).await?;
     // the reader of an edition sees its page total and cover (issue #20)
     let (item, edition) = s.app.item_for_reader(item, entry.as_ref()).await?;
     let progress = s.app.history(a, item_id).await?;
@@ -153,10 +153,10 @@ pub async fn item_page(s: &ApiState, a: Actor, id: &str) -> ApiResult<ItemPageDt
         can_edit: may_edit_items(s, a),
         page_total_editable: may_edit_items(s, a) && s.app.takes_page_total(&item.kind),
         editions: s.app.takes_editions(&item.kind),
-        own_titles: own_title_dtos(s, a, item_id).await?,
+        own_titles: Box::pin(own_title_dtos(s, a, item_id)).await?,
         languages: view_languages(&progress),
         last_language: app::last_view_language(&progress),
-        season_names: season_names(s, a, &item).await?,
+        season_names: Box::pin(season_names(s, a, &item)).await?,
     })
 }
 

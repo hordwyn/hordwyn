@@ -131,6 +131,7 @@ pub fn OwnTitles(
             {move || error.get().map(|e| view! { <p class="text-sm text-destructive" role="alert">{e}</p> })}
         </section>
     }
+    .into_any()
 }
 
 /// A query value with the characters that would break it escaped.

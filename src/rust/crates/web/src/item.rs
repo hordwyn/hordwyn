@@ -501,7 +501,7 @@ fn ItemView(
                 <ActionBar page=page.clone() kind=kind.clone() info=info.clone() ui=ui/>
                 {page.entry.is_some().then(|| view! { <ItemRow page=page.clone() kind=kind.clone() ui=ui lists=lists/> })}
                 <ItemTabs page=page.clone() kind=kind.clone() info=info.clone() ui=ui/>
-                <crate::own_titles::OwnTitles item_id=item.id.clone() titles=page.own_titles.clone() seasons=page.season_names.clone()/>
+                {view! { <crate::own_titles::OwnTitles item_id=item.id.clone() titles=page.own_titles.clone() seasons=page.season_names.clone()/> }.into_any()}
                 <Attribution page=page.clone()/>
             </div>
         </article>
