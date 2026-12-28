@@ -1,8 +1,9 @@
 = Release notes 1.2.0
 
 // DRAFT, not linked from releases/index.adoc or nav.adoc yet. Packages add their parts as
-// they land (package G: language and search). Before the tag: the release date, the other
-// packages' highlights, migrations and steps, and the links.
+// they land (package G: language and search; package H: lists, coming up, suggestions). Before
+// the tag: the release date, the other packages' highlights, migrations and steps, and the
+// links.
 
 Released <YYYY-MM-DD>, tag `v1.2.0`. Changes in detail: `CHANGELOG.md`, section 1.2.0.
 
@@ -20,6 +21,15 @@ Released <YYYY-MM-DD>, tag `v1.2.0`. Changes in detail: `CHANGELOG.md`, section 
   "Watched in German, English", Stats has a "By language" table. Counting does not change.
 * Admin > Instance > "Language of this instance": any of the 41 title languages, applied at
   once without a restart.
+* Lists with an order: a list can be numbered and shows each reader "You: 3 of 7 done, next:
+  ..."; items can be optional; "Add to my library" is a checklist; "Save to my lists" makes your
+  own copy that shows what its original changed since, to take or leave; lists travel as small
+  files. A movie of a film series makes a numbered list of the series in one click.
+* Coming up: a block on Home and an Upcoming page with the episodes, new seasons and release
+  dates of what you track, a calendar feed for calendar apps, and "new episode" in the inbox
+  (one notice per show and day, on for everybody unless turned off).
+* For you: "Next in order" and "Because you rated ..." (TMDB recommendations fetched in the
+  background with ids only), with "Add as Planned" and "Not interested".
 
 == Upgrade steps, routine
 
@@ -44,6 +54,12 @@ Database migrations of this release:
 (`catalog_item_titles`, `catalog_season_titles`, `user_item_titles`). It rewrites no rows and
 takes a moment on any size of database. The language of a logged view needs no column (it
 rides in the step's stored data). Going back to 1.1.x needs the dump (see Rollback).
+
+|`0008_lists_and_upcoming`
+|Lists, Coming up and suggestions (package H). Additive: three columns with defaults
+(`lists.numbered`, `lists.origin`, `list_items.optional`) and five new tables
+(`list_unresolved`, `suggestions`, `suggestion_dismissals`, `calendar_feeds`,
+`release_dates_seen`). It rewrites no rows.
 |===
 
 Other steps, in the order they are needed:
@@ -67,6 +83,13 @@ instance). With the Postgres search backend the same command applies.
   more after the upgrade (more requests to TMDB than usual for some hours, at its pace).
 . Optional: Admin > Instance > "Language of this instance". Empty keeps the brand's language,
   as before.
+. Nothing to run for package H: Coming up reads the dates already stored. In the first days
+  the daily `catalog.dates_refresh` queues a refresh of every tracked show still airing and
+  movie not out yet (at most 200 a day), and the first `release.notices` run sends today's
+  "new episode" notices to every member who watches those shows (also members of before the
+  upgrade: on by default) and remembers today's release dates without notices.
+. A reverse proxy that requires a sign-in for `/api/` must let
+  `/api/v1/calendar/<secret>.ics` through (calendar apps cannot sign in).
 
 Skipping versions: 1.1.0 and 1.1.1 upgrade to 1.2.0 in one step.
 
@@ -78,10 +101,23 @@ Skipping versions: 1.1.0 and 1.1.1 upgrade to 1.2.0 in one step.
 * Pages and minutes per language are not in Stats yet ("By language" counts episode views and
   finishes); History has no filter by language yet.
 * Own "also known as" titles are not in the library export yet.
+* A movie's date is its first release anywhere (TMDB): "released" can come before the film
+  is out in your country; no country setting yet.
+* A list made from a film series does not follow the series: new films are added by hand.
+  Book and game series are made by hand.
+* A book and its audiobook are two items: a numbered list of books shows "0 of 7" to a person
+  who listens to them.
+* Rows of an imported list file that match nothing are found by hand on the list; they are
+  not on the importer's unmatched list.
+* Votes on lists and suggestions from linked people are not in 1.2.0; "Because you rated"
+  covers movies and shows only.
+* The calendar feed's rate limit counts per server process.
 
 == Rollback
 
 Back to 1.1.1: the database dump taken in the first upgrade step and
 xref:operations.adoc#_going_back[Going back]. Everything entered after that dump is lost
-(languages of views, own titles). After going back run `dc exec app cli reindex --clear --now`
+(languages of views, own titles, numbered lists and optional marks, saved copies, imported
+lists, suggestions, "Not interested" and calendar feed addresses; a calendar app then gets
+404 until a new address is made). After going back run `dc exec app cli reindex --clear --now`
 once, so the search documents lose the fields 1.1.1 does not know.

@@ -78,6 +78,8 @@ language stays automatic, and everybody can change both in _Settings > Account_.
 == Lists
 
 Lists are `private`, `instance` (every user of the instance) or `link`.
+Numbered lists, optional parts, the checklist, saved copies, film series and list files:
+xref:lists-and-upcoming.adoc[Lists, Coming up and For you].
 `POST /api/v1/lists/{id}/share` creates a link (`/shared/lists/<token>`) that anyone can open
 without an account; sharing again replaces (and so revokes) the previous link. Making a list private again is
 not exposed in the API or the web app yet.

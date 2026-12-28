@@ -73,6 +73,8 @@ nobody opens is never refreshed, so a retention job enforces the limit (WP4-8, D
 | movie details | `GET /3/movie/{id}?language=en-US` |
 | show details | `GET /3/tv/{id}?language=en-US` (also `seasons[].air_date`, WP4-7) |
 | season episodes (WP4-7, #10) | `GET /3/tv/{series_id}/season/{season_number}?language=<ISO 639-1>`, once per language in use, see below |
+| collection (1.2.0, #29) | `GET /3/collection/{collection_id}?language=<l>`: only on "Make a list of this series", see below |
+| recommendations (1.2.0, #30) | `GET /3/movie/{id}/recommendations?language=<l>&page=1`, `GET /3/tv/{id}/recommendations?...`: in the suggestions job, see below |
 | images | `https://image.tmdb.org/t/p/{size}{file_path}` (https://developer.themoviedb.org/docs/image-basics); we fetch `w780` posters and `w1280` backdrops and derive our own variants |
 
 ## Fixtures
@@ -166,3 +168,33 @@ Fixtures: `tv-1399.json` and `movie-11.json` carry synthetic `translations` and
 `alternative_titles`; the season fixtures carry synthetic season names. Not verified live (no
 key on the build host): whether shows' translations of season names differ from what the
 season request answers.
+
+## Collections and recommendations (1.2.0, package H)
+
+Source: the TMDB API reference (Movie Details `belongs_to_collection`, Collections > Details,
+Movies and TV Series > Recommendations; read 2026-12-24) and the API terms of use ("last
+updated on: October 20, 2023").
+
+- **Collection of a movie.** The movie details answer's `belongs_to_collection` is kept as the
+  movie attribute `collection` (`id`, `name` only; posters are not kept). It is replaced with the
+  rest of the details at every refresh and purged with them (DEC-960).
+- **Collection details** (`/3/collection/{id}`): asked once when a person clicks "Make a list of
+  this series", never while a page loads. Read: `id`, `name`, `parts[]` with `id`, `title`,
+  `original_title`, `release_date`, `overview`, `poster_path`, `backdrop_path`,
+  `original_language`, `vote_count`. Each part becomes a catalog item like a search result and
+  gets a details refresh on the background lane; the list itself holds our item ids, no TMDB
+  content. The answer sits in the HTTP cache like every TMDB answer (7 days).
+- **Recommendations** (`/3/{movie|tv}/{id}/recommendations`): asked by the job
+  `suggestions.refresh` (daily, and for one person after a rating of 7/10 or more), at most 10
+  per person and run, with the item's TMDB id only: no rating, no library, no person goes to
+  TMDB. TMDB does not say how recommendations are made. The rows read are the search-like
+  result rows; the titles become catalog items like search results (so their data follows the
+  six-month rule and the retention purge), and the person's stored suggestions are replaced
+  at every run, daily (DEC-964).
+- `/similar` ("based on genres and keywords", "not always" accurate) and `/3/movie/upcoming`
+  are not used.
+
+Fixtures: `movie-11.json` has a synthetic `belongs_to_collection`; `collection-10.json` and
+`movie-11-recommendations.json` are synthetic bodies shaped after the reference (checked
+2026-12-28), the third part of the collection without a release date. Not verified live (no
+key on the build host).

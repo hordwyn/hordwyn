@@ -57,11 +57,12 @@ Every change that is merged after v1 adds its line under "Unreleased" in the sam
 - Lists with an order (#29, DEC-959): a list can be "numbered" (a watch, reading or play
   order) and shows each reader "You: 3 of 7 done, next: ..."; an item can be marked
   "optional". "Add to my library" is a checklist: every item is ticked but the optional
-  ones and those in your library, and the ticked ones are added as Planned. "Save to my lists" makes your own copy that
-  remembers its original; while you can read the original, the copy's page shows what the
-  original added or removed since, to tick and take. "Export list" and "Import list" use a
-  small JSON file (`list-export` version 1: source ids and titles); rows that match nothing
-  stay on the list to be found by hand. REST: `PATCH /lists/{id}` (`numbered`),
+  ones and those in your library, and the ticked ones are added as Planned. "Save to my lists"
+  makes your own copy that remembers its original; while you can read the original, the
+  copy's page shows what the original added or removed since, to tick and take. "Export
+  list" and "Import list" use a small JSON file (`list-export` version 1: source ids and
+  titles); rows that match nothing stay on the list to be found by hand. REST:
+  `PATCH /lists/{id}` (`numbered`),
   `PUT /lists/{id}/items/{item}/optional`, `POST /lists/{id}/library` (`item_ids`),
   `POST /lists/{id}/copy`, `POST /lists/{id}/take`, `GET /lists/{id}/export`,
   `POST /lists/import`, `DELETE /lists/{id}/unresolved/{index}`, and the same for link-shared
@@ -75,8 +76,8 @@ Every change that is merged after v1 adds its line under "Unreleased" in the sam
   movies not out yet are refreshed about once a week. REST `GET /upcoming`.
 - Release notices (#30, DEC-962): "new episode" lands in your inbox for shows In progress,
   Planned or Paused, one notice per show and day ("8 new episodes of ..."), on for everybody
-  unless you turn it off in Settings > Notifications; "item released" and "release date
-  changed" for those who subscribe to them.
+  unless you turn it off on the Upcoming page; "item released" and "release date changed"
+  for those who subscribe to them. REST `PUT /upcoming/episode-notices`.
 - Calendar feed (#39, DEC-963): a secret iCalendar address of your Upcoming page to subscribe
   to in a calendar app (no sign-in needed for the feed); a new address replaces the old one,
   and it can be turned off. REST `POST`/`DELETE /calendar-feed`, `GET /calendar/{token}.ics`.

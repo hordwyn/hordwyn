@@ -1,0 +1,111 @@
+= Lists, Coming up and For you
+
+Release 1.2.0 (package H: issues #29, #30, #39; DEC-959 to DEC-964). Lists can hold an order
+to follow, film series become lists by themselves, Home and a page of their own show what
+comes out next, a calendar app can subscribe to it, and _For you_ suggests what to watch next.
+
+== Lists with an order
+
+* *Numbered* (list page, _Numbered_): the list is a watch, reading or play order. Its items get
+  numbers, and every reader sees their own progress: "You: 3 of 7 done, next: The Two Towers".
+  An item counts as done when it is _Completed_ in the reader's library.
+* *Optional* (the _Optional_ button of a row): extra parts such as a spin-off. They have a
+  dashed border and an _Optional_ tag, do not count in the progress and are never "next".
+* *Add to my library* (a list of someone else): a checklist. Every item is ticked except the
+  optional ones and those in your library; the ticked items are added as _Planned_. The same
+  sheet offers "Also save this list to my lists".
+* *Save to my lists*: your own private copy (name, description, numbering, items, notes and
+  optional marks). The copy remembers its original: while you can still read the original (it
+  is yours, visible to everyone on the instance, or you saved it from its link and the link
+  still stands), the copy's page says what the original added or removed since. Tick what you
+  want and _Take the ticked changes_; the rest stays as you made it. Moves and marks are not
+  compared.
+* Movies say "Not released yet" when their release date is after today or not known yet.
+
+=== Film series
+
+A movie that belongs to a TMDB collection shows "Part of The Lord of the Rings Collection" on
+its page with _Make a list of this series_. That makes a numbered list of your own with the
+films in release order (films without a date last), named like the collection. The films that
+were not in the catalog yet are added to it (in no library); their details and dates follow
+in the background and stay fresh. A second click opens the list made before. New films of the
+series do not arrive by themselves; add them by hand. Book and game series are made by hand.
+
+=== List files
+
+_Export list_ downloads a small JSON file that a friend can import with _Import list_ on the
+Lists page (`list-export`, see xref:import-format.adoc#_list_files[Import and export format]).
+It holds the list's name, description, numbering and, per item, its source ids (`tmdb:120`),
+kind, title, year, note and optional mark, nothing else. On import each row is matched by its
+ids, else by kind, title and year when exactly one item has them; rows that match nothing stay
+under _Not found yet_ with their title: _Find_ opens the search for the list (adding the item
+takes the row's place) or _Remove_ drops the row.
+
+== Coming up
+
+What comes out for everything you track: your library entries that are not _Dropped_, and the
+items of your own lists that are not in your library.
+
+* Episodes with an air date, new seasons with a date (until their episodes have dates), and
+  release dates of movies, games and books. Several episodes of one show on one day are one
+  row ("S2 E1-8").
+* *Home* has a _Coming up_ block: today and the next 6 days, at most 5 rows.
+* *Upcoming* (account menu, or _All upcoming_ on Home): the next 90 days by week, with a filter
+  by kind.
+* Dates are days as the sources give them, without a time. A movie's date is its first release
+  anywhere (TMDB), which may be earlier than in your country.
+* Shows still airing and movies not out yet are refreshed about once a week, also when they are
+  only on one of your lists, so new seasons and moved dates show up.
+
+=== New episodes in the inbox
+
+"New episode" lands in your inbox for shows _In progress_, _Planned_ or _Paused_, one notice
+per show and day ("8 new episodes of Severance"). It is on for everybody until they turn it off
+on the Upcoming page (_New episodes_); e-mail and other channels follow your rules in Settings >
+Notifications as before. "Item released" and "release date changed" reach those who subscribe
+to them (xref:notifications.adoc[Notifications]).
+
+=== Calendar feed
+
+The Upcoming page makes a secret address of the page for a calendar app (_Make a calendar
+address_). The address is shown once; anyone with it sees what is coming up for you, without
+signing in, so keep it to yourself. _New address_ replaces it (the old one stops working),
+_Turn the feed off_ ends it. The feed has one all-day event per row of the next 90 days and is
+read again by calendar apps about twice a day.
+
+== For you
+
+The _For you_ page (account menu) and three rows on Home:
+
+* *Next in order*: the next part of a numbered list you started (one of its items is done or in
+  progress), for every kind.
+* *Because you rated Heat 9/10*: films and shows TMDB recommends for your movies and shows rated
+  7 of 10 or more. They are gathered in the background, about once a day and shortly after you
+  rate something that high; nothing is asked while a page loads. Only the rated title's id is
+  sent to TMDB, never your ratings or your library. Titles in your library are left out, also
+  a show you have through TheTVDB when its title and year are the same.
+* _Add as Planned_ adds a suggestion to your library; _Not interested_ hides it for good, with
+  _Undo_ under _Not interested_ on the page.
+
+Suggestions from people you are linked with, and for games and books, may follow later.
+
+== REST
+
+[cols="2,3"]
+|===
+|Route |What it does
+
+|`PATCH /api/v1/lists/{id}` `{"numbered": true}` |numbered or plain
+|`PUT /api/v1/lists/{id}/items/{item_id}/optional` `{"optional": true}` |optional mark
+|`POST /api/v1/lists/{id}/library` `{"item_ids": [...]}` |the checklist (no body: every item)
+|`POST /api/v1/lists/{id}/copy` |save to my lists
+|`POST /api/v1/lists/{id}/take` `{"add": [...], "remove": [...]}` |take changes of the original
+|`GET /api/v1/lists/{id}/export`, `POST /api/v1/lists/import` |list files
+|`DELETE /api/v1/lists/{id}/unresolved/{index}` |remove a row not found
+|`/api/v1/shared/lists/{token}/library`, `/copy`, `/export` |the same for a link-shared list
+|`POST /api/v1/items/{id}/series-list` |make a list of the movie's series
+|`GET /api/v1/upcoming?days=90` |Coming up
+|`PUT /api/v1/upcoming/episode-notices` `{"on": false}` |"new episode" off or on
+|`POST`/`DELETE /api/v1/calendar-feed`, `GET /api/v1/calendar/{token}.ics` |calendar feed
+|`GET /api/v1/for-you`, `POST`/`DELETE /api/v1/for-you/{item_id}/dismissed` |For you
+|===

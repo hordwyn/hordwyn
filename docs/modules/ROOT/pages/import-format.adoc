@@ -148,3 +148,33 @@ file counts against the user's upload quota.
 
 Importing your own export back into the same account updates entries, ratings and notes, but
 may add history events a second time (exported events carry no idempotency key yet).
+
+== List files
+
+A list travels as a small JSON file (`list-export` version 1, release 1.2.0, DEC-959): _Export
+list_ on a list page (`GET /api/v1/lists/{id}/export`) writes it, _Import list_ on the Lists page
+(`POST /api/v1/lists/import`) reads it into a new private list of yours.
+
+[source,json]
+----
+{
+  "format": "list-export",
+  "version": 1,
+  "name": "The Lord of the Rings",
+  "description": "In release order",
+  "numbered": true,
+  "items": [
+    {"ids": ["tmdb:120", "imdb:tt0120737"], "kind": "movie", "title": "The Fellowship of the Ring", "year": 2001},
+    {"ids": ["openlibrary:OL27479W"], "kind": "book", "title": "The Hobbit", "year": 1937, "optional": true, "note": "before the films"}
+  ]
+}
+----
+
+* `ids`: source ids as `namespace:value`, the namespaces of the item's sources (`tmdb`, `tvdb`,
+  `openlibrary`, `isbn`, ...). An id matches only an item of the row's `kind`.
+* A row no stored item matches is asked of the source its id names (details only, at most 50
+  rows per file); else it matches the one item of its kind with its title and year; else it
+  stays on the list under _Not found yet_ with its title.
+* Unknown keys are ignored (a later version may add some); a file with a higher `version` is
+  refused with "written by a newer version". At most 1000 items; `name` 1 to 200 characters.
+* The file holds ids and titles, no other source data, so it can be shared between instances.

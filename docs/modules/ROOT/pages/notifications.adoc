@@ -27,8 +27,27 @@ The same event about the same thing (for example the same episode) reaches a use
 
 Emitted today: `social.link_request`, `social.link_accepted`, `social.session_shared`,
 `import.finished`, `import.failed`, `integration.play_recorded`, `admin.signup`,
-`admin.storage_high` and `admin.storage_full`. The other events are in the catalogue (you
-can subscribe to them) but nothing sends them yet (DEC-143).
+`admin.storage_high` and `admin.storage_full`; since 1.2.0 also `release.episode`,
+`release.item_released` and `release.date_changed` (below). The other events are in the
+catalogue (you can subscribe to them) but nothing sends them yet (DEC-143).
+
+=== Release notices (1.2.0)
+
+The hourly job `release.notices` reads each person's day from Coming up
+(xref:lists-and-upcoming.adoc[Lists, Coming up and For you], DEC-962):
+
+`release.episode`:: new episodes of a show _In progress_, _Planned_ or _Paused_, one notice
+  per show and day (argument `count`: "8 new episodes of ..."). *On by default*: it reaches
+  everybody it is about, members of before the upgrade included, unless they turned it off
+  (Upcoming page, _New episodes_; an own disabled subscription for the event does the same).
+  A locked instance default keeps it on.
+`release.item_released`:: a tracked movie, game or book on its release date. *Off by
+  default*: only for people with a subscription that wants it (own or instance default).
+`release.date_changed`:: a stored release date from today on moved (compared with what the job
+  saw the run before). Off by default, like `release.item_released`.
+
+Every notice lands in the inbox of the people it reaches; channels follow subscriptions as
+always. Dates are days as the sources give them (a movie: its first release anywhere).
 
 == Delivery
 

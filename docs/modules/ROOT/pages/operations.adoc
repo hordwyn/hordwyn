@@ -492,6 +492,33 @@ the fallback of page and mail texts (English and German have texts; for another 
 brand's language stays). It applies at once, without a restart; stored titles follow at each
 item's next refresh. Empty means the brand's `default_locale`, as before 1.2.0.
 
+== Coming up, release notices and suggestions (1.2.0)
+
+Three jobs of the worker role, background lane, each safe to run twice and paused in
+maintenance mode like every job (DEC-961, DEC-962, DEC-964):
+
+[cols="1,1,3"]
+|===
+|Job |When |What it does
+
+|`catalog.dates_refresh` |daily, 04:29 UTC
+|queues a refresh (one per item) of the tracked items whose dates may move and whose data is
+six days old: shows still airing and movies not out yet, also items only on somebody's own
+list; at most 200 a run. On an instance with many airing shows this is a few hundred TMDB or
+TheTVDB requests a week, at their pace.
+
+|`release.notices` |hourly, minute 11
+|the release notices of each person's today and yesterday (dedupe keys: one notice each).
+
+|`suggestions.refresh` |daily, 04:53 UTC, and for one person after a high rating
+|"Because you rated": up to 10 TMDB recommendation requests per person (the rated title's id
+only); the stored suggestions are replaced.
+|===
+
+The calendar feed (`GET /api/v1/calendar/<secret>.ics`) answers without a session; a reverse
+proxy that requires a sign-in for `/api/` must let this path through. It is rate limited in
+each server process (60 requests per address and hour, 300 an hour for unknown addresses).
+
 == Sessions left behind by an undone view
 
 Before 1.0.1, Undo of a view logged "Watched with ..." took back the view but kept its
