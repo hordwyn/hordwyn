@@ -228,6 +228,10 @@ pub struct ProgressEventDto {
     /// that finished a rewatch run); absent when it moved nothing.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub status: Option<String>,
+    /// The language the view was watched, read or heard in (#22): ISO 639-1, one of the 41
+    /// title languages; absent when not set.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub language: Option<String>,
 }
 
 /// Body of `POST /items/{id}/progress`.
@@ -248,6 +252,21 @@ pub struct NewProgressDto {
     /// Companion ids this was done with ("watched with"); logged as a session.
     #[serde(default)]
     pub with: Vec<String>,
+    /// The language of the view (#22): ISO 639-1 (or any tag of an offered language);
+    /// `""` logs it without one; absent: the language of the last view of the item (a page
+    /// read in an edition: the edition's language).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub language: Option<String>,
+}
+
+/// A person's own "also known as" title of an item (#12 C): private to them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
+pub struct OwnTitleDto {
+    pub title: String,
+    /// The season it stands for, if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub season: Option<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -458,6 +477,20 @@ pub struct ItemPageDto {
     /// "Edition: not set - Choose" without one.
     #[serde(default)]
     pub editions: bool,
+    /// The viewer's own "also known as" titles of the item (#12 C), oldest first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub own_titles: Vec<OwnTitleDto>,
+    /// The languages the viewer watched, read or heard the item in (#22), most views first:
+    /// "Watched in German, English".
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub languages: Vec<String>,
+    /// The language the next log is filled with (#22): the last view's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_language: Option<String>,
+    /// Season names in the viewer's title language, else the original language (#12 B):
+    /// `(season, name)`, named seasons only.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub season_names: Vec<(u32, String)>,
 }
 
 /// When one episode was released (`YYYY-MM-DD`, `None` when the source has no date yet).

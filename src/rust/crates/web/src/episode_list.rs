@@ -196,6 +196,7 @@ async fn send_log(
         occurred_at: occurred_at.clone(),
         client_op_id: Some(op.clone()),
         with: Vec::new(),
+        language: None,
     };
     match crate::api::log_progress(item_id.to_string(), p).await {
         Ok(ev) => Sent::Logged(ev),
@@ -994,6 +995,7 @@ mod view_tests {
             occurred_at: at.into(),
             progress: serde_json::json!({"type": "episode", "season": s, "episode": e}),
             status: None,
+            language: None,
         }
     }
 

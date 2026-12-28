@@ -234,6 +234,7 @@ impl App {
             descending,
             after: q.after,
             limit: limit.clamp(1, Self::MAX_PAGE),
+            title_language: self.reader_language(actor.user_id).await?,
         };
         let page = self.repos.library.query(actor.user_id, &filter).await?;
         Ok(LibraryPage {
@@ -280,6 +281,7 @@ impl App {
         events: &[ProgressEvent],
     ) -> AppResult<LibraryRow> {
         let kind = self.kind(&item.kind)?;
+        let item = self.title_for(entry.user_id, item).await?;
         let (item, edition) = self.item_for_reader(item, Some(&entry)).await?;
         let last_activity = domain::progress::effective(events)
             .iter()
@@ -321,7 +323,7 @@ impl App {
     ) -> AppResult<Vec<LibraryRow>> {
         let item_ids: Vec<ItemId> = hits.iter().map(|h| h.entry.item_id).collect();
         let entry_ids: Vec<EntryId> = hits.iter().map(|h| h.entry.id).collect();
-        let items: HashMap<ItemId, CatalogItem> = self
+        let mut items: HashMap<ItemId, CatalogItem> = self
             .repos
             .catalog
             .get_many(&item_ids)
@@ -329,6 +331,17 @@ impl App {
             .into_iter()
             .map(|i| (i.id, i))
             .collect();
+        // each title as the reader reads it (L5, review X-2)
+        for (id, title) in self
+            .reader_titles(actor.user_id, item_ids.iter().copied())
+            .await?
+        {
+            if let Some(i) = items.get_mut(&id)
+                && !i.title_unavailable()
+            {
+                i.title = title;
+            }
+        }
         let mut tags: HashMap<EntryId, Vec<String>> = HashMap::new();
         for (e, t) in self.repos.library.tags_of(&entry_ids).await? {
             tags.entry(e).or_default().push(t);

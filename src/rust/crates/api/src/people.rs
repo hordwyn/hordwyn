@@ -354,7 +354,10 @@ pub async fn list_page(s: &ApiState, a: Actor, id: &str) -> ApiResult<ListPageDt
     let zone = s.app.user_zone(a.user_id).await?;
     let mut items = Vec::with_capacity(l.items.len());
     for i in &l.items {
-        let item = s.app.catalog_item(i.item_id).await?;
+        let item = s
+            .app
+            .title_for(a.user_id, s.app.catalog_item(i.item_id).await?)
+            .await?;
         items.push(ListRowDto {
             item: dto::item(s, &item).await,
             in_library: s.app.entry(a, i.item_id).await?.is_some(),

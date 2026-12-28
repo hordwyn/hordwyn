@@ -76,6 +76,7 @@ pub fn router(state: ApiState) -> axum::Router {
         .routes(routes!(set_rating))
         .routes(routes!(item_progress, log_progress))
         .routes(routes!(log_play))
+        .routes(routes!(add_own_title, remove_own_title))
         .routes(routes!(companions, create_companion))
         .routes(routes!(lists, create_list))
         .routes(routes!(add_to_list))
@@ -441,6 +442,38 @@ async fn log_progress(
     Json(b): Json<NewProgressDto>,
 ) -> ApiResult<Json<ProgressEventDto>> {
     Ok(Json(ops::log_progress(&s, a, &id, b).await?))
+}
+
+/// Add an own "also known as" title to an item (#12 C), optionally for one of its seasons:
+/// private, and the palette finds the item by it. Answers every own title of the item.
+#[utoipa::path(post, path = "/items/{id}/titles", tag = "library", request_body = contracts::OwnTitleDto,
+    params(("id" = String, Path)), responses((status = 200, body = Vec<contracts::OwnTitleDto>)))]
+async fn add_own_title(
+    State(s): State<ApiState>,
+    Authed(a): Authed,
+    Path(id): Path<String>,
+    Json(b): Json<contracts::OwnTitleDto>,
+) -> ApiResult<Json<Vec<contracts::OwnTitleDto>>> {
+    Ok(Json(ops::add_own_title(&s, a, &id, b).await?))
+}
+
+#[derive(Deserialize, IntoParams)]
+struct TitleParams {
+    /// The own title to remove, as stored.
+    title: String,
+}
+
+/// Remove an own title (#12 C). Answers the own titles left.
+#[utoipa::path(delete, path = "/items/{id}/titles", tag = "library",
+    params(("id" = String, Path), TitleParams),
+    responses((status = 200, body = Vec<contracts::OwnTitleDto>)))]
+async fn remove_own_title(
+    State(s): State<ApiState>,
+    Authed(a): Authed,
+    Path(id): Path<String>,
+    Query(p): Query<TitleParams>,
+) -> ApiResult<Json<Vec<contracts::OwnTitleDto>>> {
+    Ok(Json(ops::remove_own_title(&s, a, &id, &p.title).await?))
 }
 
 /// Log a play or gaming session (sessions progress model) with players, scores and the

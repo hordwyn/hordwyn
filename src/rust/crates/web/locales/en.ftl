@@ -363,6 +363,9 @@ log-more-watched = Rating and note
 log-more-play = Co-op, place, notes
 log-more-session = Scores, co-op, place, notes
 log-note = Note on this title (private)
+log-language = Language
+log-language-hint = The language you heard or read it in. The next log starts with it.
+log-language-none = Not set
 log-rewatch = { $count ->
     [one] Finished once before. This will be number { $next }.
    *[other] Finished { $count } times before. This will be number { $next }.

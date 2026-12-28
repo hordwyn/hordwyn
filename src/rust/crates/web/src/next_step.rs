@@ -318,6 +318,7 @@ fn log_step(
             occurred_at: None,
             client_op_id: Some(op.clone()),
             with: Vec::new(),
+            language: None,
         };
         match api::log_progress(item_id.clone(), p).await {
             Ok(event) => {
@@ -387,6 +388,7 @@ pub fn log_run_marker(
             occurred_at: None,
             client_op_id: Some(op.clone()),
             with: Vec::new(),
+            language: None,
         };
         match api::log_progress(item_id.clone(), p).await {
             Ok(event) => {
@@ -925,6 +927,7 @@ mod tests {
                 occurred_at: "2026-11-11T10:00:00Z".into(),
                 progress,
                 status: status.map(String::from),
+                language: None,
             };
         let ep = serde_json::json!({"type": "episode", "season": 1, "episode": 3});
         let plain = event(ep.clone(), None);

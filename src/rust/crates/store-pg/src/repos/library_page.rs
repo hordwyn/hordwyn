@@ -227,6 +227,8 @@ impl PgStore {
     /// entry id in the chosen direction (missing numbers last), and the cursor keeps rows
     /// strictly after its key and id. The total counts every match (an uncorrelated
     /// subquery over the same rows).
+    // one statement with its parameters; splitting it would only move the SQL apart
+    #[allow(clippy::too_many_lines)]
     async fn query_rows(
         &self,
         user: UserId,
@@ -250,9 +252,18 @@ impl PgStore {
                         e.earlier_passes,
                         GREATEST(e.added_at, COALESCE(e.last_event_at, e.added_at))
                             AS last_activity,
-                        -- title and year are read from the catalog only when they are the key
-                        CASE WHEN $7 = 'title' THEN (SELECT lower(c.title) FROM catalog_items c
-                                                     WHERE c.id = e.item_id) END AS key_text,
+                        -- title and year are read from the catalog only when they are the key;
+                        -- the title as the reader reads it (L5: their translation, the home
+                        -- country first, else the stored title)
+                        CASE WHEN $7 = 'title' THEN (SELECT lower(COALESCE(
+                                (SELECT t.title FROM catalog_item_titles t
+                                 WHERE t.item_id = c.id AND t.type = 'translation'
+                                   AND t.language = $14 AND t.title <> ''
+                                   AND c.title <> ''
+                                 ORDER BY t.country <> $15, t.country = '', t.country
+                                 LIMIT 1),
+                                c.title))
+                            FROM catalog_items c WHERE c.id = e.item_id) END AS key_text,
                         CASE $7 WHEN 'added' THEN e.added_at
                                 WHEN 'last_activity'
                                 THEN GREATEST(e.added_at, COALESCE(e.last_event_at, e.added_at))
@@ -325,7 +336,11 @@ impl PgStore {
             k_text,
             k_time,
             k_int,
-            k_id
+            k_id,
+            f.title_language,
+            f.title_language
+                .as_deref()
+                .map(domain::language::home_country)
         )
         .fetch_all(&self.pool)
         .await

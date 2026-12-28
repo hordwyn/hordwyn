@@ -377,6 +377,7 @@ fn info_of(page: &ItemPageDto, kind: Option<&KindDto>, refresh: Callback<()>) ->
             .next_step
             .as_ref()
             .map_or(0, |s| again_count(s, page.times)),
+        language: page.last_language.clone(),
         refresh,
     }
 }

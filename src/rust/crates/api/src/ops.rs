@@ -67,6 +67,8 @@ pub async fn item_page(s: &ApiState, a: Actor, id: &str) -> ApiResult<ItemPageDt
     let known = |i: &domain::catalog::CatalogItem| source_known(&s.registry, i);
     let item = s.app.item_detail_where(item_id, None, &known).await?;
     let entry = s.app.entry(a, item_id).await?;
+    // the title in the reader's title language (L5)
+    let item = s.app.title_for(a.user_id, item).await?;
     // the reader of an edition sees its page total and cover (issue #20)
     let (item, edition) = s.app.item_for_reader(item, entry.as_ref()).await?;
     let progress = s.app.history(a, item_id).await?;
@@ -151,7 +153,52 @@ pub async fn item_page(s: &ApiState, a: Actor, id: &str) -> ApiResult<ItemPageDt
         can_edit: may_edit_items(s, a),
         page_total_editable: may_edit_items(s, a) && s.app.takes_page_total(&item.kind),
         editions: s.app.takes_editions(&item.kind),
+        own_titles: own_title_dtos(s, a, item_id).await?,
+        languages: view_languages(&progress),
+        last_language: app::last_view_language(&progress),
+        season_names: season_names(s, a, &item).await?,
     })
+}
+
+/// The languages of the viewer's views (#22), most views first, then by code.
+fn view_languages(progress: &[domain::progress::ProgressEvent]) -> Vec<String> {
+    let mut counts: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
+    for e in progress {
+        if let Some(l) = &e.language {
+            *counts.entry(l.clone()).or_default() += 1;
+        }
+    }
+    let mut out: Vec<(String, usize)> = counts.into_iter().collect();
+    out.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+    out.into_iter().map(|(l, _)| l).collect()
+}
+
+/// The named seasons of an item (#12 B), each in the viewer's title language, else the
+/// original language, else any.
+async fn season_names(
+    s: &ApiState,
+    a: Actor,
+    item: &domain::catalog::CatalogItem,
+) -> ApiResult<Vec<(u32, String)>> {
+    let languages = s
+        .app
+        .name_languages(a.user_id, s.registry.language().as_deref(), item)
+        .await?;
+    let refs: Vec<&str> = languages.clone();
+    Ok(s.app
+        .repos
+        .catalog
+        .episode_seasons(item.id)
+        .await
+        .map_err(app::AppError::from)?
+        .iter()
+        .filter_map(|x| {
+            let name = x
+                .name_in(&refs)
+                .or_else(|| x.names.values().map(|n| n.trim()).find(|n| !n.is_empty()))?;
+            Some((x.season, name.to_string()))
+        })
+        .collect())
 }
 
 /// The item's episodes with their release dates and names, each name in the viewer's title
@@ -613,16 +660,16 @@ pub async fn library(
     let after = after.map(crate::browse::parse_cursor).transpose()?;
     let (entries, total, next) = s.app.library_page(a, after.as_ref(), limit).await?;
     let ids: Vec<ItemId> = entries.iter().map(|e| e.item_id).collect();
-    let items: std::collections::HashMap<ItemId, domain::catalog::CatalogItem> = s
+    let mut read = s
         .app
         .repos
         .catalog
         .get_many(&ids)
         .await
-        .map_err(app::AppError::from)?
-        .into_iter()
-        .map(|i| (i.id, i))
-        .collect();
+        .map_err(app::AppError::from)?;
+    s.app.titles_for(a.user_id, &mut read).await?;
+    let items: std::collections::HashMap<ItemId, domain::catalog::CatalogItem> =
+        read.into_iter().map(|i| (i.id, i)).collect();
     let mut out = Vec::with_capacity(entries.len());
     for e in entries {
         let Some(item) = items.get(&e.item_id) else {
@@ -755,7 +802,7 @@ pub async fn log_progress(
     let op = b.client_op_id.map(|o| parse_id(&o, |u| u)).transpose()?;
     let e = if b.with.is_empty() {
         s.app
-            .log_progress(a, item_id, progress, occurred_at, op)
+            .log_progress_in(a, item_id, (progress, occurred_at, op), None, b.language)
             .await?
     } else {
         let with = b
@@ -764,7 +811,7 @@ pub async fn log_progress(
             .map(|c| parse_id(c, CompanionId))
             .collect::<ApiResult<Vec<_>>>()?;
         s.app
-            .log_view_with(a, item_id, progress, occurred_at, op, with)
+            .log_view_with_in(a, item_id, (progress, occurred_at, op), with, b.language)
             .await?
     };
     s.pin_cover(item_id).await;
@@ -1128,4 +1175,51 @@ pub async fn match_import_row(
         .await
         .map_err(import_error)?;
     Ok(record(&r))
+}
+
+/// The actor's own titles of an item (#12 C).
+async fn own_title_dtos(
+    s: &ApiState,
+    a: Actor,
+    item: ItemId,
+) -> ApiResult<Vec<contracts::OwnTitleDto>> {
+    Ok(s.app
+        .own_titles(a, item)
+        .await?
+        .into_iter()
+        .map(|t| contracts::OwnTitleDto {
+            title: t.title,
+            season: t.season,
+        })
+        .collect())
+}
+
+/// Add an own "also known as" title (#12 C); answers every own title of the item.
+///
+/// # Errors
+/// Bad id, unknown item, an empty or too long title, a season the item does not have.
+pub async fn add_own_title(
+    s: &ApiState,
+    a: Actor,
+    item_id: &str,
+    b: contracts::OwnTitleDto,
+) -> ApiResult<Vec<contracts::OwnTitleDto>> {
+    let id = parse_id(item_id, ItemId)?;
+    s.app.add_own_title(a, id, &b.title, b.season).await?;
+    own_title_dtos(s, a, id).await
+}
+
+/// Remove an own title (#12 C); answers the ones left.
+///
+/// # Errors
+/// Bad id; storage errors.
+pub async fn remove_own_title(
+    s: &ApiState,
+    a: Actor,
+    item_id: &str,
+    title: &str,
+) -> ApiResult<Vec<contracts::OwnTitleDto>> {
+    let id = parse_id(item_id, ItemId)?;
+    s.app.remove_own_title(a, id, title).await?;
+    own_title_dtos(s, a, id).await
 }

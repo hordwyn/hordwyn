@@ -200,6 +200,7 @@ pub async fn offers(s: &ApiState, a: Actor) -> ApiResult<Vec<ShareOfferDto>> {
             .into_iter()
             .map(|i| (i.id, i))
             .collect();
+        let titles = s.app.reader_titles(a.user_id, ids.iter().copied()).await?;
         for x in &o.sessions {
             let Some(item) = items.get(&x.item_id).cloned() else {
                 continue;
@@ -207,7 +208,7 @@ pub async fn offers(s: &ApiState, a: Actor) -> ApiResult<Vec<ShareOfferDto>> {
             sessions.push(OfferedSessionDto {
                 id: x.id.0.to_string(),
                 item_id: x.item_id.0.to_string(),
-                title: item.title,
+                title: titles.get(&x.item_id).cloned().unwrap_or(item.title),
                 kind: item.kind.to_string(),
                 started_at: x.started_at.wire(),
                 local_day: app::time_zone::local_day(x.started_at, &zone),
@@ -309,7 +310,10 @@ pub async fn invite(
 
 async fn session_dto(s: &ApiState, a: Actor, session: &Session) -> ApiResult<LoggedSessionDto> {
     let names = s.app.participant_names(a, session.id).await?;
-    let item = s.app.catalog_item(session.item_id).await?;
+    let item = s
+        .app
+        .title_for(a.user_id, s.app.catalog_item(session.item_id).await?)
+        .await?;
     let owner_name = s.app.user(session.owner).await?.display_name;
     Ok(LoggedSessionDto {
         id: session.id.0.to_string(),
@@ -417,7 +421,11 @@ pub async fn shared_list(s: &ApiState, token: &str) -> ApiResult<SharedListDto> 
     let owner_name = s.app.user(list.owner).await?.display_name;
     let mut items = Vec::with_capacity(list.items.len());
     for i in &list.items {
-        let item = s.app.catalog_item(i.item_id).await?;
+        // a shared page is read in its owner's title language (L5)
+        let item = s
+            .app
+            .title_for(list.owner, s.app.catalog_item(i.item_id).await?)
+            .await?;
         items.push(dto::item(s, &item).await);
     }
     Ok(SharedListDto {

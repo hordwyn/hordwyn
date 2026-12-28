@@ -41,6 +41,12 @@ Every change that is merged after v1 adds its line under "Unreleased" in the sam
 - Season names and other titles are searchable (#12, DEC-954): "Haus des Geldes" finds
   "Money Heist", "Indigo League" finds Pokemon and offers its season 1. After the upgrade run
   `cli reindex` once.
+- Titles per reader (L5, DEC-955): each person sees shows and movies in their "Language for
+  titles and names" where the source has it: item page, library (also sorted A to Z by it),
+  Home, History, lists, the palette and the notices of shared sessions. The palette now asks
+  the sources in that language too.
+- Your own "also known as" titles on an item, optionally for a season (#12, DEC-956): private,
+  and the palette finds the item by them. REST `POST`/`DELETE /items/{id}/titles`.
 
 ### Maintenance (1.2.0)
 

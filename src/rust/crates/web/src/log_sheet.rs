@@ -19,7 +19,7 @@ use leptos::html;
 use leptos::prelude::*;
 use ui::{
     Button, ButtonSize, ButtonVariant, Chip, DialogWidth, Disclosure, DisclosureMode, FormDialog,
-    FormField, Input, Label, Segmented, SegmentedOption, Switch, Textarea, cn,
+    FormField, Input, Label, Segmented, SegmentedOption, Select, Switch, Textarea, cn,
     disclosure_storage_key,
 };
 
@@ -63,6 +63,8 @@ pub struct ItemInfo {
     /// When the rewatch run that is running started (the timestamp of its start event);
     /// `None` without one. A view cannot be dated before it (review OT2E-1).
     pub run_start: Option<String>,
+    /// The language of the last view (#22): the language field starts with it.
+    pub language: Option<String>,
     /// Refetch the page.
     pub refresh: Callback<()>,
 }
@@ -185,6 +187,8 @@ pub struct WatchedState {
     with: RwSignal<Vec<String>>,
     rating: RwSignal<Option<u8>>,
     note: RwSignal<String>,
+    /// The language of the view (#22); empty: none.
+    language: RwSignal<String>,
     initial: RwSignal<WatchedForm>,
     confirm: RwSignal<bool>,
     error: RwSignal<Option<String>>,
@@ -211,6 +215,7 @@ impl WatchedState {
             with: RwSignal::new(Vec::new()),
             rating: RwSignal::new(None),
             note: RwSignal::new(String::new()),
+            language: RwSignal::new(String::new()),
             initial: RwSignal::new(WatchedForm::default()),
             confirm: RwSignal::new(false),
             error: RwSignal::new(None),
@@ -226,6 +231,7 @@ impl WatchedState {
             with: self.with.get_untracked(),
             rating: self.rating.get_untracked(),
             note: self.note.get_untracked(),
+            language: Some(self.language.get_untracked()),
         }
     }
 
@@ -237,6 +243,7 @@ impl WatchedState {
         self.preset.set(Vec::new());
         self.rating.set(info.rating);
         self.note.set(info.note.clone());
+        self.language.set(info.language.clone().unwrap_or_default());
         self.initial.set(self.form());
         self.confirm.set(false);
         self.error.set(None);
@@ -376,6 +383,7 @@ fn WatchedFields(
     let (rewatch, verb) =
         info.with_untracked(|i| i.as_ref().map_or((0, None), |i| (i.finished, i.verb)));
     let again = again_line(&i18n, verb, rewatch);
+    let language_options = view_language_options(&i18n);
     view! {
         <form id=WATCHED_FORM class="grid gap-4" novalidate
             on:submit=move |ev| { ev.prevent_default(); save.run(()); }
@@ -385,6 +393,9 @@ fn WatchedFields(
             }>
             {again.map(|a| view! { <p class="text-sm text-muted-foreground">{a}</p> })}
             <DateChips id="watched-when" chip=s.chip picked=s.picked error=s.date_error/>
+            <FormField id="watched-language" label=t("log-language") description=t("log-language-hint")>
+                <Select id="watched-language" value=s.language options=Signal::derive(move || language_options.clone())/>
+            </FormField>
             <div class="grid gap-1">
                 <CompanionPicker id="watched-people" legend=t(with_legend_key(verb)) companions=companions selected=s.with
                     described_by="watched-people-hint"/>
@@ -1550,6 +1561,25 @@ fn LogFooter(
             </div>
         </div>
     }
+}
+
+/// The choices of the language field (#22): "Not set", then every title language by its name
+/// in the page's language.
+fn view_language_options(i18n: &I18n) -> Vec<ui::SelectOption> {
+    let mut named: Vec<ui::SelectOption> = contracts::CONTENT_LANGUAGES
+        .iter()
+        .map(|c| ui::SelectOption {
+            value: (*c).to_string(),
+            label: i18n.t(&format!("names-lang-{c}")),
+        })
+        .collect();
+    named.sort_by_key(|o| o.label.to_lowercase());
+    std::iter::once(ui::SelectOption {
+        value: String::new(),
+        label: i18n.t("log-language-none"),
+    })
+    .chain(named)
+    .collect()
 }
 
 #[cfg(test)]

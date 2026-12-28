@@ -176,6 +176,7 @@ pub fn progress(e: &ProgressEvent) -> ProgressEventDto {
         occurred_at: e.occurred_at.wire(),
         progress: serde_json::to_value(&e.progress).unwrap_or_default(),
         status: e.status_change.as_ref().map(|c| c.to.as_str().to_string()),
+        language: e.language.clone(),
     }
 }
 

@@ -465,6 +465,8 @@ pub struct LibraryFilter {
     /// direction are the filter's.
     pub after: Option<LibraryCursor>,
     pub limit: u32,
+    /// The reader's title language: the title sort reads their translation (L5, review X-2).
+    pub title_language: Option<String>,
 }
 
 /// The value a row is ordered by under one sort: titles as lower-case text, last activity

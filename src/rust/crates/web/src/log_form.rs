@@ -111,6 +111,9 @@ pub struct WatchedForm {
     pub with: Vec<String>,
     pub rating: Option<u8>,
     pub note: String,
+    /// The language of the view (#22): `None` leaves it to the server (the last view's),
+    /// `Some("")` logs it without one.
+    pub language: Option<String>,
 }
 
 impl WatchedForm {
@@ -132,6 +135,7 @@ impl WatchedForm {
             occurred_at: within_run(at, run_start)?,
             client_op_id: Some(op),
             with: self.with.clone(),
+            language: self.language.clone(),
         })
     }
 }

@@ -124,6 +124,8 @@ struct Ctx {
     mine: HashSet<CompanionId>,
     /// Owners of shared rows: their display name, `None` when they do not share sessions.
     owners: HashMap<domain::ids::UserId, Option<String>>,
+    /// Whose page it is: titles read in their title language (L5, review X-2).
+    reader: domain::ids::UserId,
 }
 
 type Key = (Timestamp, uuid::Uuid);
@@ -551,6 +553,7 @@ impl App {
             names: HashMap::new(),
             mine,
             owners: HashMap::new(),
+            reader: actor.user_id,
         })
     }
 
@@ -592,7 +595,9 @@ impl App {
         if missing.is_empty() {
             return Ok(());
         }
-        for i in self.repos.catalog.get_many(&missing).await? {
+        let mut items = self.repos.catalog.get_many(&missing).await?;
+        self.titles_for(ctx.reader, &mut items).await?;
+        for i in items {
             ctx.items.insert(i.id, i);
         }
         Ok(())

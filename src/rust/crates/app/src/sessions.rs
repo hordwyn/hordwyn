@@ -87,6 +87,28 @@ impl App {
         client_op_id: Option<uuid::Uuid>,
         with: Vec<CompanionId>,
     ) -> AppResult<domain::progress::ProgressEvent> {
+        self.log_view_with_in(
+            actor,
+            item_id,
+            (progress, occurred_at, client_op_id),
+            with,
+            None,
+        )
+        .await
+    }
+
+    /// [`App::log_view_with`] with the language of the view (#22, [`App::log_progress_in`]).
+    ///
+    /// # Errors
+    /// As [`App::log_view_with`].
+    pub async fn log_view_with_in(
+        &self,
+        actor: Actor,
+        item_id: ItemId,
+        (progress, occurred_at, client_op_id): (Progress, Option<Timestamp>, Option<uuid::Uuid>),
+        with: Vec<CompanionId>,
+        language: Option<String>,
+    ) -> AppResult<domain::progress::ProgressEvent> {
         let op = client_op_id.unwrap_or_else(|| self.uuid());
         if client_op_id.is_some()
             && let Some(e) = self
@@ -114,7 +136,13 @@ impl App {
         session.client_op_id = Some(view_session_op(op));
         let mut session = self.log_session(actor, session).await?;
         let event = self
-            .log_progress(actor, item_id, progress, occurred_at, Some(op))
+            .log_progress_in(
+                actor,
+                item_id,
+                (progress, occurred_at, Some(op)),
+                None,
+                language,
+            )
             .await?;
         // the session knows its view (Q1): it was written before the event existed
         if session.event_id != Some(event.id) {

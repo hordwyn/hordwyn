@@ -242,15 +242,27 @@ impl App {
                 Receive::Hide => {}
             }
         }
-        if !ask.is_empty() {
+        // one notice per title as its readers read it (L5, review X-2)
+        let mut by_title: std::collections::BTreeMap<String, Vec<_>> =
+            std::collections::BTreeMap::new();
+        for u in ask {
+            let title = self
+                .reader_titles(u, [item.id])
+                .await
+                .ok()
+                .and_then(|mut t| t.remove(&item.id))
+                .unwrap_or_else(|| item.title.clone());
+            by_title.entry(title).or_default().push(u);
+        }
+        for (title, users) in by_title {
             self.notify(
                 Notification::new(
                     "social.session_shared",
-                    Audience::Users(ask),
+                    Audience::Users(users),
                     format!("session:{}", s.id.0),
                 )
                 .arg("owner", owner.display_name.clone())
-                .arg("title", item.title.clone())
+                .arg("title", title)
                 .subject(Subject {
                     kind: Some(item.kind.to_string()),
                     item: Some(item.id),
@@ -264,6 +276,12 @@ impl App {
     }
 
     async fn announce_copy(&self, copy: &Session, owner: &User, item: &CatalogItem) {
+        let title = self
+            .reader_titles(copy.owner, [item.id])
+            .await
+            .ok()
+            .and_then(|mut t| t.remove(&item.id))
+            .unwrap_or_else(|| item.title.clone());
         self.notify(
             Notification::new(
                 "social.session_copied",
@@ -271,7 +289,7 @@ impl App {
                 format!("copy:{}", copy.id.0),
             )
             .arg("owner", owner.display_name.clone())
-            .arg("title", item.title.clone())
+            .arg("title", title)
             .subject(Subject {
                 kind: Some(item.kind.to_string()),
                 item: Some(item.id),
