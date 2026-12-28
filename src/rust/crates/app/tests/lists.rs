@@ -589,6 +589,34 @@ async fn list_files_go_out_and_come_back_with_unresolved_rows() {
     assert_eq!(l.unresolved, Vec::new());
     assert!(env.app.remove_unresolved(other, l.id, 0).await.is_err());
 
+    // a row without a known id matches the one item of its kind with its title and year
+    let by_title = ListFileItem {
+        ids: Vec::new(),
+        kind: "book".into(),
+        title: "b".into(),
+        year: Some(1999),
+        note: None,
+        optional: false,
+    };
+    assert_eq!(
+        env.app
+            .item_for_file_row(&by_title)
+            .await
+            .unwrap()
+            .map(|i| i.id),
+        Some(b.id)
+    );
+    let other_year = ListFileItem {
+        year: Some(1950),
+        ..by_title
+    };
+    assert!(
+        env.app
+            .item_for_file_row(&other_year)
+            .await
+            .unwrap()
+            .is_none()
+    );
     let newer = ListFile { version: 2, ..back };
     assert!(env.app.import_list_file(other, &newer).await.is_err());
 }

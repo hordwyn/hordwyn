@@ -4,7 +4,7 @@ import { expectNoA11yViolations, expectReflow, hydrated, signUp, importDone } fr
 // Lists (WP3-6, design.md 6.5, 5.10; mockup lists.html): the overview with Mine / Shared with
 // me / On this instance and cards; the list page with the editable title and description,
 // keyboard "Move up/down" (focus stays on the moved row, the order persists), Remove, "Add"
-// through the search palette scoped to the list, "Add all to my library" for a list of
+// through the search palette scoped to the list, "Add to my library" (a checklist) for a list of
 // someone else; axe and reflow at 360 px.
 
 const ROWS = [
@@ -123,7 +123,10 @@ test("keyboard reorder, edit, remove, add through the palette; others add it all
   await shared.getByRole("link", { name: "Ordered picks" }).click();
   await hydrated(guest);
   await expect(guest.getByRole("button", { name: "Move up: Alpha Night" })).toHaveCount(0);
-  await guest.getByRole("button", { name: "Add all to my library" }).click();
+  // "Add to my library" is a checklist now (#29 T2): every item ticked, nothing optional here
+  await guest.getByRole("button", { name: "Add to my library" }).click();
+  const sheet = guest.getByRole("dialog", { name: "Add to my library" });
+  await sheet.getByRole("button", { name: "Add 3 items" }).click();
   await expect(guest.getByText("Added 3 to your library; 0 were there already.")).toBeVisible();
   await other.close();
 });

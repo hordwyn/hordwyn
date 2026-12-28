@@ -328,7 +328,8 @@ impl App {
     }
 
     /// The stored item a list file row names: the first of its ids an item of its kind
-    /// holds (an `isbn` id matches inside its kind only, review X-5).
+    /// holds (an `isbn` id matches inside its kind only, review X-5), else the one item of its
+    /// kind with its title (and year, when the row has one); none when several have them.
     ///
     /// # Errors
     /// Storage errors.
@@ -344,7 +345,18 @@ impl App {
                 return Ok(Some(item));
             }
         }
-        Ok(None)
+        let same: Vec<CatalogItem> = self
+            .repos
+            .catalog
+            .titled(&kind, row.title.trim(), 5)
+            .await?
+            .into_iter()
+            .filter(|i| row.year.is_none() || i.year == row.year)
+            .collect();
+        Ok(match same.as_slice() {
+            [one] => Some(one.clone()),
+            _ => None,
+        })
     }
 
     /// "Import list" (T4): a new private list from a `list-export` file. Each row is matched

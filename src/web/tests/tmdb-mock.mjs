@@ -178,6 +178,67 @@ const lateShow = {
   total_results: 1,
 };
 
+// Package H (1.2.0, #29, #30): a film series of three (collection 990100, the third not out yet),
+// recommendations for its first film, and a show airing in the next days (episode dates are
+// computed from today when the mock starts). No other spec reads them.
+const movie = (id, title, release_date, extra = {}) => ({
+  id,
+  title,
+  original_title: title,
+  release_date,
+  overview: "Synthetic film of the e2e tests.",
+  runtime: 100,
+  genres: [{ id: 18, name: "Drama" }],
+  original_language: "en",
+  poster_path: null,
+  backdrop_path: null,
+  vote_count: 10,
+  belongs_to_collection: null,
+  ...extra,
+});
+const harbor = { id: 990100, name: "Harbor Trilogy", poster_path: null, backdrop_path: null };
+byPath.set("/3/movie/990010", synthetic(movie(990010, "Harbor Lights", "1999-04-02", { belongs_to_collection: harbor })));
+byPath.set("/3/movie/990011", synthetic(movie(990011, "Harbor Storms", "2002-05-03", { belongs_to_collection: harbor })));
+byPath.set("/3/movie/990012", synthetic(movie(990012, "Harbor Dawn", "", { belongs_to_collection: harbor })));
+byPath.set("/3/movie/990013", synthetic(movie(990013, "Lighthouse Keeper", "2005-06-04")));
+byPath.set("/3/movie/990014", synthetic(movie(990014, "Salt Road", "2010-07-05")));
+const hit = (m) => ({ ...m, media_type: "movie", genre_ids: [18], adult: false, popularity: 1, video: false, vote_average: 7 });
+byPath.set(
+  "/3/collection/990100",
+  synthetic({
+    ...harbor,
+    overview: "Synthetic series of the e2e tests.",
+    parts: [990011, 990010, 990012].map((id) => hit(byPath.get(`/3/movie/${id}`).body)),
+  }),
+);
+byPath.set(
+  "/3/movie/990010/recommendations",
+  synthetic({ page: 1, total_pages: 1, total_results: 2, results: [990013, 990014].map((id) => hit(byPath.get(`/3/movie/${id}`).body)) }),
+);
+const inDays = (n) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+byPath.set(
+  "/3/tv/990020",
+  synthetic({
+    id: 990020,
+    name: "Tidewater",
+    original_name: "Tidewater",
+    first_air_date: inDays(-30),
+    overview: "Synthetic show of the e2e tests.",
+    genres: [{ id: 18, name: "Drama" }],
+    networks: [{ id: 1, name: "Test Network" }],
+    status: "Returning Series",
+    episode_run_time: [44],
+    original_language: "en",
+    poster_path: null,
+    backdrop_path: null,
+    seasons: [{ air_date: inDays(1), episode_count: 3, season_number: 1 }],
+  }),
+);
+byPath.set(
+  "/3/tv/990020/season/1",
+  synthetic({ air_date: inDays(1), season_number: 1, episodes: [episode(1, 1, inDays(1)), episode(1, 2, inDays(1)), episode(1, 3, inDays(3))] }),
+);
+
 createServer((req, res) => {
   const url = new URL(req.url, "http://localhost");
   const path = url.pathname;

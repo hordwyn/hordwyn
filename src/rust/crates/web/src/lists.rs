@@ -472,7 +472,7 @@ fn Row(
         (None, None)
     };
     view! {
-        <li class=move || format!("flex flex-wrap items-center gap-3 rounded-md border border-border px-3 py-2 {} {}", row_class(drag, index), if optional { "opacity-75" } else { "" })
+        <li class=move || format!("flex flex-wrap items-center gap-3 rounded-md border border-border px-3 py-2 {} {}", row_class(drag, index), if optional { "border-dashed" } else { "" })
             data-testid="lst-row" data-drag-row="">
             {handle}
             {numbered.then(|| view! { <span class="w-6 text-right text-sm text-muted-foreground" aria-hidden="true">{format!("{}.", index + 1)}</span> })}
@@ -596,11 +596,7 @@ fn RowControls(
         label("lists-move-down-named"),
         label("lists-remove-named"),
     );
-    let mark_label = label(if optional {
-        "lists-mark-core-named"
-    } else {
-        "lists-mark-optional-named"
-    });
+    let mark_label = label("lists-optional-named");
     let (first, last) = (index == 0, index + 1 >= count);
     // the button that keeps the focus after the move: at either end the same arrow is
     // disabled (focus would fall to the body), so the other arrow takes it (UX3-6, WCAG 2.4.3)
