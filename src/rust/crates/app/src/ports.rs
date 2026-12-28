@@ -908,6 +908,25 @@ pub struct Notification {
     pub subject: Subject,
     /// App path to open, e.g. `/history`.
     pub link: Option<String>,
+    /// Whether it reaches a person who did not subscribe to it (package H).
+    #[serde(default)]
+    pub reach: Reach,
+}
+
+/// Whom a notification reaches among its audience. Every notification lands in the inbox
+/// of each person it reaches; subscriptions add channels.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Reach {
+    /// Everybody in the audience (every event before 1.2.0).
+    #[default]
+    Everybody,
+    /// Everybody but those who turned the event off (an own disabled subscription that
+    /// matches it): on by default ("new episode", T6).
+    UnlessMuted,
+    /// Only those with an enabled subscription (own or instance default) that matches it:
+    /// off by default ("item released", "release date changed").
+    Subscribed,
 }
 
 impl Notification {
@@ -920,6 +939,7 @@ impl Notification {
             args: serde_json::Map::new(),
             subject: Subject::default(),
             link: None,
+            reach: Reach::Everybody,
         }
     }
 
@@ -938,6 +958,12 @@ impl Notification {
     #[must_use]
     pub fn subject(mut self, subject: Subject) -> Self {
         self.subject = subject;
+        self
+    }
+
+    #[must_use]
+    pub fn reach(mut self, reach: Reach) -> Self {
+        self.reach = reach;
         self
     }
 }

@@ -325,6 +325,7 @@ impl App {
         let mut entry = self.add_to_library(actor, item_id, None).await?;
         if entry.rating.set(rating, self.stamp(stamp)) {
             self.save_entry(&entry).await?;
+            self.queue_suggestions_after(actor, &entry).await;
         }
         Ok(entry)
     }

@@ -7,7 +7,7 @@ use catalog_core::{
     Snapshot,
 };
 use domain::catalog::{CatalogEpisode, ExternalId, ItemTitle};
-use kinds::builtin::{MovieAttributes, SeasonInfo, ShowAttributes};
+use kinds::builtin::{CollectionRef, MovieAttributes, SeasonInfo, ShowAttributes};
 use serde::Deserialize;
 
 use crate::util::{date_of, get_json, non_empty, year_of};
@@ -61,6 +61,8 @@ impl Tmdb {
                 Capability::Images,
                 Capability::Episodes,
                 Capability::Translations,
+                Capability::Collections,
+                Capability::Recommendations,
             ],
             rate_limit: RateLimit { per_second: 20, burst: 10, max_concurrency: 8 },
             auth: Auth::Bearer { env: API_KEY_ENV.into() },
@@ -118,6 +120,39 @@ impl Tmdb {
             .collect()
     }
 
+    /// A search-like row (search, collection parts, recommendations) as a snapshot.
+    fn hit_snapshot(&self, kind: &str, h: Hit) -> Snapshot {
+        let date = h.release_date.as_deref().or(h.first_air_date.as_deref());
+        let attributes = if kind == "movie" {
+            to_value(&MovieAttributes {
+                release_date: date_of(date),
+                original_language: non_empty(h.original_language.clone()),
+                ..MovieAttributes::default()
+            })
+        } else {
+            to_value(&ShowAttributes {
+                first_air_date: date_of(date),
+                original_language: non_empty(h.original_language.clone()),
+                ..ShowAttributes::default()
+            })
+        };
+        Snapshot {
+            connector: ID.into(),
+            kind: kind.to_string(),
+            external_ids: vec![ExternalId::new(ID, h.id.to_string())],
+            title: h.title.or(h.name).unwrap_or_default(),
+            original_title: non_empty(h.original_title.or(h.original_name)),
+            year: year_of(date),
+            description: non_empty(h.overview),
+            attributes,
+            images: self.images(h.poster_path.as_deref(), h.backdrop_path.as_deref()),
+            complete: false,
+            popularity: h.vote_count.map(f64::from),
+            edition: None,
+            titles: Vec::new(),
+        }
+    }
+
     fn tmdb_path(kind: &str) -> Result<&'static str, ConnectorError> {
         match kind {
             "movie" => Ok("movie"),
@@ -169,10 +204,28 @@ struct MovieDetails {
     poster_path: Option<String>,
     backdrop_path: Option<String>,
     vote_count: Option<u32>,
+    /// The film series (#29 T4); `null` for a film of none.
+    #[serde(default)]
+    belongs_to_collection: Option<CollectionRefWire>,
     #[serde(default)]
     translations: Option<Translations>,
     #[serde(default)]
     alternative_titles: Option<AlternativeTitles>,
+}
+
+#[derive(Deserialize)]
+struct CollectionRefWire {
+    id: u64,
+    name: Option<String>,
+}
+
+/// `GET /3/collection/{collection_id}` (Collections > Details): only these fields are read.
+#[derive(Deserialize)]
+struct CollectionDetails {
+    id: u64,
+    name: String,
+    #[serde(default)]
+    parts: Vec<Hit>,
 }
 
 #[derive(Deserialize)]
@@ -331,37 +384,7 @@ impl Search for Tmdb {
             .results
             .into_iter()
             .take(req.limit as usize)
-            .map(|h| {
-                let date = h.release_date.as_deref().or(h.first_air_date.as_deref());
-                let attributes = if req.kind == "movie" {
-                    to_value(&MovieAttributes {
-                        release_date: date_of(date),
-                        original_language: non_empty(h.original_language.clone()),
-                        ..MovieAttributes::default()
-                    })
-                } else {
-                    to_value(&ShowAttributes {
-                        first_air_date: date_of(date),
-                        original_language: non_empty(h.original_language.clone()),
-                        ..ShowAttributes::default()
-                    })
-                };
-                Snapshot {
-                    connector: ID.into(),
-                    kind: req.kind.clone(),
-                    external_ids: vec![ExternalId::new(ID, h.id.to_string())],
-                    title: h.title.or(h.name).unwrap_or_default(),
-                    original_title: non_empty(h.original_title.or(h.original_name)),
-                    year: year_of(date),
-                    description: non_empty(h.overview),
-                    attributes,
-                    images: self.images(h.poster_path.as_deref(), h.backdrop_path.as_deref()),
-                    complete: false,
-                    popularity: h.vote_count.map(f64::from),
-                    edition: None,
-                    titles: Vec::new(),
-                }
-            })
+            .map(|h| self.hit_snapshot(&req.kind, h))
             .collect())
     }
 }
@@ -393,6 +416,10 @@ impl Details for Tmdb {
                     runtime_minutes: m.runtime.filter(|r| *r > 0),
                     release_date: date_of(m.release_date.as_deref()),
                     original_language: non_empty(m.original_language),
+                    collection: m.belongs_to_collection.map(|c| CollectionRef {
+                        id: c.id.to_string(),
+                        name: c.name.unwrap_or_default(),
+                    }),
                 }),
                 title: m.title,
                 original_title: non_empty(m.original_title),
@@ -540,5 +567,71 @@ impl Connector for Tmdb {
 
     fn as_episodes(&self) -> Option<&dyn catalog_core::Episodes> {
         Some(self)
+    }
+
+    fn as_collections(&self) -> Option<&dyn catalog_core::Collections> {
+        Some(self)
+    }
+
+    fn as_recommendations(&self) -> Option<&dyn catalog_core::Recommendations> {
+        Some(self)
+    }
+}
+
+#[async_trait]
+impl catalog_core::Collections for Tmdb {
+    async fn collection(
+        &self,
+        ctx: &Ctx,
+        id: &str,
+        language: Option<String>,
+    ) -> Result<catalog_core::CollectionAnswer, ConnectorError> {
+        // TMDB ids are numbers; anything else must not reach the path
+        let id: u64 = id
+            .parse()
+            .map_err(|_| ConnectorError::Parse(format!("tmdb collection id `{id}`")))?;
+        let url = self.url(
+            &format!("/3/collection/{id}"),
+            &[("language", language.as_deref().unwrap_or("en-US"))],
+        )?;
+        let c: CollectionDetails = get_json(ctx, ID, "collection", &url, self.headers()?).await?;
+        Ok(catalog_core::CollectionAnswer {
+            id: c.id.to_string(),
+            name: c.name,
+            parts: c
+                .parts
+                .into_iter()
+                .map(|h| self.hit_snapshot("movie", h))
+                .collect(),
+        })
+    }
+}
+
+#[async_trait]
+impl catalog_core::Recommendations for Tmdb {
+    async fn recommendations(
+        &self,
+        ctx: &Ctx,
+        req: &DetailsRequest,
+    ) -> Result<Vec<Snapshot>, ConnectorError> {
+        let path = Self::tmdb_path(&req.kind)?;
+        let id: u64 = req
+            .id
+            .parse()
+            .map_err(|_| ConnectorError::Parse(format!("tmdb id `{}`", req.id)))?;
+        // the item's id only: no rating, no library (T7)
+        let url = self.url(
+            &format!("/3/{path}/{id}/recommendations"),
+            &[
+                ("language", req.language.as_deref().unwrap_or("en-US")),
+                ("page", "1"),
+            ],
+        )?;
+        let page: Page<Hit> = get_json(ctx, ID, "recommendations", &url, self.headers()?).await?;
+        Ok(page
+            .results
+            .into_iter()
+            .map(|h| self.hit_snapshot(&req.kind, h))
+            .collect())
     }
 }

@@ -7,8 +7,14 @@ digest-title = { $count ->
 
 release-item_released-title = { $title } ist erschienen
 release-item_released-body = { $title } ist jetzt erschienen.
-release-episode-title = Neue Folge von { $title }
-release-episode-body = Staffel { $season }, Folge { $episode } von { $title } ist da.
+release-episode-title = { $count ->
+    [one] Neue Folge von { $title }
+   *[other] { $count } neue Folgen von { $title }
+}
+release-episode-body = { $count ->
+    [one] Staffel { $season }, Folge { $episode } von { $title } ist da.
+   *[other] { $count } Folgen von { $title } sind da, ab Staffel { $season }, Folge { $episode }.
+}
 release-chapter-title = Neues Kapitel von { $title }
 release-chapter-body = Kapitel { $number } von { $title } ist da.
 release-date_changed-title = Neuer Termin für { $title }

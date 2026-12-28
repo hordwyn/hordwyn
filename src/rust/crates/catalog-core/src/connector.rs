@@ -134,6 +134,28 @@ pub trait Editions: Send + Sync {
     ) -> Result<Option<EditionSnapshot>, ConnectorError>;
 }
 
+/// Film series (#29 T4): one series by its id in the connector's namespace.
+#[async_trait]
+pub trait Collections: Send + Sync {
+    async fn collection(
+        &self,
+        ctx: &Ctx,
+        id: &str,
+        language: Option<String>,
+    ) -> Result<crate::model::CollectionAnswer, ConnectorError>;
+}
+
+/// Recommendations for one item (#30 T7): only the item's id goes to the source, never a
+/// person's ratings or library. Search-like snapshots, in the source's order.
+#[async_trait]
+pub trait Recommendations: Send + Sync {
+    async fn recommendations(
+        &self,
+        ctx: &Ctx,
+        req: &DetailsRequest,
+    ) -> Result<Vec<Snapshot>, ConnectorError>;
+}
+
 /// A registered connector. The `as_*` accessors expose the capabilities it implements.
 pub trait Connector: Send + Sync {
     fn info(&self) -> &ConnectorInfo;
@@ -172,6 +194,14 @@ pub trait Connector: Send + Sync {
     }
 
     fn as_editions(&self) -> Option<&dyn Editions> {
+        None
+    }
+
+    fn as_collections(&self) -> Option<&dyn Collections> {
+        None
+    }
+
+    fn as_recommendations(&self) -> Option<&dyn Recommendations> {
         None
     }
 }

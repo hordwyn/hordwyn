@@ -712,3 +712,83 @@ async fn titles_and_season_names_are_stored_per_language_and_read_per_person() {
     );
     assert_eq!(s1.name_in(&["de", "en"]), Some("Winter Arc"));
 }
+
+/// #29 T4: a movie names its film series (`belongs_to_collection`, id and name only).
+#[tokio::test]
+async fn a_movie_names_its_collection() {
+    let req = DetailsRequest {
+        kind: "movie".into(),
+        id: "11".into(),
+        language: None,
+    };
+    let s = catalog_core::Details::details(&tmdb(), &ctx(fixtures()), &req)
+        .await
+        .unwrap();
+    assert_eq!(
+        s.attributes["collection"],
+        serde_json::json!({"id": "10", "name": "Star Wars Collection"})
+    );
+    let kinds = kinds::Registry::with_builtins();
+    kinds
+        .validate_attributes(&KindId::new("movie").unwrap(), &s.attributes)
+        .expect("the collection is a valid movie attribute");
+}
+
+/// #29 T4: the parts of a collection, as the source orders them, with their release dates;
+/// a part without a date has none.
+#[tokio::test]
+async fn collection_parts_come_with_their_dates() {
+    let http = fixtures();
+    let c = catalog_core::Collections::collection(&tmdb(), &ctx(http.clone()), "10", None)
+        .await
+        .unwrap();
+    assert_eq!(
+        (c.id.as_str(), c.name.as_str()),
+        ("10", "Star Wars Collection")
+    );
+    let parts: Vec<(&str, Option<i32>)> =
+        c.parts.iter().map(|p| (p.title.as_str(), p.year)).collect();
+    assert_eq!(
+        parts,
+        vec![
+            ("The Empire Strikes Back", Some(1980)),
+            ("Star Wars", Some(1977)),
+            ("Star Wars: Untitled", None),
+        ]
+    );
+    assert_eq!(c.parts[1].external_ids, vec![ExternalId::new("tmdb", "11")]);
+    assert_eq!(c.parts[1].attributes["release_date"], "1977-05-25");
+    assert!(c.parts[2].attributes.get("release_date").is_none());
+    assert_eq!(c.parts[0].kind, "movie");
+    assert!(
+        catalog_core::Collections::collection(&tmdb(), &ctx(http), "../x", None)
+            .await
+            .is_err(),
+        "only a number reaches the path"
+    );
+}
+
+/// #30 T7: recommendations are asked with the item's id only (no rating, no library).
+#[tokio::test]
+async fn recommendations_are_asked_with_the_id_only() {
+    let http = fixtures();
+    let req = DetailsRequest {
+        kind: "movie".into(),
+        id: "11".into(),
+        language: None,
+    };
+    let recs = catalog_core::Recommendations::recommendations(&tmdb(), &ctx(http.clone()), &req)
+        .await
+        .unwrap();
+    let titles: Vec<&str> = recs.iter().map(|r| r.title.as_str()).collect();
+    assert_eq!(
+        titles,
+        vec!["The Empire Strikes Back", "Raiders of the Lost Ark"]
+    );
+    assert_eq!(recs[1].external_ids, vec![ExternalId::new("tmdb", "85")]);
+    let sent = &http.requests()[0];
+    assert_eq!(
+        sent.url,
+        "https://api.themoviedb.org/3/movie/11/recommendations?language=en-US&page=1"
+    );
+}

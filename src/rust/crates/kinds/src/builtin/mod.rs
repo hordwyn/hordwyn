@@ -15,7 +15,7 @@ pub use play::{
 };
 pub use read::{Book, BookAttributes, Comic, ComicAttributes, Manga, MangaAttributes};
 pub use screen::{
-    Anime, AnimeAttributes, Movie, MovieAttributes, SeasonInfo, Show, ShowAttributes,
+    Anime, AnimeAttributes, CollectionRef, Movie, MovieAttributes, SeasonInfo, Show, ShowAttributes,
 };
 
 use crate::Registry;

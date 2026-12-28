@@ -1,0 +1,26 @@
+{
+  "fixture": {
+    "synthetic": true,
+    "source": "TMDB API reference, Collections > Details (shape), https://developer.themoviedb.org/reference/collection-details",
+    "checked": "2026-12-28",
+    "licence": "TMDB API terms, non-commercial, attribution required (docs/connectors/tmdb.md)"
+  },
+  "request": {
+    "method": "GET",
+    "url": "https://api.themoviedb.org/3/collection/10?language=en-US"
+  },
+  "status": 200,
+  "headers": [["content-type", "application/json;charset=utf-8"]],
+  "body": {
+    "id": 10,
+    "name": "Star Wars Collection",
+    "overview": "An epic space-opera theatrical film series.",
+    "poster_path": "/r8Ph5MYXL04Qzu4QBbq2KjqwtkQ.jpg",
+    "backdrop_path": "/d8duYyyC9J5T825Hg7grmaabfxQ.jpg",
+    "parts": [
+      {"adult": false, "backdrop_path": "/aDYSnJAK0BTVeE8osOy22Kz3SXY.jpg", "id": 1891, "title": "The Empire Strikes Back", "original_title": "The Empire Strikes Back", "overview": "The second film.", "poster_path": "/nNAeTmF4CtdSgMDplXTDPOpYzsX.jpg", "media_type": "movie", "original_language": "en", "genre_ids": [12, 28, 878], "popularity": 20.1, "release_date": "1980-05-20", "video": false, "vote_average": 8.4, "vote_count": 17000},
+      {"adult": false, "backdrop_path": "/2w4xG178RpB4MDAIfTkqAuSJzec.jpg", "id": 11, "title": "Star Wars", "original_title": "Star Wars", "overview": "The first film.", "poster_path": "/6FfCtAuVAW8XJjZ7eWeLibRLWTw.jpg", "media_type": "movie", "original_language": "en", "genre_ids": [12, 28, 878], "popularity": 25.0, "release_date": "1977-05-25", "video": false, "vote_average": 8.2, "vote_count": 21000},
+      {"adult": false, "backdrop_path": null, "id": 999001, "title": "Star Wars: Untitled", "original_title": "Star Wars: Untitled", "overview": "", "poster_path": null, "media_type": "movie", "original_language": "en", "genre_ids": [], "popularity": 1.0, "release_date": "", "video": false, "vote_average": 0, "vote_count": 0}
+    ]
+  }
+}

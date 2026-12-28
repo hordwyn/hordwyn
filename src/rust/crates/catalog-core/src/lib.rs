@@ -25,18 +25,23 @@ mod registry;
 mod resolve;
 pub mod retention;
 pub mod search;
+pub mod series;
 mod singleflight;
 mod stats;
+pub mod suggest;
 
 pub use breaker::Breaker;
-pub use connector::{Connector, Ctx, Details, Editions, Episodes, Images, Search};
+pub use connector::{
+    Collections, Connector, Ctx, Details, Editions, Episodes, Images, Recommendations, Search,
+};
 pub use contact::{ContactError, ContactUse, MAX_CONTACT_CHARS, OperatorContact, check_contact};
 pub use credentials::{CredentialSpec, CredentialState, KeySlot};
 pub use gate::Gate;
 pub use http::{ConnectorPolicy, GovernedHttp, HostList, PrivateRule, SharedPace};
 pub use model::{
-    Attribution, Auth, Capability, ConnectorError, ConnectorInfo, DetailsRequest, EditionSnapshot,
-    EpisodesRequest, ImageKind, ImageRef, RateLimit, SearchRequest, SeasonAnswer, Snapshot,
+    Attribution, Auth, Capability, CollectionAnswer, ConnectorError, ConnectorInfo, DetailsRequest,
+    EditionSnapshot, EpisodesRequest, ImageKind, ImageRef, RateLimit, SearchRequest, SeasonAnswer,
+    Snapshot,
 };
 pub use plain::PlainHttp;
 pub use registry::Registry;

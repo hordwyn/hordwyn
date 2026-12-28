@@ -128,6 +128,7 @@ impl Env {
         .arg("title", "Severance")
         .arg("season", 1)
         .arg("episode", n)
+        .arg("count", 1)
         .subject(Subject {
             kind: Some("tv".into()),
             ..Subject::default()
@@ -619,4 +620,61 @@ async fn two_runs_of_a_digest_send_it_once() {
         log.iter().all(|d| d.state == DeliveryState::Sent),
         "{log:?}"
     );
+}
+
+/// Package H (T6): "new episode" reaches everybody it is about unless they turned it off;
+/// "item released" reaches only people with a subscription that wants it.
+#[tokio::test]
+async fn release_notices_are_on_or_off_by_default() {
+    use app::ports::Reach;
+    let e = env();
+    e.engine.emit(e.episode(1).reach(Reach::UnlessMuted)).await;
+    assert_eq!(
+        e.store.inbox(e.user, 10).await.unwrap().len(),
+        1,
+        "on by default"
+    );
+    let released = |key: &str| {
+        Notification::new("release.item_released", Audience::Users(vec![e.user]), key)
+            .arg("title", "Dune")
+            .reach(Reach::Subscribed)
+    };
+    e.engine.emit(released("released:1")).await;
+    assert_eq!(
+        e.store.inbox(e.user, 10).await.unwrap().len(),
+        1,
+        "off by default"
+    );
+    e.subscribe("release.*", DeliveryMode::Immediate, |_| {})
+        .await;
+    e.engine.emit(released("released:2")).await;
+    assert_eq!(
+        e.store.inbox(e.user, 10).await.unwrap().len(),
+        2,
+        "subscribed"
+    );
+
+    // an own disabled subscription turns "new episode" off
+    let muted = env();
+    muted
+        .subscribe("release.episode", DeliveryMode::Immediate, |s| {
+            s.enabled = false;
+        })
+        .await;
+    muted
+        .engine
+        .emit(muted.episode(2).reach(Reach::UnlessMuted))
+        .await;
+    assert_eq!(
+        muted.store.inbox(muted.user, 10).await.unwrap().len(),
+        0,
+        "muted"
+    );
+    // eight episodes on one day are one notice (review H-4)
+    let e8 = env();
+    e8.engine
+        .emit(e8.episode(1).arg("count", 8).reach(Reach::UnlessMuted))
+        .await;
+    let inbox = e8.store.inbox(e8.user, 10).await.unwrap();
+    assert_eq!(inbox[0].title, "8 new episodes of Severance");
 }

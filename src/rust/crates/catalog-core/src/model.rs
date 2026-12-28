@@ -20,6 +20,10 @@ pub enum Capability {
     Episodes,
     /// The editions of a book's work, and one edition by an id of it (issue #20).
     Editions,
+    /// A film series and its parts (TMDB collections, #29 T4).
+    Collections,
+    /// What the source recommends for one item, asked with its id only (#30 T7).
+    Recommendations,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -195,4 +199,13 @@ pub enum ConnectorError {
 pub struct SeasonAnswer {
     pub name: Option<String>,
     pub episodes: Vec<domain::catalog::CatalogEpisode>,
+}
+
+/// A film series as a source answers it (TMDB collection details, #29 T4): its name and its
+/// parts as search-like snapshots (id, title, release date, poster), in the source's order.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CollectionAnswer {
+    pub id: String,
+    pub name: String,
+    pub parts: Vec<Snapshot>,
 }

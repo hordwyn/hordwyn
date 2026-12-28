@@ -1,8 +1,37 @@
 {
+  "$defs": {
+    "CollectionRef": {
+      "additionalProperties": false,
+      "description": "The film series a movie belongs to (TMDB `belongs_to_collection`, #29 T4): its id at the\nsource and its name, nothing more.",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "type": "object"
+    }
+  },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "description": "Attributes of a movie.",
   "properties": {
+    "collection": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/CollectionRef"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "genres": {
       "items": {
         "type": "string"

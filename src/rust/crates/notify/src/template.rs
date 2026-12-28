@@ -314,6 +314,7 @@ mod expired_title_tests {
         a.insert("title".into(), "".into());
         a.insert("season".into(), 1.into());
         a.insert("episode".into(), 2.into());
+        a.insert("count".into(), 1.into());
         let en = t.render("release.episode", "inbox", "en", &a);
         assert_eq!(
             en.title,

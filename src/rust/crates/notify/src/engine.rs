@@ -156,6 +156,32 @@ impl Engine {
         Ok(())
     }
 
+    /// Does `n` reach `user` ([`app::ports::Reach`]): an event on by default unless the
+    /// person turned it off, one off by default only with a subscription that wants it.
+    async fn reaches(&self, n: &Notification, user: UserId) -> StoreResult<bool> {
+        use app::ports::Reach;
+        if n.reach == Reach::Everybody {
+            return Ok(true);
+        }
+        let own = self.store.subscriptions(user).await?;
+        let defaults = self.store.defaults().await?;
+        Ok(match n.reach {
+            Reach::Everybody => true,
+            Reach::UnlessMuted => {
+                let locked_on = defaults.iter().any(|d| {
+                    d.locked && d.enabled && crate::plan::event_matches(&d.event, &n.event)
+                });
+                locked_on
+                    || !own
+                        .iter()
+                        .any(|s| !s.enabled && crate::plan::event_matches(&s.event, &n.event))
+            }
+            Reach::Subscribed => {
+                !matching(&effective(&own, &defaults), &n.event, &n.subject).is_empty()
+            }
+        })
+    }
+
     /// State and due time of a new delivery: suppressed by the rate limit, collected for the
     /// next digest, or queued (after quiet hours).
     async fn schedule(
@@ -193,6 +219,9 @@ impl Engine {
     }
 
     async fn for_user(&self, n: &Notification, user: UserId) -> StoreResult<()> {
+        if !self.reaches(n, user).await? {
+            return Ok(());
+        }
         let now = self.clock.now();
         let locale = self.locale_for(user).await?;
         let t = self.templates();

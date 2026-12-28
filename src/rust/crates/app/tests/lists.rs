@@ -586,7 +586,7 @@ async fn list_files_go_out_and_come_back_with_unresolved_rows() {
         .unwrap();
     assert_eq!(l.unresolved.len(), 1);
     let l = env.app.remove_unresolved(other, l.id, 0).await.unwrap();
-    assert!(l.unresolved.is_empty());
+    assert_eq!(l.unresolved, Vec::new());
     assert!(env.app.remove_unresolved(other, l.id, 0).await.is_err());
 
     let newer = ListFile { version: 2, ..back };
@@ -624,7 +624,7 @@ async fn next_in_order_names_the_next_part_of_a_started_numbered_list() {
     assert_eq!(next.len(), 1);
     assert_eq!((next[0].item, next[0].list_name.as_str()), (two.id, "Saga"));
     let skip = [two.id].into_iter().collect();
-    assert!(env.app.next_in_order(me, &skip).await.unwrap().is_empty());
+    assert_eq!(env.app.next_in_order(me, &skip).await.unwrap(), Vec::new());
     done(&env, me, two.id).await;
-    assert!(env.app.next_in_order(me, &none).await.unwrap().is_empty());
+    assert_eq!(env.app.next_in_order(me, &none).await.unwrap(), Vec::new());
 }

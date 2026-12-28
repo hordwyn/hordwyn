@@ -72,6 +72,7 @@ async fn lists_keep_numbering_optional_marks_origin_and_unresolved_rows() {
 }
 
 #[tokio::test]
+#[allow(clippy::too_many_lines)]
 async fn releases_cover_episodes_new_seasons_and_dates_of_tracked_items() {
     let Some(env) = common::env().await else {
         return;
@@ -169,26 +170,19 @@ async fn releases_cover_episodes_new_seasons_and_dates_of_tracked_items() {
             ),
         ]
     );
-    assert!(
-        app.repos
-            .plan
-            .releases(other.user_id, day("2027-01-01"), day("2027-01-31"))
-            .await
-            .unwrap()
-            .is_empty()
-    );
+    let none = app
+        .repos
+        .plan
+        .releases(other.user_id, day("2027-01-01"), day("2027-01-31"))
+        .await
+        .unwrap();
+    assert_eq!(none, Vec::new());
     assert_eq!(
         app.repos.plan.users_tracking(movie.id).await.unwrap(),
         vec![me.user_id]
     );
-    assert!(
-        app.repos
-            .plan
-            .users_tracking(dropped.id)
-            .await
-            .unwrap()
-            .is_empty()
-    );
+    let none = app.repos.plan.users_tracking(dropped.id).await.unwrap();
+    assert_eq!(none, Vec::new());
 }
 
 #[tokio::test]
@@ -234,7 +228,7 @@ async fn moved_release_dates_and_the_weekly_refresh() {
         "fetched since"
     );
 
-    assert!(plan.moved_release_dates().await.unwrap().is_empty());
+    assert_eq!(plan.moved_release_dates().await.unwrap(), Vec::new());
     assert_eq!(plan.see_release_dates(today, now).await.unwrap(), 1);
     assert_eq!(
         plan.see_release_dates(today, now).await.unwrap(),
@@ -248,7 +242,7 @@ async fn moved_release_dates_and_the_weekly_refresh() {
         vec![(movie.id, day("2027-03-01"), day("2027-04-01"))]
     );
     plan.see_release_dates(today, now).await.unwrap();
-    assert!(plan.moved_release_dates().await.unwrap().is_empty());
+    assert_eq!(plan.moved_release_dates().await.unwrap(), Vec::new());
 }
 
 #[tokio::test]
@@ -305,7 +299,7 @@ async fn suggestions_dismissals_and_the_calendar_feed() {
     plan.set_dismissed(me.user_id, a.id, false, now)
         .await
         .unwrap();
-    assert!(plan.dismissed(me.user_id).await.unwrap().is_empty());
+    assert_eq!(plan.dismissed(me.user_id).await.unwrap(), Vec::new());
 
     assert_eq!(plan.calendar_feed_since(me.user_id).await.unwrap(), None);
     plan.set_calendar_feed(me.user_id, Some("h1"), now)

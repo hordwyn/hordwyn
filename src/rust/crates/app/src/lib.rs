@@ -29,6 +29,7 @@ mod sharing;
 mod stats;
 pub mod time_zone;
 mod titles;
+mod upcoming;
 mod users;
 
 use std::sync::Arc;
@@ -77,6 +78,10 @@ pub use stats::{
     Totals, UNDATED, month_amounts, window_amounts,
 };
 pub use titles::{InstanceLanguage, UI_LANGUAGES, cleaned_titles, search_titles};
+pub use upcoming::{
+    DATES_BATCH, DATES_EVERY_DAYS, DATES_JOB, HOME_DAYS, HOME_ROWS, NOTICES_JOB, PAGE_DAYS,
+    SUGGEST_JOB, SUGGEST_KINDS, SUGGEST_MIN_RATING, UpcomingRow,
+};
 
 use domain::Timestamp;
 use domain::hlc::Hlc;

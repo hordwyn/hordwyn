@@ -37,7 +37,8 @@ const fn admin(id: &'static str, args: &'static [&'static str]) -> EventDef {
 
 pub const CATALOGUE: &[EventDef] = &[
     user("release.item_released", &["title"]),
-    user("release.episode", &["title", "season", "episode"]),
+    // one notice per show and day (review H-4): `count` episodes from `season`, `episode`
+    user("release.episode", &["title", "season", "episode", "count"]),
     user("release.chapter", &["title", "number"]),
     user("release.date_changed", &["title", "date"]),
     user("library.status_changed", &["title", "status", "list"]),

@@ -20,6 +20,15 @@ pub struct SeasonInfo {
     pub air_date: Option<NaiveDate>,
 }
 
+/// The film series a movie belongs to (TMDB `belongs_to_collection`, #29 T4): its id at the
+/// source and its name, nothing more.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CollectionRef {
+    pub id: String,
+    pub name: String,
+}
+
 attributes!(
     /// Attributes of a movie.
     MovieAttributes {
@@ -27,6 +36,7 @@ attributes!(
         runtime_minutes: Option<u32>,
         release_date: Option<NaiveDate>,
         original_language: Option<String>,
+        collection: Option<CollectionRef>,
     }
 );
 
