@@ -12,7 +12,7 @@ test("an admin runs a dry run, then applies it after typing its number", async (
   await page.goto("/admin/tasks");
   await hydrated(page);
   await expect(page.getByRole("heading", { level: 1, name: "Tasks" })).toBeVisible();
-  await expect(page.getByTestId("task-card")).toHaveCount(6);
+  await expect(page.getByTestId("task-card")).toHaveCount(7);
   const card = page.locator('[data-testid="task-card"][data-task="orphaned_sessions"]');
   await expect(card.getByRole("heading", { name: "Orphaned sessions" })).toBeVisible();
   await expect(card).toContainText("cli sessions orphaned");

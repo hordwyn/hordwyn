@@ -46,8 +46,12 @@ const USAGE: &str = "usage: cli [--config <file>] <command>
                                    --apply sets it
   sessions orphaned [--apply]      list the sessions of views watched with people that an undo
                                    before 1.0.1 left behind; --apply deletes them
+  sessions backfill [--apply]      fill in the step and view of sessions watched with people
+                                   before 1.1.0 and the origin of copies made by 1.0 (exact
+                                   pairs only, never guessed); prints what it would fill and
+                                   what stays without a step, --apply writes it
 
-  The six commands above are tasks (Admin > Tasks): one runs at a time on the instance,
+  The seven commands above are tasks (Admin > Tasks): one runs at a time on the instance,
   panel and shell alike, and each run is recorded and audited. --force ends a stuck run
   first (with an audit row).
 
@@ -79,6 +83,7 @@ enum Cmd {
     MatchEditions { apply: bool },
     RefreshSource { source: String, apply: bool },
     OrphanedSessions { apply: bool },
+    BackfillSessions { apply: bool },
     Promote(String),
     ResetPassword(String),
     ResetTotp(String),
@@ -97,7 +102,7 @@ enum Cmd {
 struct Args {
     config: Option<PathBuf>,
     cmd: Cmd,
-    /// `--force`: end the active task run first (the six task commands, #34).
+    /// `--force`: end the active task run first (the task commands, #34).
     force: bool,
 }
 
@@ -127,7 +132,7 @@ fn parse(args: &[String]) -> Result<Args> {
     }
     if force && task_of(&cmd).is_none() {
         bail!(
-            "--force belongs to the task commands (refresh-failed, refresh-source, match-books, editions match, sessions orphaned, reindex)\n\n{USAGE}"
+            "--force belongs to the task commands (refresh-failed, refresh-source, match-books, editions match, sessions orphaned, sessions backfill, reindex)\n\n{USAGE}"
         );
     }
     Ok(Args { config, cmd, force })
@@ -206,6 +211,12 @@ fn command(
         ["sessions", "orphaned"] => {
             known(&["--apply"])?;
             Cmd::OrphanedSessions {
+                apply: flags.contains(&"--apply"),
+            }
+        }
+        ["sessions", "backfill"] => {
+            known(&["--apply"])?;
+            Cmd::BackfillSessions {
                 apply: flags.contains(&"--apply"),
             }
         }
@@ -375,6 +386,7 @@ fn task_of(cmd: &Cmd) -> Option<(jobs::tasks::Task, jobs::tasks::TaskArgs, bool)
         Cmd::MatchBooks { apply } => (Task::MatchBooks, none, *apply),
         Cmd::MatchEditions { apply } => (Task::MatchEditions, none, *apply),
         Cmd::OrphanedSessions { apply } => (Task::OrphanedSessions, none, *apply),
+        Cmd::BackfillSessions { apply } => (Task::BackfillSessions, none, *apply),
         Cmd::Reindex { clear, .. } => (
             Task::Reindex,
             TaskArgs {
@@ -387,7 +399,7 @@ fn task_of(cmd: &Cmd) -> Option<(jobs::tasks::Task, jobs::tasks::TaskArgs, bool)
     })
 }
 
-/// Run one of the six task commands through the task executor (#34): a run record with
+/// Run one of the task commands through the task executor (#34): a run record with
 /// actor `cli`, the one-active rule, the audit rows; prints the text the command always
 /// printed. `reindex --now` then indexes in this process.
 async fn task(args: &Args, cfg: &config::AppConfig) -> Result<bool> {
@@ -682,7 +694,7 @@ mod tests {
         parse(&s.split_whitespace().map(String::from).collect::<Vec<_>>())
     }
 
-    /// #34: `--force` ends a stuck task run first; only the six task commands take it.
+    /// #34: `--force` ends a stuck task run first; only the task commands take it.
     #[test]
     fn parses_force_for_the_task_commands() {
         let a = p("match-books --apply --force").unwrap();
@@ -839,6 +851,18 @@ mod tests {
             Cmd::OrphanedSessions { apply: true }
         );
         assert!(p("sessions orphaned --now").is_err());
+        assert_eq!(
+            p("sessions backfill").unwrap().cmd,
+            Cmd::BackfillSessions { apply: false },
+            "#43: a dry run unless asked"
+        );
+        assert_eq!(
+            p("sessions backfill --apply --force").unwrap().cmd,
+            Cmd::BackfillSessions { apply: true }
+        );
+        assert!(p("sessions backfill --now").is_err());
+        let (task, _, apply) = task_of(&p("sessions backfill --apply").unwrap().cmd).unwrap();
+        assert_eq!((task, apply), (jobs::tasks::Task::BackfillSessions, true));
         assert_eq!(
             p("refresh-source tvdb").unwrap().cmd,
             Cmd::RefreshSource {

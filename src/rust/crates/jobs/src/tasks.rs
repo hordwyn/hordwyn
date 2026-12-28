@@ -52,17 +52,21 @@ pub enum Task {
     OrphanedSessions,
     /// `cli reindex [--clear]`
     Reindex,
+    /// `cli sessions backfill`: the step, view and copy origin of sessions from before
+    /// 1.1.0 (#43)
+    BackfillSessions,
 }
 
 impl Task {
     /// Every task, in the order of the panel.
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::RefreshFailed,
         Self::RefreshSource,
         Self::MatchBooks,
         Self::MatchEditions,
         Self::OrphanedSessions,
         Self::Reindex,
+        Self::BackfillSessions,
     ];
 
     /// The stored and wire name.
@@ -75,6 +79,7 @@ impl Task {
             Self::MatchEditions => "match_editions",
             Self::OrphanedSessions => "orphaned_sessions",
             Self::Reindex => "reindex",
+            Self::BackfillSessions => "backfill_sessions",
         }
     }
 
@@ -104,7 +109,10 @@ impl Task {
             }
             Self::RefreshSource => out.source.clone_from(&args.source),
             Self::Reindex => out.clear = args.clear,
-            Self::MatchBooks | Self::MatchEditions | Self::OrphanedSessions => {}
+            Self::MatchBooks
+            | Self::MatchEditions
+            | Self::OrphanedSessions
+            | Self::BackfillSessions => {}
         }
         out
     }

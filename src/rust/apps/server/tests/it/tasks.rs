@@ -208,7 +208,7 @@ async fn a_dry_run_is_free_and_an_apply_needs_a_proof_and_a_fresh_dry_run() {
     .await;
     assert_eq!(r.status, 403, "{}", r.text);
 
-    // the page: six tasks, never run
+    // the page: seven tasks, never run
     let r = rest(&w.app, "GET", "/admin/tasks", &w.root, Value::Null).await;
     assert_eq!(r.status, 200, "{}", r.text);
     let ids: Vec<&str> = r.body["tasks"]
@@ -225,7 +225,8 @@ async fn a_dry_run_is_free_and_an_apply_needs_a_proof_and_a_fresh_dry_run() {
             "match_books",
             "match_editions",
             "orphaned_sessions",
-            "reindex"
+            "reindex",
+            "backfill_sessions"
         ]
     );
     let r = rest(
@@ -853,7 +854,11 @@ async fn every_task_applies_twice() {
             .await
             .unwrap()
     };
-    for task in [Task::OrphanedSessions, Task::RefreshFailed] {
+    for task in [
+        Task::OrphanedSessions,
+        Task::RefreshFailed,
+        Task::BackfillSessions,
+    ] {
         let first = server::tasks::run_task(&env, task, &TaskArgs::default(), true, None, &Quiet)
             .await
             .unwrap();
@@ -939,4 +944,96 @@ async fn the_nightly_retention_deletes_runs_after_ninety_days() {
         .unwrap();
     assert!(w.srv.queue.task_run(old).await.unwrap().is_none());
     assert!(w.srv.queue.task_run(new).await.unwrap().is_some());
+}
+
+/// #43 on Postgres: a "watched with" view and a "Copy to my log" copy as 1.0 left them get
+/// their step, view and origin from the task; the dry run writes nothing, the second apply
+/// changes nothing; the panel's log names no member, the shell's text does.
+#[tokio::test]
+async fn the_backfill_fills_sessions_from_before_1_1_0() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let a = &w.srv.app;
+    let alice = a
+        .register_user("alice", "Alice", None, domain::user::Role::Member)
+        .await
+        .unwrap();
+    let bob = a
+        .register_user("bob", "Bob", None, domain::user::Role::Member)
+        .await
+        .unwrap();
+    let me = Actor {
+        user_id: alice.id,
+        role: alice.role,
+    };
+    let anna = a.create_companion(me, "Anna").await.unwrap();
+    let movie = a
+        .upsert_catalog_item(NewCatalogItem {
+            kind: KindId::new("movie").unwrap(),
+            title: "Coco".into(),
+            original_title: None,
+            year: Some(2017),
+            description: None,
+            external_ids: vec![ExternalId::new("test", "coco")],
+            attributes: json!({}),
+            cover_url: None,
+            popularity: None,
+        })
+        .await
+        .unwrap();
+    let op = uuid::Uuid::from_u128(0x43);
+    let view = a
+        .log_view_with(
+            me,
+            movie.id,
+            domain::progress::Progress::Finished,
+            None,
+            Some(op),
+            vec![anna.id],
+        )
+        .await
+        .unwrap();
+    let id = app::view_session_id(alice.id, op);
+    let mut old = a.repos.sessions.get(id).await.unwrap().unwrap();
+    old.progress = None;
+    old.event_id = None;
+    a.repos.sessions.update(&old).await.unwrap();
+    // bob's copy as 1.0 made it: a derived id, no mark
+    let mut copy = old.clone();
+    copy.id = domain::ids::SessionId(uuid::Uuid::new_v5(&old.id.0, bob.id.0.as_bytes()));
+    copy.owner = bob.id;
+    copy.participants = vec![domain::session::Participant::new(bob.self_companion)];
+    a.repos.sessions.insert(&copy).await.unwrap();
+
+    let cfg = cfg(&w.srv.config.database.url);
+    let env = server::tasks::TaskEnv::open(&cfg).await.unwrap();
+    let args = TaskArgs::default();
+    let dry = server::tasks::run_task(&env, Task::BackfillSessions, &args, false, None, &Quiet)
+        .await
+        .unwrap();
+    assert_eq!(dry.counts["views"], 1, "{dry:?}");
+    assert_eq!(dry.counts["copies"], 1, "{dry:?}");
+    assert_eq!(dry.counts["copy_without_view"], 1, "{dry:?}");
+    assert!(dry.shell.contains("alice"), "{}", dry.shell);
+    assert!(!dry.report.contains("alice"), "{}", dry.report);
+    assert_eq!(a.repos.sessions.get(id).await.unwrap().unwrap(), old);
+
+    let first = server::tasks::run_task(&env, Task::BackfillSessions, &args, true, None, &Quiet)
+        .await
+        .unwrap();
+    assert_eq!(first.counts["views"], 1);
+    let s = a.repos.sessions.get(id).await.unwrap().unwrap();
+    assert_eq!(s.event_id, Some(view.id));
+    assert_eq!(s.progress, Some(domain::progress::Progress::Finished));
+    let c = a.repos.sessions.get(copy.id).await.unwrap().unwrap();
+    assert_eq!(c.copied_from, Some(old.id));
+    assert!(c.copy_kept);
+
+    let second = server::tasks::run_task(&env, Task::BackfillSessions, &args, true, None, &Quiet)
+        .await
+        .unwrap();
+    assert_eq!(second.counts["views"], 0, "{second:?}");
+    assert_eq!(second.counts["copies"], 0, "{second:?}");
+    assert_eq!(second.counts["copy_without_view"], 1);
 }

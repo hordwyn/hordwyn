@@ -5,6 +5,7 @@
 #![deny(unsafe_code)]
 
 mod activity;
+mod backfill;
 mod browse;
 mod bulk;
 mod catalog;
@@ -38,6 +39,7 @@ pub use activity::{
     ActivityPage, ActivityPerson, ActivityPlay, ActivityQuery, ActivityRow, ActivityType, ItemPlay,
     MAX_ACTIVITY_PAGE, MAX_ITEM_PLAYS,
 };
+pub use backfill::{BackfillGap, SessionBackfill};
 pub use browse::{
     CountCell, DEFAULT_PAGE, LibraryCounts, LibraryPage, LibraryQuery, LibraryRow, TagCount,
     UpNext, UpNextReason, series_of,

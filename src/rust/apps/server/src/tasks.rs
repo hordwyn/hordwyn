@@ -208,6 +208,21 @@ pub async fn run_task(
             out.report = crate::escape::orphaned_summary(rows.len(), apply);
             out.shell = crate::escape::orphaned_sessions_text(&rows, apply);
         }
+        Task::BackfillSessions => {
+            p.phase(if apply { "filling" } else { "counting" }).await;
+            let r = crate::escape::session_backfill_rows(&env.pool, apply).await?;
+            for (k, v) in &r.counts {
+                out.counts.insert(k.clone(), n(*v));
+            }
+            let lines = r
+                .rows
+                .iter()
+                .map(|s| format!("{}  {}  {}", s.what, s.started_at.to_rfc3339(), s.title))
+                .collect();
+            p.log(lines).await;
+            out.report = crate::escape::backfill_summary(&r, apply);
+            out.shell = crate::escape::backfill_text(&r, apply);
+        }
         Task::Reindex => {
             let documents = count_documents(&env.pool).await?;
             if apply {

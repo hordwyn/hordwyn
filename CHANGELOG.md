@@ -111,6 +111,12 @@ Every change that is merged after v1 adds its line under "Unreleased" in the sam
   `task.cancelled` (and `task.forced`), from the shell too; runs are kept 90 days. REST:
   `GET /admin/tasks`, `POST /admin/tasks/{task}/dry-run`, `POST /admin/tasks/{task}/apply`,
   `GET /admin/tasks/runs/{id}`, `POST /admin/tasks/runs/{id}/cancel`. Migration 0010.
+- Fill in older sessions (#43, DEC-971): a seventh task on Admin > Tasks and `cli sessions
+  backfill [--apply]` (a dry run unless asked) record, once, the step and the view of sessions
+  "watched with" people from before 1.1.0, the play event of older plays, and the origin of
+  copies made with "Copy to my log" by 1.0, only where the pair is exact (the derived session
+  and copy ids), never by date or title. What stays without a step is listed with its reason
+  (undone view, 1.0 copy without a view of its own, no view). Running it again fills nothing.
 
 ### Maintenance (1.2.0)
 

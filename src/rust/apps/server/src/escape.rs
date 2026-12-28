@@ -124,6 +124,131 @@ pub fn orphaned_sessions_text(found: &[OrphanedSession], apply: bool) -> String 
     out
 }
 
+/// One session `cli sessions backfill` fills or leaves without a step (#43).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BackfilledSession {
+    /// The owner's user name (the shell prints it; the panel does not, #34).
+    pub owner: String,
+    pub started_at: chrono::DateTime<chrono::Utc>,
+    pub title: String,
+    /// `view`, `play`, `copy` or the reason of a gap ([`app::BackfillGap::as_str`]).
+    pub what: &'static str,
+}
+
+/// What `cli sessions backfill` found: the counts by name and one line per session.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SessionBackfillRows {
+    /// `views`, `plays`, `copies`, `undone_view`, `copy_without_view`, `no_view`.
+    pub counts: std::collections::BTreeMap<String, usize>,
+    pub rows: Vec<BackfilledSession>,
+}
+
+/// The step, the view and the copy origin of sessions from before 1.1.0
+/// ([`app::App::backfill_sessions`], #43); with `apply` they are written.
+///
+/// # Errors
+/// Database errors.
+pub async fn session_backfill_rows(
+    pool: &sqlx::PgPool,
+    apply: bool,
+) -> anyhow::Result<SessionBackfillRows> {
+    let app = shell_app(pool);
+    let found = app
+        .backfill_sessions(apply)
+        .await
+        .map_err(|e| anyhow::anyhow!("{e}"))?;
+    let mut out = SessionBackfillRows::default();
+    for key in [
+        "views",
+        "plays",
+        "copies",
+        "undone_view",
+        "copy_without_view",
+        "no_view",
+    ] {
+        out.counts.insert(key.into(), 0);
+    }
+    let mut all: Vec<(&domain::session::Session, &'static str, &'static str)> = Vec::new();
+    all.extend(found.views.iter().map(|(s, _)| (s, "view", "views")));
+    all.extend(found.plays.iter().map(|(s, _)| (s, "play", "plays")));
+    all.extend(found.copies.iter().map(|(s, _)| (s, "copy", "copies")));
+    all.extend(found.gaps.iter().map(|(s, g)| (s, g.as_str(), g.as_str())));
+    let mut names = std::collections::HashMap::new();
+    let mut titles = std::collections::HashMap::new();
+    for (s, _, _) in &all {
+        if let std::collections::hash_map::Entry::Vacant(v) = names.entry(s.owner) {
+            v.insert(
+                app.user(s.owner)
+                    .await
+                    .map_or_else(|_| s.owner.0.to_string(), |u| u.username),
+            );
+        }
+        if let std::collections::hash_map::Entry::Vacant(v) = titles.entry(s.item_id) {
+            v.insert(
+                app.catalog_item(s.item_id)
+                    .await
+                    .map_or_else(|_| s.item_id.0.to_string(), |i| i.title),
+            );
+        }
+    }
+    for (s, what, key) in all {
+        *out.counts.entry(key.into()).or_default() += 1;
+        out.rows.push(BackfilledSession {
+            owner: names[&s.owner].clone(),
+            started_at: s.started_at,
+            title: titles[&s.item_id].clone(),
+            what,
+        });
+    }
+    Ok(out)
+}
+
+/// The last line of `cli sessions backfill`.
+#[must_use]
+pub fn backfill_summary(r: &SessionBackfillRows, apply: bool) -> String {
+    let c = |k: &str| r.counts.get(k).copied().unwrap_or(0);
+    let filled = c("views") + c("plays") + c("copies");
+    let gaps = c("undone_view") + c("copy_without_view") + c("no_view");
+    format!(
+        "{} view session(s) {} their step, {} play(s) their event, {} 1.0 cop(ies) their \
+         origin; {gaps} session(s) stay without a step ({} of an undone view: cli sessions \
+         orphaned deletes them, {} copies of a view the copier did not log, {} without a \
+         view){}",
+        c("views"),
+        if apply { "got" } else { "would get" },
+        c("plays"),
+        c("copies"),
+        c("undone_view"),
+        c("copy_without_view"),
+        c("no_view"),
+        match (apply, filled == 0) {
+            (_, true) => "; nothing to fill",
+            (true, false) => "",
+            (false, false) => "; nothing was changed, --apply writes them",
+        }
+    )
+}
+
+/// The lines `cli sessions backfill` prints: `what  owner  started  title`, then the
+/// summary.
+#[must_use]
+pub fn backfill_text(r: &SessionBackfillRows, apply: bool) -> String {
+    use std::fmt::Write;
+    let mut out = String::new();
+    for s in &r.rows {
+        let _ = writeln!(
+            out,
+            "  {:<18} {}  {}  {}",
+            s.what,
+            s.owner,
+            s.started_at.to_rfc3339(),
+            s.title
+        );
+    }
+    out.push_str(&backfill_summary(r, apply));
+    out
+}
+
 /// `cli reindex --now` (REL-1): index everything the outbox holds in this process and wait,
 /// as the worker's indexer would; for an instance without a worker (a staging copy runs
 /// `--role=web` so that it sends no notification). Returns the outbox rows handled.

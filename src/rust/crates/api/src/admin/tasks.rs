@@ -63,6 +63,7 @@ fn command(t: Task) -> &'static str {
         Task::MatchEditions => "cli editions match [--apply]",
         Task::OrphanedSessions => "cli sessions orphaned [--apply]",
         Task::Reindex => "cli reindex [--clear]",
+        Task::BackfillSessions => "cli sessions backfill [--apply]",
     }
 }
 
