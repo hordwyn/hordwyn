@@ -1047,6 +1047,9 @@ mod episodes {
                FROM catalog_episode_seasons s
                JOIN catalog_items c ON c.id = s.item_id
                WHERE EXISTS (SELECT 1 FROM library_entries e WHERE e.item_id = s.item_id)
+                 -- podcast episodes come from their feed with the podcast sync (#37), never
+                 -- from the season job
+                 AND c.kind <> 'podcast'
                  AND (c.episodes_misses = 0 OR c.episodes_checked_at IS NULL
                       OR c.episodes_checked_at + make_interval(hours => LEAST(
                              $5::int << (LEAST(c.episodes_misses, 8) - 1)::int, $6::int)) <= $4)

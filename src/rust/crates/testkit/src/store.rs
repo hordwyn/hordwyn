@@ -651,6 +651,12 @@ impl CatalogRepo for MemStore {
             .episodes
             .iter()
             .filter(|(id, _)| s.library.values().any(|e| e.item_id == **id))
+            // podcast episodes come from their feed (#37), never from the season job
+            .filter(|(id, _)| {
+                s.catalog
+                    .get(*id)
+                    .is_none_or(|c| c.kind.as_str() != "podcast")
+            })
             .filter(|(id, _)| {
                 s.episode_sweeps.get(*id).is_none_or(|(at, misses)| {
                     *at + chrono::Duration::hours(app::sweep_pause_hours(*misses)) <= now

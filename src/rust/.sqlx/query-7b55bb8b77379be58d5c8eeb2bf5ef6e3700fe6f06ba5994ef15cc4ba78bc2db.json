@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE gpodder_feeds SET planned = true WHERE user_id = $1 AND feed_url = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7b55bb8b77379be58d5c8eeb2bf5ef6e3700fe6f06ba5994ef15cc4ba78bc2db"
+}

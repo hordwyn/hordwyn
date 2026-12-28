@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO gpodder_feeds (user_id, feed_url, link_state, item_id, updated_at)\n             VALUES ($1, $2, $3, $4, $5)\n             ON CONFLICT (user_id, feed_url) DO UPDATE SET link_state = $3, item_id = $4,\n                 updated_at = $5",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "fbc836c30f83cb2e5d38bf10dc8f10649d6606d52a74dd93b0fe901d3c1f3141"
+}

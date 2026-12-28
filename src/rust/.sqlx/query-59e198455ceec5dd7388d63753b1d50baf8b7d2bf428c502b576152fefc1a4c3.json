@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE gpodder_actions SET state = 'new'\n             WHERE user_id = $1 AND feed_url = $2\n               AND state IN ('waiting_feed', 'waiting_episode')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "59e198455ceec5dd7388d63753b1d50baf8b7d2bf428c502b576152fefc1a4c3"
+}

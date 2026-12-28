@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO podcast_feeds (item_id, episodes_fetched_at) VALUES ($1, $2)\n             ON CONFLICT (item_id) DO UPDATE SET episodes_fetched_at = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e2043abf634d540ee120dacb12271865efd4af71d1d9871dcd6fb567529097ea"
+}

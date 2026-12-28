@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM gpodder_sessions WHERE session_hash = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1e0c3650cc796eb2064d5de05d03dfac26ecd4abd747311fd4fd2c58e99d79ee"
+}

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO podcast_feeds (item_id, feed_url) VALUES ($1, $2)\n             ON CONFLICT (item_id) DO UPDATE SET feed_url = $2\n                 WHERE podcast_feeds.feed_url IS NULL\n                   AND NOT EXISTS (SELECT 1 FROM podcast_feeds f WHERE f.feed_url = $2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "cafc12d5f73d5923fd4d9e3f1e759abc0f12f8d2e4822e72e1d0aea1f9a3b927"
+}

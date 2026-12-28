@@ -254,3 +254,42 @@ async fn episode_names_per_language_round_trip_on_postgres() {
         0
     );
 }
+
+/// #37: podcast episodes come from their feed through the podcast sync; the episode-name
+/// sweep never picks a podcast (its season job has nothing to ask for one).
+#[tokio::test]
+async fn the_name_sweep_leaves_podcasts_alone() {
+    let Some(env) = common::env().await else {
+        return;
+    };
+    let app = &env.app;
+    let item = common::item(app, "show", "Night Signals").await;
+    let (_, robin) = common::user(app, "robin").await;
+    app.add_to_library(robin, item.id, None).await.unwrap();
+    let mut first = ep(1, 1, NaiveDate::from_ymd_opt(2026, 11, 1), None);
+    first.titles.insert("en".into(), "The first signal".into());
+    app.merge_podcast_episodes(item.id, "podcastindex", &[first])
+        .await
+        .unwrap();
+    let now = app.clock.now();
+    let languages = vec!["en".to_string(), "de".to_string()];
+    let due = app
+        .repos
+        .catalog
+        .episode_names_due(&languages, now, now, 10)
+        .await
+        .unwrap();
+    assert_eq!(due, [item.id], "a show with a name missing is due");
+    sqlx::query("UPDATE catalog_items SET kind = 'podcast', episodes_misses = 0 WHERE id = $1")
+        .bind(item.id.0)
+        .execute(env.store.pool())
+        .await
+        .unwrap();
+    let due = app
+        .repos
+        .catalog
+        .episode_names_due(&languages, now, now, 10)
+        .await
+        .unwrap();
+    assert_eq!(due.len(), 0);
+}

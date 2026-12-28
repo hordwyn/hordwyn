@@ -11,6 +11,9 @@ mod call;
 pub mod connections;
 #[cfg(feature = "pg")]
 pub mod connections_pg;
+pub mod gpodder;
+#[cfg(feature = "pg")]
+pub mod gpodder_pg;
 #[cfg(feature = "pg")]
 pub mod pg;
 mod store;

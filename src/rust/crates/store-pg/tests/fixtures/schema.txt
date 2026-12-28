@@ -28,6 +28,11 @@ external_ids r
 game_group_members r
 game_groups r
 goals r
+gpodder_actions r
+gpodder_devices r
+gpodder_feeds r
+gpodder_passwords r
+gpodder_sessions r
 health_probes r
 http_cache r
 import_rows r
@@ -54,6 +59,8 @@ oidc_used_jti r
 oidc_used_states r
 outbox r
 password_resets r
+podcast_episode_keys r
+podcast_feeds r
 progress_events r
 release_dates_seen r
 reviews r
@@ -258,6 +265,45 @@ goals.kind_group text not null
 goals.metric text not null
 goals.target integer not null
 goals.created_at timestamp with time zone not null
+gpodder_actions.id uuid not null
+gpodder_actions.user_id uuid not null
+gpodder_actions.feed_url text not null
+gpodder_actions.episode_url text not null
+gpodder_actions.guid text
+gpodder_actions.device_id text
+gpodder_actions.action text not null
+gpodder_actions.at timestamp with time zone not null
+gpodder_actions.started integer
+gpodder_actions.position integer
+gpodder_actions.total integer
+gpodder_actions.uploaded bigint not null
+gpodder_actions.state text not null default 'new'::text
+gpodder_actions.item_id uuid
+gpodder_actions.season integer
+gpodder_actions.number integer
+gpodder_devices.user_id uuid not null
+gpodder_devices.device_id text not null
+gpodder_devices.caption text not null default ''::text
+gpodder_devices.device_type text not null default 'other'::text
+gpodder_devices.updated_at timestamp with time zone not null
+gpodder_feeds.user_id uuid not null
+gpodder_feeds.feed_url text not null
+gpodder_feeds.subscribed boolean not null default false
+gpodder_feeds.changed bigint
+gpodder_feeds.link_state text not null default 'new'::text
+gpodder_feeds.item_id uuid
+gpodder_feeds.planned boolean not null default false
+gpodder_feeds.updated_at timestamp with time zone not null
+gpodder_passwords.id uuid not null
+gpodder_passwords.user_id uuid not null
+gpodder_passwords.name text not null
+gpodder_passwords.password_hash text not null
+gpodder_passwords.created_at timestamp with time zone not null
+gpodder_passwords.last_used_at timestamp with time zone
+gpodder_sessions.session_hash text not null
+gpodder_sessions.user_id uuid not null
+gpodder_sessions.password_id uuid not null
+gpodder_sessions.expires_at timestamp with time zone not null
 health_probes.id text not null
 health_probes.status text not null
 health_probes.detail text not null
@@ -507,6 +553,14 @@ password_resets.expires_at timestamp with time zone not null
 password_resets.used_at timestamp with time zone
 password_resets.purpose text not null default 'password'::text
 password_resets.binding text
+podcast_episode_keys.item_id uuid not null
+podcast_episode_keys.season integer not null
+podcast_episode_keys.number integer not null
+podcast_episode_keys.media_url text not null
+podcast_episode_keys.guid text
+podcast_feeds.item_id uuid not null
+podcast_feeds.feed_url text
+podcast_feeds.episodes_fetched_at timestamp with time zone
 progress_events.id uuid not null
 progress_events.user_id uuid not null
 progress_events.item_id uuid not null
@@ -877,6 +931,48 @@ goals goals_user_id_not_null NOT NULL user_id
 goals goals_user_id_year_kind_group_metric_key UNIQUE (user_id, year, kind_group, metric)
 goals goals_year_check CHECK (((year >= 2000) AND (year <= 2100)))
 goals goals_year_not_null NOT NULL year
+gpodder_actions gpodder_actions_action_not_null NOT NULL action
+gpodder_actions gpodder_actions_at_not_null NOT NULL at
+gpodder_actions gpodder_actions_episode_url_not_null NOT NULL episode_url
+gpodder_actions gpodder_actions_feed_url_not_null NOT NULL feed_url
+gpodder_actions gpodder_actions_id_not_null NOT NULL id
+gpodder_actions gpodder_actions_item_id_fkey FOREIGN KEY (item_id) REFERENCES catalog_items(id) ON DELETE SET NULL
+gpodder_actions gpodder_actions_pkey PRIMARY KEY (id)
+gpodder_actions gpodder_actions_state_not_null NOT NULL state
+gpodder_actions gpodder_actions_uploaded_not_null NOT NULL uploaded
+gpodder_actions gpodder_actions_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+gpodder_actions gpodder_actions_user_id_not_null NOT NULL user_id
+gpodder_devices gpodder_devices_caption_not_null NOT NULL caption
+gpodder_devices gpodder_devices_device_id_not_null NOT NULL device_id
+gpodder_devices gpodder_devices_device_type_not_null NOT NULL device_type
+gpodder_devices gpodder_devices_pkey PRIMARY KEY (user_id, device_id)
+gpodder_devices gpodder_devices_updated_at_not_null NOT NULL updated_at
+gpodder_devices gpodder_devices_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+gpodder_devices gpodder_devices_user_id_not_null NOT NULL user_id
+gpodder_feeds gpodder_feeds_feed_url_not_null NOT NULL feed_url
+gpodder_feeds gpodder_feeds_item_id_fkey FOREIGN KEY (item_id) REFERENCES catalog_items(id) ON DELETE SET NULL
+gpodder_feeds gpodder_feeds_link_state_not_null NOT NULL link_state
+gpodder_feeds gpodder_feeds_pkey PRIMARY KEY (user_id, feed_url)
+gpodder_feeds gpodder_feeds_planned_not_null NOT NULL planned
+gpodder_feeds gpodder_feeds_subscribed_not_null NOT NULL subscribed
+gpodder_feeds gpodder_feeds_updated_at_not_null NOT NULL updated_at
+gpodder_feeds gpodder_feeds_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+gpodder_feeds gpodder_feeds_user_id_not_null NOT NULL user_id
+gpodder_passwords gpodder_passwords_created_at_not_null NOT NULL created_at
+gpodder_passwords gpodder_passwords_id_not_null NOT NULL id
+gpodder_passwords gpodder_passwords_name_not_null NOT NULL name
+gpodder_passwords gpodder_passwords_password_hash_key UNIQUE (password_hash)
+gpodder_passwords gpodder_passwords_password_hash_not_null NOT NULL password_hash
+gpodder_passwords gpodder_passwords_pkey PRIMARY KEY (id)
+gpodder_passwords gpodder_passwords_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+gpodder_passwords gpodder_passwords_user_id_not_null NOT NULL user_id
+gpodder_sessions gpodder_sessions_expires_at_not_null NOT NULL expires_at
+gpodder_sessions gpodder_sessions_password_id_fkey FOREIGN KEY (password_id) REFERENCES gpodder_passwords(id) ON DELETE CASCADE
+gpodder_sessions gpodder_sessions_password_id_not_null NOT NULL password_id
+gpodder_sessions gpodder_sessions_pkey PRIMARY KEY (session_hash)
+gpodder_sessions gpodder_sessions_session_hash_not_null NOT NULL session_hash
+gpodder_sessions gpodder_sessions_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+gpodder_sessions gpodder_sessions_user_id_not_null NOT NULL user_id
 health_probes health_probes_args_not_null NOT NULL args
 health_probes health_probes_checked_at_not_null NOT NULL checked_at
 health_probes health_probes_detail_not_null NOT NULL detail
@@ -1131,6 +1227,19 @@ password_resets password_resets_token_hash_key UNIQUE (token_hash)
 password_resets password_resets_token_hash_not_null NOT NULL token_hash
 password_resets password_resets_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 password_resets password_resets_user_id_not_null NOT NULL user_id
+podcast_episode_keys podcast_episode_keys_item_id_fkey FOREIGN KEY (item_id) REFERENCES catalog_items(id) ON DELETE CASCADE
+podcast_episode_keys podcast_episode_keys_item_id_media_url_key UNIQUE (item_id, media_url)
+podcast_episode_keys podcast_episode_keys_item_id_not_null NOT NULL item_id
+podcast_episode_keys podcast_episode_keys_media_url_not_null NOT NULL media_url
+podcast_episode_keys podcast_episode_keys_number_check CHECK ((number > 0))
+podcast_episode_keys podcast_episode_keys_number_not_null NOT NULL number
+podcast_episode_keys podcast_episode_keys_pkey PRIMARY KEY (item_id, season, number)
+podcast_episode_keys podcast_episode_keys_season_check CHECK ((season > 0))
+podcast_episode_keys podcast_episode_keys_season_not_null NOT NULL season
+podcast_feeds podcast_feeds_feed_url_key UNIQUE (feed_url)
+podcast_feeds podcast_feeds_item_id_fkey FOREIGN KEY (item_id) REFERENCES catalog_items(id) ON DELETE CASCADE
+podcast_feeds podcast_feeds_item_id_not_null NOT NULL item_id
+podcast_feeds podcast_feeds_pkey PRIMARY KEY (item_id)
 progress_events progress_events_id_not_null NOT NULL id
 progress_events progress_events_item_id_fkey FOREIGN KEY (item_id) REFERENCES catalog_items(id)
 progress_events progress_events_item_id_not_null NOT NULL item_id
@@ -1371,6 +1480,10 @@ CREATE INDEX entry_tags_user ON public.entry_tags USING btree (user_id, tag_key)
 CREATE INDEX external_ids_item ON public.external_ids USING btree (item_id)
 CREATE INDEX game_group_members_companion ON public.game_group_members USING btree (companion_id)
 CREATE INDEX game_groups_owner ON public.game_groups USING btree (owner_id)
+CREATE INDEX gpodder_actions_open ON public.gpodder_actions USING btree (user_id, at) WHERE (state = ANY (ARRAY['new'::text, 'waiting_feed'::text, 'waiting_episode'::text]))
+CREATE INDEX gpodder_actions_uploaded ON public.gpodder_actions USING btree (user_id, uploaded)
+CREATE INDEX gpodder_passwords_user ON public.gpodder_passwords USING btree (user_id)
+CREATE INDEX gpodder_sessions_password ON public.gpodder_sessions USING btree (password_id)
 CREATE INDEX http_cache_fresh ON public.http_cache USING btree (fresh_until)
 CREATE INDEX imports_user ON public.imports USING btree (user_id)
 CREATE INDEX imports_user_newest ON public.imports USING btree (user_id, id DESC)
@@ -1399,6 +1512,7 @@ CREATE INDEX oidc_used_jti_expiry ON public.oidc_used_jti USING btree (expires_a
 CREATE INDEX oidc_used_states_expiry ON public.oidc_used_states USING btree (expires_at)
 CREATE INDEX outbox_pending ON public.outbox USING btree (id) WHERE (processed_at IS NULL)
 CREATE INDEX password_resets_user ON public.password_resets USING btree (user_id)
+CREATE INDEX podcast_episode_keys_guid ON public.podcast_episode_keys USING btree (item_id, guid) WHERE (guid IS NOT NULL)
 CREATE INDEX progress_events_item ON public.progress_events USING btree (item_id)
 CREATE INDEX progress_events_user_item ON public.progress_events USING btree (user_id, item_id, occurred_at)
 CREATE INDEX progress_events_user_recent ON public.progress_events USING btree (user_id, occurred_at DESC, id DESC)
@@ -1446,6 +1560,13 @@ CREATE UNIQUE INDEX game_group_members_pkey ON public.game_group_members USING b
 CREATE UNIQUE INDEX game_groups_pkey ON public.game_groups USING btree (id)
 CREATE UNIQUE INDEX goals_pkey ON public.goals USING btree (id)
 CREATE UNIQUE INDEX goals_user_id_year_kind_group_metric_key ON public.goals USING btree (user_id, year, kind_group, metric)
+CREATE UNIQUE INDEX gpodder_actions_once ON public.gpodder_actions USING btree (user_id, feed_url, episode_url, action, at, COALESCE("position", '-1'::integer))
+CREATE UNIQUE INDEX gpodder_actions_pkey ON public.gpodder_actions USING btree (id)
+CREATE UNIQUE INDEX gpodder_devices_pkey ON public.gpodder_devices USING btree (user_id, device_id)
+CREATE UNIQUE INDEX gpodder_feeds_pkey ON public.gpodder_feeds USING btree (user_id, feed_url)
+CREATE UNIQUE INDEX gpodder_passwords_password_hash_key ON public.gpodder_passwords USING btree (password_hash)
+CREATE UNIQUE INDEX gpodder_passwords_pkey ON public.gpodder_passwords USING btree (id)
+CREATE UNIQUE INDEX gpodder_sessions_pkey ON public.gpodder_sessions USING btree (session_hash)
 CREATE UNIQUE INDEX health_probes_pkey ON public.health_probes USING btree (id)
 CREATE UNIQUE INDEX http_cache_pkey ON public.http_cache USING btree (key)
 CREATE UNIQUE INDEX import_rows_pkey ON public.import_rows USING btree (user_id, format, source_id)
@@ -1483,6 +1604,10 @@ CREATE UNIQUE INDEX oidc_used_states_pkey ON public.oidc_used_states USING btree
 CREATE UNIQUE INDEX outbox_pkey ON public.outbox USING btree (id)
 CREATE UNIQUE INDEX password_resets_pkey ON public.password_resets USING btree (id)
 CREATE UNIQUE INDEX password_resets_token_hash_key ON public.password_resets USING btree (token_hash)
+CREATE UNIQUE INDEX podcast_episode_keys_item_id_media_url_key ON public.podcast_episode_keys USING btree (item_id, media_url)
+CREATE UNIQUE INDEX podcast_episode_keys_pkey ON public.podcast_episode_keys USING btree (item_id, season, number)
+CREATE UNIQUE INDEX podcast_feeds_feed_url_key ON public.podcast_feeds USING btree (feed_url)
+CREATE UNIQUE INDEX podcast_feeds_pkey ON public.podcast_feeds USING btree (item_id)
 CREATE UNIQUE INDEX progress_events_pkey ON public.progress_events USING btree (id)
 CREATE UNIQUE INDEX progress_events_undoes ON public.progress_events USING btree (undoes) WHERE (undoes IS NOT NULL)
 CREATE UNIQUE INDEX progress_events_user_id_client_op_id_key ON public.progress_events USING btree (user_id, client_op_id)
@@ -1728,6 +1853,11 @@ external_ids 0 d41d8cd98f00b204e9800998ecf8427e
 game_group_members 0 d41d8cd98f00b204e9800998ecf8427e
 game_groups 0 d41d8cd98f00b204e9800998ecf8427e
 goals 0 d41d8cd98f00b204e9800998ecf8427e
+gpodder_actions 0 d41d8cd98f00b204e9800998ecf8427e
+gpodder_devices 0 d41d8cd98f00b204e9800998ecf8427e
+gpodder_feeds 0 d41d8cd98f00b204e9800998ecf8427e
+gpodder_passwords 0 d41d8cd98f00b204e9800998ecf8427e
+gpodder_sessions 0 d41d8cd98f00b204e9800998ecf8427e
 health_probes 0 d41d8cd98f00b204e9800998ecf8427e
 http_cache 0 d41d8cd98f00b204e9800998ecf8427e
 import_rows 0 d41d8cd98f00b204e9800998ecf8427e
@@ -1754,6 +1884,8 @@ oidc_used_jti 0 d41d8cd98f00b204e9800998ecf8427e
 oidc_used_states 0 d41d8cd98f00b204e9800998ecf8427e
 outbox 0 d41d8cd98f00b204e9800998ecf8427e
 password_resets 0 d41d8cd98f00b204e9800998ecf8427e
+podcast_episode_keys 0 d41d8cd98f00b204e9800998ecf8427e
+podcast_feeds 0 d41d8cd98f00b204e9800998ecf8427e
 progress_events 0 d41d8cd98f00b204e9800998ecf8427e
 release_dates_seen 0 d41d8cd98f00b204e9800998ecf8427e
 reviews 0 d41d8cd98f00b204e9800998ecf8427e

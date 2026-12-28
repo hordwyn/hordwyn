@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO gpodder_devices (user_id, device_id, caption, device_type, updated_at)\n             VALUES ($1, $2, COALESCE($3, ''), COALESCE($4, 'other'), $5)\n             ON CONFLICT (user_id, device_id) DO UPDATE SET\n                 caption = COALESCE($3, gpodder_devices.caption),\n                 device_type = COALESCE($4, gpodder_devices.device_type),\n                 updated_at = $5",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7992bbfca615f48669197ae46cb12f39879caa6a704b8743f0d747f5d88da589"
+}

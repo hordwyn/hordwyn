@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO gpodder_feeds (user_id, feed_url, subscribed, changed, updated_at)\n                 SELECT $1, u, $3, $4, $5 FROM UNNEST($2::text[]) AS t (u)\n                 ON CONFLICT (user_id, feed_url) DO UPDATE SET subscribed = EXCLUDED.subscribed,\n                     changed = EXCLUDED.changed, updated_at = EXCLUDED.updated_at",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "TextArray",
+        "Bool",
+        "Int8",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "96c55e148698230c22887354262bd24738aa8eb20e14dbf1f10f8bb255664745"
+}

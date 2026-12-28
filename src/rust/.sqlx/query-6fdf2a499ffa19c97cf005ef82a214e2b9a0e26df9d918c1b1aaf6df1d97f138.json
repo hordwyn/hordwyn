@@ -1,0 +1,100 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT feed_url, subscribed, changed, link_state, item_id, planned, updated_at\n             FROM gpodder_feeds WHERE user_id = $1 ORDER BY feed_url",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "feed_url",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "gpodder_feeds",
+            "name": "feed_url"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "subscribed",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "gpodder_feeds",
+            "name": "subscribed"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "changed",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "gpodder_feeds",
+            "name": "changed"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "link_state",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "gpodder_feeds",
+            "name": "link_state"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "item_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "gpodder_feeds",
+            "name": "item_id"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "planned",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "gpodder_feeds",
+            "name": "planned"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "updated_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "gpodder_feeds",
+            "name": "updated_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      false,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "6fdf2a499ffa19c97cf005ef82a214e2b9a0e26df9d918c1b1aaf6df1d97f138"
+}

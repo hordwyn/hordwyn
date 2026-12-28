@@ -1,0 +1,64 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT season, number, media_url, guid FROM podcast_episode_keys\n             WHERE item_id = $1 ORDER BY season, number",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "season",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "podcast_episode_keys",
+            "name": "season"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "number",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "podcast_episode_keys",
+            "name": "number"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "media_url",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "podcast_episode_keys",
+            "name": "media_url"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "guid",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "podcast_episode_keys",
+            "name": "guid"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "a8b7d5861188a38351af4c3354d9f985f514001dfb206b537dd6520ff60c6a0e"
+}

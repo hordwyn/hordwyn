@@ -153,13 +153,16 @@ fn normalised(season: u32, episodes: &[CatalogEpisode]) -> Vec<CatalogEpisode> {
 }
 
 /// The show's original language (its `original_language` attribute, when offered): the
-/// fallback of a name missing in the viewer's language (DEC-887).
+/// fallback of a name missing in the viewer's language (DEC-887). A podcast names its
+/// language as `language` (the feed's own, #37).
 #[must_use]
 pub fn original_language(item: &domain::catalog::CatalogItem) -> Option<&'static str> {
-    item.attributes
-        .get("original_language")
-        .and_then(serde_json::Value::as_str)
-        .and_then(domain::language::content_language)
+    ["original_language", "language"].iter().find_map(|k| {
+        item.attributes
+            .get(*k)
+            .and_then(serde_json::Value::as_str)
+            .and_then(domain::language::content_language)
+    })
 }
 
 /// The languages an item's episode names are asked in: the original language first, then
@@ -335,6 +338,80 @@ impl App {
                 season
             })
             .collect();
+        if seasons.is_empty() {
+            return Ok(0);
+        }
+        self.repos.catalog.put_episode_seasons(id, &seasons).await?;
+        if changed > 0 {
+            self.publish_item(id).await;
+        }
+        Ok(changed)
+    }
+
+    /// Store podcast episodes from a feed (#37, review F-2): each keeps the number it was
+    /// given, a new number is added, a known one gets the answer's date, runtime and names
+    /// (names of other languages stay). Nothing stored is removed: a feed that drops old
+    /// episodes does not take them from anybody's history. Returns how many episodes were
+    /// new or changed.
+    ///
+    /// # Errors
+    /// Unknown item or storage errors.
+    pub async fn merge_podcast_episodes(
+        &self,
+        id: ItemId,
+        connector: &str,
+        episodes: &[CatalogEpisode],
+    ) -> AppResult<usize> {
+        self.catalog_item(id).await?;
+        let stored = self.repos.catalog.episode_seasons(id).await?;
+        let now = self.now();
+        let mut by_season: BTreeMap<u32, Vec<&CatalogEpisode>> = BTreeMap::new();
+        for e in episodes.iter().filter(|e| e.season > 0 && e.number > 0) {
+            by_season.entry(e.season).or_default().push(e);
+        }
+        let mut changed = 0;
+        let mut seasons = Vec::new();
+        for (season, incoming) in by_season {
+            let before = stored.iter().find(|s| s.season == season);
+            let mut eps: BTreeMap<u32, CatalogEpisode> = before
+                .map(|s| s.episodes.iter().map(|e| (e.number, e.clone())).collect())
+                .unwrap_or_default();
+            let mut languages = BTreeSet::new();
+            for e in incoming {
+                let mut next = eps
+                    .get(&e.number)
+                    .cloned()
+                    .unwrap_or_else(|| CatalogEpisode::new(season, e.number, None, None));
+                next.air_date = e.air_date.or(next.air_date);
+                next.runtime_minutes = e
+                    .runtime_minutes
+                    .filter(|r| *r > 0)
+                    .or(next.runtime_minutes);
+                for (l, t) in &e.titles {
+                    languages.insert(l.clone());
+                    next.titles.insert(l.clone(), t.trim().to_string());
+                }
+                if eps.get(&e.number) != Some(&next) {
+                    changed += 1;
+                }
+                eps.insert(e.number, next);
+            }
+            let mut titles_fetched = before.map(|s| s.titles_fetched.clone()).unwrap_or_default();
+            for l in languages {
+                titles_fetched.insert(l, now);
+            }
+            let episodes: Vec<CatalogEpisode> = eps.into_values().collect();
+            seasons.push(EpisodeSeason {
+                season,
+                connector: connector.to_string(),
+                episode_count: u32::try_from(episodes.len()).unwrap_or(u32::MAX),
+                air_date: episodes.iter().filter_map(|e| e.air_date).min(),
+                fetched_at: now,
+                episodes,
+                titles_fetched,
+                names: before.map(|s| s.names.clone()).unwrap_or_default(),
+            });
+        }
         if seasons.is_empty() {
             return Ok(0);
         }

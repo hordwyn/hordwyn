@@ -342,3 +342,58 @@ async fn shows_that_cannot_be_fetched_do_not_starve_the_name_sweep() {
         [shows[1]]
     );
 }
+
+/// #37, review F-2: podcast episodes from a feed keep their numbers; a new one is added, a
+/// known one gets the new name, and nothing stored is removed when the feed drops it.
+#[tokio::test]
+async fn podcast_episodes_are_merged_and_never_removed() {
+    let env = TestEnv::new();
+    let item = common::item(&env.app, "show", "Night Signals").await;
+    let named = |n: u32, title: &str| {
+        let mut e = ep(1, n, day(2026, 11, n));
+        e.titles.insert("en".into(), title.into());
+        e
+    };
+    let changed = env
+        .app
+        .merge_podcast_episodes(item.id, "podcastindex", &[named(1, "One"), named(2, "Two")])
+        .await
+        .unwrap();
+    assert_eq!(changed, 2);
+    let changed = env
+        .app
+        .merge_podcast_episodes(
+            item.id,
+            "podcastindex",
+            &[named(2, "Two, again"), named(3, "Three")],
+        )
+        .await
+        .unwrap();
+    assert_eq!(changed, 2);
+    let eps = env.app.catalog_episodes(item.id).await.unwrap();
+    let shown: Vec<_> = eps
+        .iter()
+        .map(|e| {
+            (
+                e.number,
+                e.title_in(&["en"]).unwrap_or_default().to_string(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        shown,
+        vec![
+            (1, "One".to_string()),
+            (2, "Two, again".to_string()),
+            (3, "Three".to_string())
+        ]
+    );
+    // the same answer again changes nothing
+    assert_eq!(
+        env.app
+            .merge_podcast_episodes(item.id, "podcastindex", &[named(3, "Three")])
+            .await
+            .unwrap(),
+        0
+    );
+}
