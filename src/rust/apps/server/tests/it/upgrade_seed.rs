@@ -232,7 +232,7 @@ async fn instance(t: &T) -> (String, String, Actor, Actor) {
         &root,
         Some(
             json!({"values": {"mail.host": "mail.example.org", "mail.port": 587,
-            "instance.hosting": "home"}}),
+            "instance.hosting": "home", "instance.language": "en"}}),
         ),
     )
     .await;
@@ -549,7 +549,13 @@ async fn library(t: &T, alice: Actor, bob: Actor) {
             // 1.1.0 (#10): names per language, the second episode without a German one
             languages: vec!["en".into(), "de".into()],
             wanted: None,
-            names: std::collections::BTreeMap::new(),
+            // 1.2.0 (#12 B): the season's own name, none in German
+            names: [
+                ("en".to_string(), "The First Watch".to_string()),
+                ("de".to_string(), "Staffel 1".to_string()),
+            ]
+            .into_iter()
+            .collect(),
             episodes: (1..=2)
                 .map(|n| {
                     let mut titles = std::collections::BTreeMap::new();
@@ -570,6 +576,7 @@ async fn library(t: &T, alice: Actor, bob: Actor) {
     )
     .await
     .unwrap();
+    language(app, alice, show.id).await;
     app.watch_item(alice, show.id).await.unwrap();
     let ben = app.create_companion(alice, "Bob at work").await.unwrap();
     app.request_link(alice, ben.id, bob.user_id).await.unwrap();
@@ -811,4 +818,40 @@ async fn connection(t: &T, alice_token: &str) {
             .await
             .unwrap();
     }
+}
+
+/// 1.2.0, package G (migration 0007): the show's titles in other languages and an alternative
+/// title (DEC-953), alice's own title for its first season (DEC-956), a view with its
+/// language (DEC-957), and the instance language (DEC-958).
+async fn language(app: &app::App, alice: Actor, show: ItemId) {
+    app.store_item_titles(
+        show,
+        "tmdb",
+        &[
+            domain::catalog::ItemTitle::translation("de", "DE", "Die Wire"),
+            domain::catalog::ItemTitle::translation("fr", "FR", ""),
+            domain::catalog::ItemTitle::alternative("", "US", "The Wire: Baltimore"),
+        ],
+    )
+    .await
+    .unwrap();
+    app.add_own_title(alice, show, "Baltimore Show", Some(1))
+        .await
+        .unwrap();
+    app.log_progress_in(
+        alice,
+        show,
+        (
+            domain::progress::Progress::Episode {
+                season: 1,
+                episode: 2,
+            },
+            None,
+            None,
+        ),
+        None,
+        Some("de".into()),
+    )
+    .await
+    .unwrap();
 }
