@@ -171,6 +171,12 @@ Every change that is merged after v1 adds its line under "Unreleased" in the sam
   on the container image; tests pin the rules across clock changes, and timestamps on the
   REST API keep their spelling (#31 part 1, DEC-931). The chrono-tz advisory exception is
   gone; chrono's stays while sign-in through an identity provider needs it.
+- CI: a scheduled job scans the pinned database, search and storage images and the
+  application image for known vulnerabilities (Trivy) and fails on a critical one with a fix;
+  it runs only from a pipeline schedule with `SCAN_IMAGES=1`, never on a push or merge
+  request, and never blocks; a scheduled pipeline runs no other job (DEC-934 follow-up,
+  DEC-974). Operations > Image scan says how to set up the schedule and what to do with a
+  finding.
 - The messages of a page read outside their provider now name the line that read them in
   the panic (the one server panic of #49 named only the reader); a test renders every page
   while browsers leave mid-stream. The cause of #49 was not found (DEC-975).

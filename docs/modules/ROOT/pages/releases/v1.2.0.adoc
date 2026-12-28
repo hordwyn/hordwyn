@@ -49,6 +49,9 @@ Released <YYYY-MM-DD>, tag `v1.2.0`. Changes in detail: `CHANGELOG.md`, section 
   played, scores, duration and the episode or page, and imports again on 1.2.0 into an empty
   account with the same data. Names find your People entries; missing ones are created only
   when you tick the box in the preview. Files of version 1 import as before.
+* For operators of their own fork: a CI job scans the pinned service images and the
+  application image for known vulnerabilities from a pipeline schedule
+  (xref:operations.adoc#_image_scan_1_2_0[Operations, Image scan]).
 
 == Upgrade steps, routine
 

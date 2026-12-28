@@ -761,6 +761,43 @@ With the podman override below add `compose.podman.s3.yml` as well; the endpoint
 `http://127.0.0.1:9000`. Any other
 S3-compatible service works the same way through the `APP__STORAGE__S3__*` settings.
 
+== Image scan (1.2.0)
+
+The images an instance runs (PostgreSQL, Meilisearch and RustFS as pinned in
+`src/docker/compose.yml` and `compose.s3.yml`, and the application image) can carry known
+vulnerabilities in their system libraries; a release pins new ones when they do (1.1.1 did,
+DEC-934). The project's CI has a job `image-scan` for this: it runs
+https://trivy.dev[Trivy] (Apache-2.0) against every pinned service image and against the
+application image of the project registry (`latest`, the release people run, and `main`, the
+next one), keeps the report for 90 days as the job's artifact, and fails when an image has a
+critical vulnerability for which a fixed version exists. It never runs on a push, a merge
+request or a tag and never blocks anything (`allow_failure`); a scheduled pipeline runs only
+this job.
+
+It runs only from a pipeline schedule. To set one up in GitLab (once, as a maintainer of the
+project):
+
+. _Build > Pipeline schedules > New schedule_;
+. description `Image scan`, interval pattern for example `0 5 * * 1` (Mondays, 05:00), the
+  time zone of your choice, target branch `main`;
+. add the variable `SCAN_IMAGES` with the value `1`;
+. save. _Run_ (the play button) starts it once at once.
+
+A failed run sends the usual pipeline mail to the schedule's owner. What to do with a finding:
+
+* open the `scan/` artifact of the job: one file per image, every severity, with the fixed
+  version of each package;
+* a service image: pin the newest tag of the same major version that fixes it (same
+  PostgreSQL major: no dump needed; a Meilisearch minor may change its on-disk format, then
+  the release notes say to rebuild the index with `cli reindex --clear --now`), in
+  `src/docker/compose.yml` and in the `services` of `.gitlab-ci.yml`, and ship it in the next
+  patch release, as 1.1.1 did;
+* the application image: the base image (`src/docker/Dockerfile`) or a Rust dependency
+  (`cargo update -p <crate>` in its own commit); a fix of the base image arrives with a
+  rebuild of the image;
+* a critical finding without a fixed version is reported but does not fail the job; it is
+  listed in the report until its distribution ships a fix.
+
 == API
 
 The REST API is described by an OpenAPI document at `/api/v1/openapi.json` (titled with the
