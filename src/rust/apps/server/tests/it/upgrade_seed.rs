@@ -627,6 +627,7 @@ async fn the_rest(t: &T, alice_token: &str, bob_token: &str) {
     .await;
     connection(t, alice_token).await;
     podcast_sync(t, alice_token).await;
+    tasks_and_tokens(t, alice_token).await;
     let bytes = std::fs::read(repo(
         "src/rust/crates/testkit/fixtures/import/legacy/export.json",
     ))
@@ -1058,4 +1059,43 @@ async fn podcast_sync(t: &T, alice_token: &str) {
         .await
         .unwrap();
     g.process(user).await.unwrap();
+}
+
+/// Migration 0010 (1.2.0): a finished dry run of `reindex` from the shell (#34) and alice's
+/// read-only access token (#38).
+async fn tasks_and_tokens(t: &T, alice_token: &str) {
+    use jobs::tasks::{NewRun, RunActor, RunState, Task, TaskArgs};
+    let run = t
+        .srv
+        .queue
+        .start_task(
+            NewRun {
+                task: Task::Reindex,
+                args: TaskArgs::default(),
+                apply: false,
+                dry_run_of: None,
+                actor: RunActor::Cli,
+            },
+            false,
+        )
+        .await
+        .unwrap();
+    t.srv
+        .queue
+        .finish_task(
+            run.id,
+            RunState::Done,
+            Some(json!({"counts": {"documents": 12}, "report": "would queue 12 documents"})),
+            None,
+        )
+        .await
+        .unwrap();
+    let me = t.call("GET", "/auth/me", alice_token, None).await;
+    let user = domain::ids::UserId(me["id"].as_str().unwrap().parse().unwrap());
+    t.srv
+        .api
+        .auth
+        .create_access_token(user, "Dashboard", false, None)
+        .await
+        .unwrap();
 }
