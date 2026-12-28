@@ -1,0 +1,21 @@
+{
+  "fixture": "synthetic: shaped like episodes/byfeedid in the Podcast Index API docs (github.com/Podcastindex-org/docs-api, MIT), response {status, items, count, query, description}; one item without numbers, one with a string duration, one without an enclosure",
+  "request": {"method": "GET", "url": "https://api.podcastindex.org/api/1.0/episodes/byfeedid?id=920666&max=1000"},
+  "status": 200,
+  "headers": [["content-type", "application/json"]],
+  "body": {"status": "true", "query": "920666", "count": 4, "description": "Found matching items.",
+    "items": [
+      {"id": 30000003, "title": "Noise floor", "link": "https://night.example.org/3", "guid": "ns-3",
+       "datePublished": 1798351200, "enclosureUrl": "https://media.example.org/ns/3.mp3",
+       "enclosureType": "audio/mpeg", "enclosureLength": 28800000, "duration": 1800, "explicit": 0,
+       "episode": 3, "episodeType": "full", "season": 1, "feedId": 920666, "feedLanguage": "en"},
+      {"id": 30000002, "title": "Static", "link": "https://night.example.org/2", "guid": "ns-2",
+       "datePublished": 1794117600, "enclosureUrl": "https://media.example.org/ns/2.mp3",
+       "enclosureType": "audio/mpeg", "duration": "1740", "explicit": 0,
+       "episode": null, "episodeType": "full", "season": 0, "feedId": 920666, "feedLanguage": "en"},
+      {"id": 30000001, "title": "The first signal", "guid": "ns-1",
+       "datePublished": 1793512800, "enclosureUrl": "https://media.example.org/ns/1.mp3",
+       "duration": 0, "episode": null, "season": 0, "feedId": 920666, "feedLanguage": "en"},
+      {"id": 30000000, "title": "", "guid": "", "enclosureUrl": "", "datePublished": 0, "feedId": 920666}
+    ]}
+}

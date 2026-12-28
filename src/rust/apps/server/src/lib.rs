@@ -11,6 +11,7 @@ mod handlers;
 pub mod infra;
 pub mod maintenance;
 mod outbound;
+pub mod podcast_source;
 pub mod read_timeout;
 pub mod security_headers;
 pub mod serve;

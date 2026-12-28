@@ -75,7 +75,12 @@ impl PodcastIndex {
                 id: ID.into(),
                 name: "Podcast Index".into(),
                 kinds: vec![KIND.into()],
-                capabilities: vec![Capability::Search, Capability::Details, Capability::Images],
+                capabilities: vec![
+                    Capability::Search,
+                    Capability::Details,
+                    Capability::Images,
+                    Capability::Feeds,
+                ],
                 // no published limit; stay polite
                 rate_limit: RateLimit {
                     per_second: 2,
@@ -259,6 +264,92 @@ impl catalog_core::Images for PodcastIndex {
     }
 }
 
+/// Most episodes one feed answer lists (the API allows 1 to 1000).
+pub const MAX_EPISODES: u32 = 1000;
+
+#[derive(Deserialize)]
+struct EpisodePage {
+    #[serde(default)]
+    items: Vec<serde_json::Value>,
+}
+
+/// A number the API gives as a number or a string; 0 and anything else: none.
+fn count(v: Option<&serde_json::Value>) -> Option<u32> {
+    let v = v?;
+    v.as_u64()
+        .or_else(|| v.as_str().and_then(|s| s.trim().parse().ok()))
+        .and_then(|n| u32::try_from(n).ok())
+        .filter(|n| *n > 0)
+}
+
+/// One item of `/episodes/byfeedid` or `/episodes/byfeedurl` (fields of the API docs: `guid`,
+/// `title`, `enclosureUrl`, `datePublished` in Unix seconds, `duration` in seconds, `season`
+/// and `episode`, 0 or null when the feed gives none).
+fn feed_episode(v: &serde_json::Value) -> Option<catalog_core::FeedEpisodeSnapshot> {
+    let text = |k: &str| {
+        v.get(k)
+            .and_then(serde_json::Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(String::from)
+    };
+    let media_url = text("enclosureUrl").unwrap_or_default();
+    let guid = text("guid");
+    if media_url.is_empty() && guid.is_none() {
+        return None;
+    }
+    Some(catalog_core::FeedEpisodeSnapshot {
+        guid,
+        media_url,
+        title: text("title").unwrap_or_default(),
+        published: v
+            .get("datePublished")
+            .and_then(serde_json::Value::as_i64)
+            .filter(|t| *t > 0),
+        season: count(v.get("season")),
+        number: count(v.get("episode")),
+        duration_secs: count(v.get("duration")),
+    })
+}
+
+#[async_trait]
+impl catalog_core::Feeds for PodcastIndex {
+    async fn by_feed_url(&self, ctx: &Ctx, url: &str) -> Result<Option<Snapshot>, ConnectorError> {
+        let req = self.url("/podcasts/byfeedurl", &[("url", url)])?;
+        let page: serde_json::Value = match get_json(ctx, ID, "feed", &req, self.headers()?).await {
+            Ok(p) => p,
+            Err(ConnectorError::NotFound) => return Ok(None),
+            Err(e) => return Err(e),
+        };
+        // an unknown address answers `"feed": []`
+        Ok(page
+            .get("feed")
+            .filter(|f| f.is_object())
+            .and_then(|f| serde_json::from_value::<Feed>(f.clone()).ok())
+            .map(|f| snapshot(f, true)))
+    }
+
+    async fn feed_episodes(
+        &self,
+        ctx: &Ctx,
+        id: Option<&str>,
+        url: Option<&str>,
+    ) -> Result<Vec<catalog_core::FeedEpisodeSnapshot>, ConnectorError> {
+        let max = MAX_EPISODES.to_string();
+        let req = match (id, url) {
+            (Some(id), _) => self.url("/episodes/byfeedid", &[("id", id), ("max", &max)])?,
+            (None, Some(url)) => self.url("/episodes/byfeedurl", &[("url", url), ("max", &max)])?,
+            (None, None) => return Ok(Vec::new()),
+        };
+        let page: EpisodePage = match get_json(ctx, ID, "episodes", &req, self.headers()?).await {
+            Ok(p) => p,
+            Err(ConnectorError::NotFound) => return Ok(Vec::new()),
+            Err(e) => return Err(e),
+        };
+        Ok(page.items.iter().filter_map(feed_episode).collect())
+    }
+}
+
 impl Connector for PodcastIndex {
     fn info(&self) -> &ConnectorInfo {
         &self.info
@@ -287,6 +378,10 @@ impl Connector for PodcastIndex {
     }
 
     fn as_images(&self) -> Option<&dyn catalog_core::Images> {
+        Some(self)
+    }
+
+    fn as_feeds(&self) -> Option<&dyn catalog_core::Feeds> {
         Some(self)
     }
 }

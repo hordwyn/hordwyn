@@ -156,6 +156,21 @@ pub trait Recommendations: Send + Sync {
     ) -> Result<Vec<Snapshot>, ConnectorError>;
 }
 
+/// Podcast feeds (#37): a podcast by its feed address, and the episodes of a feed (by the
+/// source's id of the podcast, else by the feed address).
+#[async_trait]
+pub trait Feeds: Send + Sync {
+    /// `None` when the source knows no feed at this address.
+    async fn by_feed_url(&self, ctx: &Ctx, url: &str) -> Result<Option<Snapshot>, ConnectorError>;
+
+    async fn feed_episodes(
+        &self,
+        ctx: &Ctx,
+        id: Option<&str>,
+        url: Option<&str>,
+    ) -> Result<Vec<crate::model::FeedEpisodeSnapshot>, ConnectorError>;
+}
+
 /// A registered connector. The `as_*` accessors expose the capabilities it implements.
 pub trait Connector: Send + Sync {
     fn info(&self) -> &ConnectorInfo;
@@ -202,6 +217,10 @@ pub trait Connector: Send + Sync {
     }
 
     fn as_recommendations(&self) -> Option<&dyn Recommendations> {
+        None
+    }
+
+    fn as_feeds(&self) -> Option<&dyn Feeds> {
         None
     }
 }

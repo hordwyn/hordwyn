@@ -24,6 +24,8 @@ pub enum Capability {
     Collections,
     /// What the source recommends for one item, asked with its id only (#30 T7).
     Recommendations,
+    /// A podcast by its feed address and the episodes of its feed (#37).
+    Feeds,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -208,4 +210,19 @@ pub struct CollectionAnswer {
     pub id: String,
     pub name: String,
     pub parts: Vec<Snapshot>,
+}
+
+/// One episode of a podcast feed as a source lists it (#37): what the podcast sync needs to
+/// number it once and find it again (guid, media address), its name, date and length.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FeedEpisodeSnapshot {
+    pub guid: Option<String>,
+    pub media_url: String,
+    pub title: String,
+    /// Unix seconds.
+    pub published: Option<i64>,
+    /// The feed's own season and episode numbers, when it gives them.
+    pub season: Option<u32>,
+    pub number: Option<u32>,
+    pub duration_secs: Option<u32>,
 }

@@ -1,0 +1,12 @@
+{
+  "fixture": "synthetic: shaped like podcasts/byfeedurl in the Podcast Index API docs (github.com/Podcastindex-org/docs-api, MIT), response {status, query, feed, description}",
+  "request": {"method": "GET", "url": "https://api.podcastindex.org/api/1.0/podcasts/byfeedurl?url=https%3A%2F%2Ffeeds.example.org%2Fnight-signals.xml"},
+  "status": 200,
+  "headers": [["content-type", "application/json"]],
+  "body": {"status": "true", "query": {"url": "https://feeds.example.org/night-signals.xml"}, "description": "Found matching feeds.",
+    "feed": {"id": 920666, "podcastGuid": "5b8a2b5e-6d1c-5f7e-9a1b-2c3d4e5f6a7b", "title": "Night Signals",
+      "url": "https://feeds.example.org/night-signals.xml", "author": "Robin Example",
+      "artwork": "https://img.example.org/night-signals.jpg", "description": "Radio stories after dark.",
+      "language": "en", "explicit": false, "episodeCount": 3, "itunesId": 1500000001,
+      "categories": {"77": "Society", "78": "Culture"}}}
+}

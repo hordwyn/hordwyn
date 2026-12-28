@@ -1,0 +1,7 @@
+{
+  "fixture": "synthetic: podcasts/byfeedurl for an address the index does not know (Podcast Index API docs, MIT): `feed` is an empty list",
+  "request": {"method": "GET", "url": "https://api.podcastindex.org/api/1.0/podcasts/byfeedurl?url=https%3A%2F%2Ffeeds.example.org%2Funknown.xml"},
+  "status": 200,
+  "headers": [["content-type", "application/json"]],
+  "body": {"status": "true", "query": {"url": "https://feeds.example.org/unknown.xml"}, "feed": [], "description": "No feeds match this url."}
+}
