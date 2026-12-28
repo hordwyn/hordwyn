@@ -577,6 +577,7 @@ async fn library(t: &T, alice: Actor, bob: Actor) {
     .await
     .unwrap();
     language(app, alice, show.id).await;
+    lists_and_plans(app, alice, bob, (movie.id, game.id)).await;
     app.watch_item(alice, show.id).await.unwrap();
     let ben = app.create_companion(alice, "Bob at work").await.unwrap();
     app.request_link(alice, ben.id, bob.user_id).await.unwrap();
@@ -854,4 +855,122 @@ async fn language(app: &app::App, alice: Actor, show: ItemId) {
     )
     .await
     .unwrap();
+}
+
+/// 1.2.0, package H (migration 0008): a numbered list with an optional item, bob's saved copy
+/// of it, an imported list with an unresolved row (DEC-959), a list made from a film series
+/// (DEC-960), a stored suggestion and a dismissal (DEC-964), alice's calendar feed (DEC-963)
+/// and a release date the notice job saw (DEC-962).
+async fn lists_and_plans(
+    app: &app::App,
+    alice: Actor,
+    bob: Actor,
+    (movie, game): (ItemId, ItemId),
+) {
+    let saga = app
+        .create_list_with(
+            alice,
+            app::NewList {
+                name: "Saga".into(),
+                description: Some("in order".into()),
+                numbered: true,
+                origin: None,
+                items: vec![
+                    (movie, None, false),
+                    (game, Some("side quest".into()), true),
+                ],
+                unresolved: Vec::new(),
+            },
+        )
+        .await
+        .unwrap();
+    app.update_list(alice, saga.id, None, None, Some(Visibility::Instance))
+        .await
+        .unwrap();
+    app.copy_list(bob, saga.id).await.unwrap();
+    let file = domain::list::ListFile {
+        format: domain::list::LIST_FILE_FORMAT.into(),
+        version: domain::list::LIST_FILE_VERSION,
+        name: "From a friend".into(),
+        description: None,
+        numbered: false,
+        items: vec![
+            domain::list::ListFileItem {
+                ids: vec!["test:Heat".into()],
+                kind: "movie".into(),
+                title: "Heat".into(),
+                year: Some(2001),
+                note: None,
+                optional: false,
+            },
+            domain::list::ListFileItem {
+                ids: vec!["tmdb:999999".into()],
+                kind: "movie".into(),
+                title: "A Lost Film".into(),
+                year: Some(1950),
+                note: Some("ask grandpa".into()),
+                optional: true,
+            },
+        ],
+    };
+    app.import_list_file(bob, &file).await.unwrap();
+    let dune = item(
+        app,
+        "movie",
+        "Dune Three",
+        json!({"release_date": "2030-12-18", "collection": {"id": "726871", "name": "Dune Collection"}}),
+    )
+    .await;
+    app.create_list_with(
+        alice,
+        app::NewList {
+            name: "Dune Collection".into(),
+            description: None,
+            numbered: true,
+            origin: Some(domain::list::ListOrigin::TmdbCollection {
+                id: "726871".into(),
+            }),
+            items: vec![(dune.id, None, false)],
+            unresolved: Vec::new(),
+        },
+    )
+    .await
+    .unwrap();
+    app.add_to_library(alice, dune.id, None).await.unwrap();
+    let now = chrono::Utc::now();
+    app.repos
+        .plan
+        .see_release_dates(now.date_naive(), now)
+        .await
+        .unwrap();
+    let ronin = item(app, "movie", "Ronin", json!({})).await;
+    let collateral = item(app, "movie", "Collateral", json!({})).await;
+    app.repos
+        .plan
+        .put_suggestions(
+            alice.user_id,
+            &[app::ports::Suggestion {
+                item: ronin.id,
+                seed: movie,
+                seed_rating: 80,
+                rank: 0,
+                fetched_at: now,
+            }],
+        )
+        .await
+        .unwrap();
+    app.repos
+        .plan
+        .set_dismissed(alice.user_id, collateral.id, true, now)
+        .await
+        .unwrap();
+    app.repos
+        .plan
+        .set_calendar_feed(
+            alice.user_id,
+            Some(&app.ids.hash_token("seed-calendar")),
+            now,
+        )
+        .await
+        .unwrap();
 }
