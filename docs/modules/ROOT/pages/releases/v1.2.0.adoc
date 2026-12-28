@@ -44,6 +44,11 @@ Released <YYYY-MM-DD>, tag `v1.2.0`. Changes in detail: `CHANGELOG.md`, section 
 * Access tokens: named keys for your own scripts, dashboards and apps
   (_Settings > Integrations_), read only or read and write, shown once, with "last used" and
   revoke. They act as you on the REST API, never in the admin panel or your account settings.
+* Your complete archive in the export: the JSON Lines export (format version 2) carries your
+  tags, reviews, goals, lists in their order, People by name and your sessions with who
+  played, scores, duration and the episode or page, and imports again on 1.2.0 into an empty
+  account with the same data. Names find your People entries; missing ones are created only
+  when you tick the box in the preview. Files of version 1 import as before.
 
 == Upgrade steps, routine
 
@@ -130,7 +135,14 @@ Skipping versions: 1.1.0 and 1.1.1 upgrade to 1.2.0 in one step.
 
 == Known issues
 
-* A library export with view languages is read by 1.1.x builds, which drop the languages.
+* The export writes format version 2 (#40). A 1.1.x build answers such a file with
+  "unsupported format library-export version 2" and imports only the entry rows without tags
+  or a review (no sessions, goals or lists; view languages dropped; the other lines are
+  listed as skipped): import a 1.2.0 export into 1.2.0 or newer. Version 1 files import into
+  1.2.0 as before.
+* Not in the archive yet: the game group of a play, where a copied session came from, People
+  avatars, settings; a removed People entry comes back as an active one when it is created on
+  import. Sessions of a row matched by hand after the import are not brought in.
 * TheTVDB shows have no season names in 1.2.0 (titles in other languages and aliases they
   have); season names come from TMDB.
 * Pages and minutes per language are not in Stats yet ("By language" counts episode views and

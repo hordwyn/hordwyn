@@ -135,10 +135,13 @@ search.
 
 The export is not a backup::
 The export on Settings > Imports and export carries the library, the ratings, the notes,
-the lists and the history of views, episodes and positions. It does not carry plays: the
-players, scores, winner, co-op result and duration of a game session are not in the file,
-and an export followed by an import loses them. The backup of an instance is the database
-dump described under xref:operations.adoc#_backup[Backup].
+the lists and the history of views, episodes and positions. Before 1.2.0 it did not carry
+plays: the players, scores, winner, co-op result and duration of a game session were not in
+the file. Since 1.2.0 the export is the complete personal archive (format version 2) with
+sessions, People by name, tags, reviews and goals
+(xref:import-format.adoc#version-2[Version 2]); it still holds one person, not the
+instance. The backup of an instance is the database dump described under
+xref:operations.adoc#_backup[Backup].
 
 Hours of shows need a runtime::
 The time tiles on Home and Stats count a show's hours from the runtime its source gives

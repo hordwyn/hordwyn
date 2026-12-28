@@ -177,8 +177,11 @@ Every picture the application stores today comes from a data source and can be f
 again, which is why `img` and `orig` are not in the backup. No page uploads a picture yet;
 when one does, this table changes with it.
 
-The export a person can download on Settings > Imports and export is not a backup: it
-carries no plays, among other things (xref:v1-scope.adoc[What v1 covers]).
+The export a person can download on Settings > Imports and export is not a backup of the
+instance. Since 1.2.0 it is the person's complete personal archive (format version 2: their
+library, history, tags, reviews, goals, lists, People by name and sessions with scores;
+xref:import-format.adoc#version-2[Version 2]), but it holds one person, not the instance:
+no accounts, settings, keys, pictures or what other people shared.
 
 The dump and the key file are one backup unit: a dump restored without its key has locked
 secrets (data-source keys, notification secrets, authenticators), and nothing can
