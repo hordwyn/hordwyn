@@ -115,6 +115,13 @@ const WEB_FAMILIES: &[&str] = &[
     "podcast-sync-error-",
     // package H: the short weekday of a Coming up row (`weekday-short-1` Monday .. `-7`)
     "weekday-short-",
+    // #34: a task's name and hint by its id, a count, phase and state of a task run
+    "admin-task-",
+    "admin-tasks-count-",
+    "admin-tasks-phase-",
+    "admin-tasks-state-",
+    // #38: the expiry choice of an access token (`never`, `30`, `90`, `365`)
+    "access-tokens-expires-",
 ];
 
 #[test]
