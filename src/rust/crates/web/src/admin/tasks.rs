@@ -320,7 +320,11 @@ fn RunBody(id: String) -> impl IntoView {
         {
             set_timeout(
                 move || {
-                    if alive.try_get_value().is_some() {
+                    // only while it is still active: a timer of an earlier answer must not draw
+                    // a finished run anew (that closed an open dialog under the pointer)
+                    let still = alive.try_get_value().is_some()
+                        && matches!(data.try_get_untracked(), Some(Some(Ok(r))) if active(&r));
+                    if still {
                         data.refetch();
                     }
                 },
@@ -491,8 +495,10 @@ fn Apply(r: TaskRunDto) -> impl IntoView {
         )
     };
     let (task, dry) = (r.task.clone(), r.id.clone());
+    // the dialog's content is gone once it closes: the call and its answer belong to this
+    // component, not to the button that was clicked
+    let owner = Owner::current();
     let go = move || {
-        open.set(false);
         let input = contracts::admin::TaskApplyDto {
             dry_run_of: dry.clone(),
             confirm: destructive
@@ -502,20 +508,27 @@ fn Apply(r: TaskRunDto) -> impl IntoView {
         let task = task.clone();
         let navigate = navigate.clone();
         let call = move || admin_api::apply_task(task.clone(), input.clone());
-        gated(
-            reauth,
-            busy,
-            call,
-            Callback::new(move |r: Result<TaskRunDto, String>| match r {
-                Ok(run) => navigate(
-                    &format!("/admin/tasks/{}", run.id),
-                    leptos_router::NavigateOptions::default(),
-                ),
-                Err(e) => {
-                    message.try_set(Some(Err(e)));
-                }
-            }),
-        );
+        let start = move || {
+            gated(
+                reauth,
+                busy,
+                call,
+                Callback::new(move |r: Result<TaskRunDto, String>| match r {
+                    Ok(run) => navigate(
+                        &format!("/admin/tasks/{}", run.id),
+                        leptos_router::NavigateOptions::default(),
+                    ),
+                    Err(e) => {
+                        message.try_set(Some(Err(e)));
+                    }
+                }),
+            );
+        };
+        match &owner {
+            Some(o) => o.with(start),
+            None => start(),
+        }
+        open.set(false);
     };
     let go = StoredValue::new(go);
     let close = i18n.t("dialog-close");
@@ -537,7 +550,7 @@ fn Apply(r: TaskRunDto) -> impl IntoView {
                     <Button variant=ButtonVariant::Outline on:click=move |_| open.set(false)>{cancel.get_value()}</Button>
                     <Button variant=if destructive { ButtonVariant::Destructive } else { ButtonVariant::Default }
                         disabled=blocked
-                        on:click=move |_| go.with_value(|g| g())>{t("admin-tasks-apply")}</Button>
+                        on:click=move |_| { go.try_with_value(|g| g()); }>{t("admin-tasks-apply")}</Button>
                 </div>
             </Dialog>
         </div>

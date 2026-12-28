@@ -17,7 +17,7 @@ import {
 const MAIL_SINK_SMTP = Number(process.env.MAIL_SINK_SMTP_PORT ?? 3013);
 
 // UX phase 2, admin and settings areas (addendum-1 3.3, 3.4; design.md 6.10, 6.12, 6.13):
-// the eight admin pages with axe in both themes and reflow at 360 px, re-authentication with
+// the nine admin pages with axe in both themes and reflow at 360 px, re-authentication with
 // the retried change, read-only values from the environment, invites, the self guard, Test
 // of a data source against the TMDB fake server, the audit row with a URL filter, the
 // member's settings with Ask admin, and TOTP enrolment with its recovery codes.
@@ -30,6 +30,7 @@ const ADMIN_PAGES: [string, string][] = [
   ["/admin/sources", "Data sources"],
   ["/admin/notifications", "Notification defaults"],
   ["/admin/storage", "Storage and jobs"],
+  ["/admin/tasks", "Tasks"],
   ["/admin/audit", "Audit log"],
 ];
 
@@ -46,7 +47,7 @@ async function openAdvanced(page: Page) {
   }
 }
 
-test("an admin reaches the eight admin pages from the account menu; axe and reflow", async ({ page }) => {
+test("an admin reaches the nine admin pages from the account menu; axe and reflow", async ({ page }) => {
   test.setTimeout(240_000);
   await signIn(page, ADMIN);
   await visit(page, "/");
