@@ -21,6 +21,7 @@ pedantic = { level = "warn", priority = -1 }
 domain = { path = "crates/domain" }
 app = { path = "crates/app" }
 contracts = { path = "crates/contracts" }
+score-sheet = { path = "crates/score-sheet" }
 kinds = { path = "crates/kinds" }
 store-pg = { path = "crates/store-pg" }
 search = { path = "crates/search" }

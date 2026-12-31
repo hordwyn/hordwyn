@@ -99,6 +99,9 @@ pub struct Session {
     /// receiver since; it no longer follows an undo or delete of the original.
     #[serde(default)]
     pub copy_kept: bool,
+    /// The score sheet the play was scored with (#28), its values and stored result.
+    #[serde(default)]
+    pub sheet: Option<crate::sheet::SessionSheet>,
 }
 
 impl Session {
@@ -187,6 +190,7 @@ mod tests {
             event_id: None,
             copied_from: None,
             copy_kept: false,
+            sheet: None,
         }
     }
 

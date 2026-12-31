@@ -28,7 +28,8 @@ async fn pg() -> Option<(gpodder_world::Env, Arc<PgGpodderStore>)> {
         reviews: s.clone(),
         lists: s.clone(),
         sessions: s.clone(),
-        plan: s,
+        plan: s.clone(),
+        sheets: s,
     };
     let store = Arc::new(PgGpodderStore::new(pool));
     Some((env_with(Some(repos), store.clone()).await, store))

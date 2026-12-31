@@ -60,4 +60,6 @@ id_type!(
     /// An edition of a book (a manifestation: format, publisher, pages), shared by its
     /// readers (issue #20).
     EditionId,
+    /// A score sheet, shared on the instance (#28).
+    ScoreSheetId,
 );

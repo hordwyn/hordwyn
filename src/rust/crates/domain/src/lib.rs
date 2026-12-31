@@ -18,6 +18,7 @@ pub mod progress;
 pub mod review;
 pub mod rewatch;
 pub mod session;
+pub mod sheet;
 pub mod tag;
 pub mod time;
 pub mod user;

@@ -24,12 +24,14 @@ pub const FORBIDDEN_IN_DOMAIN: &[&str] = &["tokio", "async-trait"];
 /// Allowed workspace dependencies per workspace crate. Crates not listed are unrestricted
 /// (adapters and apps may depend on anything below them).
 pub const ALLOWED_WORKSPACE_DEPS: &[(&str, &[&str])] = &[
-    ("domain", &[]),
-    ("app", &["domain"]),
+    // DEC-976: the score-sheet format and its scoring run on the server and in the browser
+    ("score-sheet", &[]),
+    ("domain", &["score-sheet"]),
+    ("app", &["domain", "score-sheet"]),
     ("contracts", &[]),
     ("ui", &[]),
     // DEC-006: web may read the brand config in addition to ui + contracts (+ app under ssr).
-    ("web", &["ui", "contracts", "brand", "app"]),
+    ("web", &["ui", "contracts", "brand", "app", "score-sheet"]),
 ];
 
 /// Crates that must not depend *directly* on an HTTP client: all their outgoing HTTP goes

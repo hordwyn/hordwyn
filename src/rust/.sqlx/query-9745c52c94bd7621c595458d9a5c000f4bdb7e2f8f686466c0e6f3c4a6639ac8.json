@@ -1,11 +1,11 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT s.id, s.owner_id, s.item_id, s.started_at, s.duration_minutes, s.location,\n                    s.notes, s.coop_outcome, s.incomplete, s.game_group_id, s.progress,\n                    s.event_id, s.copied_from, s.copy_kept\n             FROM sessions s JOIN catalog_items c ON c.id = s.item_id\n             WHERE s.owner_id = $1\n               AND ($2::timestamptz IS NULL OR (s.started_at, s.id) < ($2, $3::uuid))\n               AND ($4::timestamptz IS NULL OR s.started_at >= $4)\n               AND (cardinality($5::text[]) = 0 OR c.kind = ANY($5))\n             ORDER BY s.started_at DESC, s.id DESC\n             LIMIT $6",
+  "query": "WITH s AS MATERIALIZED (\n                 SELECT s.id, s.owner_id, s.item_id, s.started_at, s.duration_minutes, s.location,\n                        s.notes, s.coop_outcome, s.incomplete, s.game_group_id, s.progress,\n                        s.event_id, s.copied_from, s.copy_kept, s.sheet_id, s.sheet_version, s.sheet_values\n                 FROM unnest($2::timestamptz[], $3::timestamptz[]) AS sp(lo, hi)\n                 JOIN sessions s ON s.owner_id = $1\n                      AND s.started_at >= sp.lo AND s.started_at < sp.hi)\n             SELECT s.id AS \"id!\", s.owner_id AS \"owner_id!\", s.item_id AS \"item_id!\",\n                    s.started_at AS \"started_at!\", s.duration_minutes, s.location, s.notes,\n                    s.coop_outcome, s.incomplete AS \"incomplete!\", s.game_group_id, s.progress,\n                    s.event_id, s.copied_from, s.copy_kept AS \"copy_kept!\", s.sheet_id, s.sheet_version,\n                    s.sheet_values\n             FROM s\n             WHERE cardinality($4::text[]) = 0\n                OR (SELECT c.kind FROM catalog_items c WHERE c.id = s.item_id) = ANY($4)\n             ORDER BY s.started_at DESC, s.id DESC\n             LIMIT $5",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "id",
+        "name": "id!",
         "type_info": "Uuid",
         "origin": {
           "Table": {
@@ -16,7 +16,7 @@
       },
       {
         "ordinal": 1,
-        "name": "owner_id",
+        "name": "owner_id!",
         "type_info": "Uuid",
         "origin": {
           "Table": {
@@ -27,7 +27,7 @@
       },
       {
         "ordinal": 2,
-        "name": "item_id",
+        "name": "item_id!",
         "type_info": "Uuid",
         "origin": {
           "Table": {
@@ -38,7 +38,7 @@
       },
       {
         "ordinal": 3,
-        "name": "started_at",
+        "name": "started_at!",
         "type_info": "Timestamptz",
         "origin": {
           "Table": {
@@ -93,7 +93,7 @@
       },
       {
         "ordinal": 8,
-        "name": "incomplete",
+        "name": "incomplete!",
         "type_info": "Bool",
         "origin": {
           "Table": {
@@ -148,7 +148,7 @@
       },
       {
         "ordinal": 13,
-        "name": "copy_kept",
+        "name": "copy_kept!",
         "type_info": "Bool",
         "origin": {
           "Table": {
@@ -156,14 +156,46 @@
             "name": "copy_kept"
           }
         }
+      },
+      {
+        "ordinal": 14,
+        "name": "sheet_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "sessions",
+            "name": "sheet_id"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "sheet_version",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "sessions",
+            "name": "sheet_version"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
+        "name": "sheet_values",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "sessions",
+            "name": "sheet_values"
+          }
+        }
       }
     ],
     "parameters": {
       "Left": [
         "Uuid",
-        "Timestamptz",
-        "Uuid",
-        "Timestamptz",
+        "TimestamptzArray",
+        "TimestamptzArray",
         "TextArray",
         "Int8"
       ]
@@ -182,8 +214,11 @@
       true,
       true,
       true,
-      false
+      false,
+      true,
+      true,
+      true
     ]
   },
-  "hash": "48bf441b5855d7947782799d21f3bfb0be0c8e1a11a5fae1f580637bf202634e"
+  "hash": "9745c52c94bd7621c595458d9a5c000f4bdb7e2f8f686466c0e6f3c4a6639ac8"
 }

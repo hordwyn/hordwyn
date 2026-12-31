@@ -147,6 +147,7 @@ async fn old_sessions_get_their_step_view_and_origin_exactly_and_once() {
             event_id: None,
             copied_from: None,
             copy_kept: false,
+            sheet: None,
         };
         env.app.repos.sessions.insert(&copy).await.unwrap();
         let event = match progress {

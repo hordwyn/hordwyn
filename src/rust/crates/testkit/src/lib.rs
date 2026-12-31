@@ -61,6 +61,7 @@ impl TestEnv {
                 lists: store.clone(),
                 sessions: store.clone(),
                 plan: store.clone(),
+                sheets: store.clone(),
             },
             kinds,
             clock: clock.clone(),

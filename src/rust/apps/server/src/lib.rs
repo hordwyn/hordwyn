@@ -1206,7 +1206,8 @@ fn pg_repos(pool: &sqlx::PgPool) -> Repos {
         reviews: store.clone(),
         lists: store.clone(),
         sessions: store.clone(),
-        plan: store,
+        plan: store.clone(),
+        sheets: store,
     }
 }
 

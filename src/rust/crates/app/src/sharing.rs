@@ -415,8 +415,10 @@ impl App {
             .find(|p| mine.contains(&p.companion_id))
             .cloned()
             .found("participant")?;
+        let theirs_id = participant.companion_id;
         participant.companion_id = me.self_companion;
         let mut participants = vec![participant];
+        let mut renames = vec![(theirs_id, me.self_companion)];
         if let Some(entry) = self.linked_entry(actor.user_id, s.owner).await? {
             let owner_self = self.user(s.owner).await?.self_companion;
             let mut theirs = s
@@ -425,6 +427,7 @@ impl App {
                 .find(|p| p.companion_id == owner_self)
                 .cloned()
                 .unwrap_or_else(|| Participant::new(entry.id));
+            renames.push((theirs.companion_id, entry.id));
             theirs.companion_id = entry.id;
             participants.push(theirs);
         }
@@ -463,6 +466,7 @@ impl App {
             event_id: None,
             copied_from: Some(s.id),
             copy_kept: kept,
+            sheet: s.sheet.as_ref().map(|x| copied_sheet(x, &renames)),
         };
         copy.validate()?;
         if let Some(p) = progress {
@@ -842,5 +846,45 @@ impl App {
             (crate::run_rules::Source::Import, Some(String::new())),
         )
         .await
+    }
+}
+
+/// The sheet of a copy (S9, review I-1): the version, the table's values and the receiver's
+/// own values, with the result as it was stored (never computed again: the copy lacks the
+/// other players). `renames` maps the original's People entries to the copy's, the receiver
+/// first.
+fn copied_sheet(
+    x: &domain::sheet::SessionSheet,
+    renames: &[(domain::ids::CompanionId, domain::ids::CompanionId)],
+) -> domain::sheet::SessionSheet {
+    let key = |c: domain::ids::CompanionId| c.0.to_string();
+    let mut inputs = x.inputs.clone();
+    inputs.players.clear();
+    let mut scored = x.scored.clone();
+    scored.players.clear();
+    scored.totals.clear();
+    scored.winners.clear();
+    for (n, (from, to)) in renames.iter().enumerate() {
+        let (from, to) = (key(*from), key(*to));
+        if n == 0 {
+            if let Some(v) = x.inputs.players.get(&from) {
+                inputs.players.insert(to.clone(), v.clone());
+            }
+            if let Some(p) = x.scored.players.get(&from) {
+                scored.players.insert(to.clone(), p.clone());
+            }
+        }
+        if let Some(t) = x.scored.totals.get(&from) {
+            scored.totals.insert(to.clone(), *t);
+        }
+        if x.scored.winners.contains(&from) {
+            scored.winners.push(to);
+        }
+    }
+    domain::sheet::SessionSheet {
+        sheet_id: x.sheet_id,
+        version: x.version,
+        inputs,
+        scored,
     }
 }

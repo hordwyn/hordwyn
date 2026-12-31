@@ -24,7 +24,7 @@ pub struct PlayTotals {
 impl App {
     /// The entries that stand for the actor in their own log: their own entry and every
     /// entry merged into it (merge chains followed).
-    async fn own_entries(&self, actor: Actor) -> AppResult<Vec<CompanionId>> {
+    pub(crate) async fn own_entries(&self, actor: Actor) -> AppResult<Vec<CompanionId>> {
         let me = self.user(actor.user_id).await?.self_companion;
         let owned = self.repos.companions.by_owner(actor.user_id).await?;
         let mut mine: Vec<CompanionId> = crate::people::roots(&owned)

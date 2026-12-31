@@ -28,6 +28,9 @@ use domain::user::User;
 
 #[derive(Default)]
 pub struct State {
+    pub score_sheets: HashMap<domain::ids::ScoreSheetId, domain::sheet::ScoreSheet>,
+    pub sheet_versions:
+        std::collections::BTreeMap<(domain::ids::ScoreSheetId, u32), domain::sheet::SheetVersion>,
     pub users: HashMap<UserId, User>,
     pub companions: HashMap<CompanionId, Companion>,
     pub link_requests: HashMap<LinkRequestId, LinkRequest>,
@@ -1955,5 +1958,74 @@ impl app::ports::PlanRepo for MemStore {
 
     async fn calendar_feed_since(&self, user: UserId) -> RepoResult<Option<domain::Timestamp>> {
         Ok(self.state().calendar_feeds.get(&user).map(|(_, at)| *at))
+    }
+}
+
+#[async_trait]
+impl app::ports::SheetRepo for MemStore {
+    async fn sheet(
+        &self,
+        id: domain::ids::ScoreSheetId,
+    ) -> RepoResult<Option<domain::sheet::ScoreSheet>> {
+        Ok(self.state().score_sheets.get(&id).cloned())
+    }
+
+    async fn sheets_of_item(&self, item: ItemId) -> RepoResult<Vec<domain::sheet::ScoreSheet>> {
+        let mut v: Vec<_> = self
+            .state()
+            .score_sheets
+            .values()
+            .filter(|s| s.item_id == item)
+            .cloned()
+            .collect();
+        v.sort_by_key(|s| (s.created_at, s.id));
+        Ok(v)
+    }
+
+    async fn version(
+        &self,
+        id: domain::ids::ScoreSheetId,
+        version: u32,
+    ) -> RepoResult<Option<domain::sheet::SheetVersion>> {
+        Ok(self.state().sheet_versions.get(&(id, version)).cloned())
+    }
+
+    async fn versions(
+        &self,
+        id: domain::ids::ScoreSheetId,
+    ) -> RepoResult<Vec<domain::sheet::SheetVersion>> {
+        Ok(self
+            .state()
+            .sheet_versions
+            .range((id, 0)..=(id, u32::MAX))
+            .map(|(_, v)| v.clone())
+            .collect())
+    }
+
+    async fn put(
+        &self,
+        sheet: &domain::sheet::ScoreSheet,
+        version: &domain::sheet::SheetVersion,
+    ) -> RepoResult<()> {
+        let mut s = self.state();
+        let key = (version.sheet_id, version.version);
+        if s.sheet_versions.get(&key).is_some_and(|v| v.used) {
+            return Err(RepoError::Duplicate("the version is used".into()));
+        }
+        s.score_sheets.insert(sheet.id, sheet.clone());
+        s.sheet_versions.insert(key, version.clone());
+        Ok(())
+    }
+
+    async fn update_sheet(&self, sheet: &domain::sheet::ScoreSheet) -> RepoResult<()> {
+        self.state().score_sheets.insert(sheet.id, sheet.clone());
+        Ok(())
+    }
+
+    async fn mark_used(&self, id: domain::ids::ScoreSheetId, version: u32) -> RepoResult<()> {
+        if let Some(v) = self.state().sheet_versions.get_mut(&(id, version)) {
+            v.used = true;
+        }
+        Ok(())
     }
 }

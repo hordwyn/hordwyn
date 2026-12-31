@@ -712,6 +712,39 @@ pub trait PlanRepo: Send + Sync {
     async fn calendar_feed_since(&self, user: UserId) -> RepoResult<Option<Timestamp>>;
 }
 
+/// Score sheets and their versions (#28). A sheet is shared on the instance.
+#[async_trait]
+pub trait SheetRepo: Send + Sync {
+    async fn sheet(
+        &self,
+        id: domain::ids::ScoreSheetId,
+    ) -> RepoResult<Option<domain::sheet::ScoreSheet>>;
+    /// The sheets of a game, removed ones too, oldest first.
+    async fn sheets_of_item(&self, item: ItemId) -> RepoResult<Vec<domain::sheet::ScoreSheet>>;
+    async fn version(
+        &self,
+        id: domain::ids::ScoreSheetId,
+        version: u32,
+    ) -> RepoResult<Option<domain::sheet::SheetVersion>>;
+    /// Every version of a sheet, oldest first.
+    async fn versions(
+        &self,
+        id: domain::ids::ScoreSheetId,
+    ) -> RepoResult<Vec<domain::sheet::SheetVersion>>;
+    /// Write the sheet and one of its versions in one transaction. A version that exists is
+    /// replaced only while it is not used: replacing a used one is [`RepoError::Duplicate`]
+    /// and writes nothing (a play froze it meanwhile).
+    async fn put(
+        &self,
+        sheet: &domain::sheet::ScoreSheet,
+        version: &domain::sheet::SheetVersion,
+    ) -> RepoResult<()>;
+    /// Write the sheet record only (removed, restored).
+    async fn update_sheet(&self, sheet: &domain::sheet::ScoreSheet) -> RepoResult<()>;
+    /// A play used the version: frozen for good.
+    async fn mark_used(&self, id: domain::ids::ScoreSheetId, version: u32) -> RepoResult<()>;
+}
+
 #[async_trait]
 pub trait SessionRepo: Send + Sync {
     async fn insert(&self, s: &Session) -> RepoResult<()>;

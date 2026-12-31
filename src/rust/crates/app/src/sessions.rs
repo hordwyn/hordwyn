@@ -28,6 +28,8 @@ pub struct NewSession {
     /// What was consumed (issue #19, design Q1): the step of the view the session goes with.
     /// A play names itself; its progress is set by the log.
     pub progress: Option<Progress>,
+    /// Scored with a sheet (#28): the server computes the totals and winners again.
+    pub sheet: Option<crate::sheets::SheetInput>,
 }
 
 impl NewSession {
@@ -45,6 +47,7 @@ impl NewSession {
             client_op_id: None,
             game_group: None,
             progress: None,
+            sheet: None,
         }
     }
 }
@@ -240,6 +243,20 @@ impl App {
         if let Some(g) = new.game_group {
             self.own_game_group(actor, g).await?;
         }
+        let mut new = new;
+        let sheet = match new.sheet.take() {
+            Some(input) if kind.progress_model == ProgressModel::Sessions => Some(
+                self.apply_sheet(
+                    new.item_id,
+                    &input,
+                    &mut new.participants,
+                    &mut new.coop_outcome,
+                )
+                .await?,
+            ),
+            Some(_) => return Err(AppError::Conflict("only plays take a score sheet".into())),
+            None => None,
+        };
         let op = new.client_op_id;
         // the client op id is the idempotency key of the whole command: a replay names the
         // same session (UX1-3); the user id keeps the ids of two users apart
@@ -267,6 +284,7 @@ impl App {
             event_id: None,
             copied_from: None,
             copy_kept: false,
+            sheet,
         };
         session.validate()?;
         let plays = kind.progress_model == ProgressModel::Sessions;
@@ -369,6 +387,7 @@ impl App {
             event_id: view.map(|e| e.id),
             copied_from: None,
             copy_kept: false,
+            sheet: None,
         };
         session.validate()?;
         if plays {
@@ -569,6 +588,7 @@ impl App {
                     event_id: Some(e.id),
                     copied_from: None,
                     copy_kept: false,
+                    sheet: None,
                 }
             }
         };

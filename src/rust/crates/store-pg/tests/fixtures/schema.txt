@@ -66,6 +66,8 @@ podcast_feeds r
 progress_events r
 release_dates_seen r
 reviews r
+score_sheet_versions r
+score_sheets r
 search_docs r
 secrets_keys r
 session_participants r
@@ -614,6 +616,26 @@ reviews.contains_spoilers boolean not null
 reviews.visibility jsonb not null
 reviews.created_at timestamp with time zone not null
 reviews.updated_at timestamp with time zone not null
+score_sheet_versions.sheet_id uuid not null
+score_sheet_versions.version integer not null
+score_sheet_versions.definition jsonb not null
+score_sheet_versions.note text
+score_sheet_versions.used boolean not null default false
+score_sheet_versions.created_by uuid
+score_sheet_versions.created_at timestamp with time zone not null default now()
+score_sheets.id uuid not null
+score_sheets.item_id uuid not null
+score_sheets.owner_id uuid
+score_sheets.kind text not null default 'game'::text
+score_sheets.name jsonb not null
+score_sheets.default_language text not null
+score_sheets.current_version integer not null
+score_sheets.origin jsonb not null default '{"type": "made"}'::jsonb
+score_sheets.licence text not null default 'CC0-1.0'::text
+score_sheets.cc0_agreed_at timestamp with time zone not null
+score_sheets.removed_at timestamp with time zone
+score_sheets.created_at timestamp with time zone not null default now()
+score_sheets.updated_at timestamp with time zone not null default now()
 search_docs.index_name text not null
 search_docs.id text not null
 search_docs.owner_id uuid
@@ -652,6 +674,9 @@ sessions.progress jsonb
 sessions.event_id uuid
 sessions.copied_from uuid
 sessions.copy_kept boolean not null default false
+sessions.sheet_id uuid
+sessions.sheet_version integer
+sessions.sheet_values jsonb
 share_offers.receiver_id uuid not null
 share_offers.sharer_id uuid not null
 share_offers.created_at timestamp with time zone not null
@@ -1326,6 +1351,31 @@ reviews reviews_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id) ON DELET
 reviews reviews_user_id_item_id_key UNIQUE (user_id, item_id)
 reviews reviews_user_id_not_null NOT NULL user_id
 reviews reviews_visibility_not_null NOT NULL visibility
+score_sheet_versions score_sheet_versions_created_at_not_null NOT NULL created_at
+score_sheet_versions score_sheet_versions_created_by_fkey FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL
+score_sheet_versions score_sheet_versions_definition_not_null NOT NULL definition
+score_sheet_versions score_sheet_versions_pkey PRIMARY KEY (sheet_id, version)
+score_sheet_versions score_sheet_versions_sheet_id_fkey FOREIGN KEY (sheet_id) REFERENCES score_sheets(id)
+score_sheet_versions score_sheet_versions_sheet_id_not_null NOT NULL sheet_id
+score_sheet_versions score_sheet_versions_used_not_null NOT NULL used
+score_sheet_versions score_sheet_versions_version_check CHECK ((version > 0))
+score_sheet_versions score_sheet_versions_version_not_null NOT NULL version
+score_sheets score_sheets_cc0_agreed_at_not_null NOT NULL cc0_agreed_at
+score_sheets score_sheets_created_at_not_null NOT NULL created_at
+score_sheets score_sheets_current_version_check CHECK ((current_version > 0))
+score_sheets score_sheets_current_version_not_null NOT NULL current_version
+score_sheets score_sheets_default_language_not_null NOT NULL default_language
+score_sheets score_sheets_id_not_null NOT NULL id
+score_sheets score_sheets_item_id_fkey FOREIGN KEY (item_id) REFERENCES catalog_items(id)
+score_sheets score_sheets_item_id_not_null NOT NULL item_id
+score_sheets score_sheets_kind_not_null NOT NULL kind
+score_sheets score_sheets_licence_check CHECK ((licence = 'CC0-1.0'::text))
+score_sheets score_sheets_licence_not_null NOT NULL licence
+score_sheets score_sheets_name_not_null NOT NULL name
+score_sheets score_sheets_origin_not_null NOT NULL origin
+score_sheets score_sheets_owner_id_fkey FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE SET NULL
+score_sheets score_sheets_pkey PRIMARY KEY (id)
+score_sheets score_sheets_updated_at_not_null NOT NULL updated_at
 search_docs search_docs_body_not_null NOT NULL body
 search_docs search_docs_fields_not_null NOT NULL fields
 search_docs search_docs_id_not_null NOT NULL id
@@ -1364,6 +1414,8 @@ sessions sessions_item_id_not_null NOT NULL item_id
 sessions sessions_owner_id_fkey FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE CASCADE
 sessions sessions_owner_id_not_null NOT NULL owner_id
 sessions sessions_pkey PRIMARY KEY (id)
+sessions sessions_sheet_check CHECK ((((sheet_id IS NULL) = (sheet_version IS NULL)) AND ((sheet_id IS NULL) = (sheet_values IS NULL))))
+sessions sessions_sheet_fkey FOREIGN KEY (sheet_id, sheet_version) REFERENCES score_sheet_versions(sheet_id, version)
 sessions sessions_started_at_not_null NOT NULL started_at
 share_offers share_offers_created_at_not_null NOT NULL created_at
 share_offers share_offers_pkey PRIMARY KEY (receiver_id, sharer_id)
@@ -1578,6 +1630,7 @@ CREATE INDEX progress_events_item ON public.progress_events USING btree (item_id
 CREATE INDEX progress_events_user_item ON public.progress_events USING btree (user_id, item_id, occurred_at)
 CREATE INDEX progress_events_user_recent ON public.progress_events USING btree (user_id, occurred_at DESC, id DESC)
 CREATE INDEX reviews_item ON public.reviews USING btree (item_id)
+CREATE INDEX score_sheets_item ON public.score_sheets USING btree (item_id)
 CREATE INDEX search_docs_owner ON public.search_docs USING btree (index_name, owner_id)
 CREATE INDEX search_docs_trgm ON public.search_docs USING gin (body gin_trgm_ops)
 CREATE INDEX search_docs_tsv ON public.search_docs USING gin (tsv)
@@ -1586,6 +1639,7 @@ CREATE INDEX sessions_copied_from ON public.sessions USING btree (copied_from) W
 CREATE INDEX sessions_event ON public.sessions USING btree (event_id) WHERE (event_id IS NOT NULL)
 CREATE INDEX sessions_item ON public.sessions USING btree (item_id)
 CREATE INDEX sessions_owner_recent ON public.sessions USING btree (owner_id, started_at DESC, id DESC)
+CREATE INDEX sessions_sheet ON public.sessions USING btree (sheet_id) WHERE (sheet_id IS NOT NULL)
 CREATE INDEX stored_objects_asset ON public.stored_objects USING btree (asset_id) WHERE (asset_id IS NOT NULL)
 CREATE INDEX stored_objects_cache_lru ON public.stored_objects USING btree (last_accessed) WHERE (tier = 'cache'::text)
 CREATE INDEX stored_objects_uploads ON public.stored_objects USING btree (owner_id) WHERE (class = 'upload'::text)
@@ -1679,6 +1733,8 @@ CREATE UNIQUE INDEX progress_events_user_id_client_op_id_key ON public.progress_
 CREATE UNIQUE INDEX release_dates_seen_pkey ON public.release_dates_seen USING btree (item_id)
 CREATE UNIQUE INDEX reviews_pkey ON public.reviews USING btree (id)
 CREATE UNIQUE INDEX reviews_user_id_item_id_key ON public.reviews USING btree (user_id, item_id)
+CREATE UNIQUE INDEX score_sheet_versions_pkey ON public.score_sheet_versions USING btree (sheet_id, version)
+CREATE UNIQUE INDEX score_sheets_pkey ON public.score_sheets USING btree (id)
 CREATE UNIQUE INDEX search_docs_pkey ON public.search_docs USING btree (index_name, id)
 CREATE UNIQUE INDEX secrets_keys_pkey ON public.secrets_keys USING btree (version)
 CREATE UNIQUE INDEX session_participants_pkey ON public.session_participants USING btree (session_id, companion_id)
@@ -1956,6 +2012,8 @@ podcast_feeds 0 d41d8cd98f00b204e9800998ecf8427e
 progress_events 0 d41d8cd98f00b204e9800998ecf8427e
 release_dates_seen 0 d41d8cd98f00b204e9800998ecf8427e
 reviews 0 d41d8cd98f00b204e9800998ecf8427e
+score_sheet_versions 0 d41d8cd98f00b204e9800998ecf8427e
+score_sheets 0 d41d8cd98f00b204e9800998ecf8427e
 search_docs 0 d41d8cd98f00b204e9800998ecf8427e
 secrets_keys 0 d41d8cd98f00b204e9800998ecf8427e
 session_participants 0 d41d8cd98f00b204e9800998ecf8427e

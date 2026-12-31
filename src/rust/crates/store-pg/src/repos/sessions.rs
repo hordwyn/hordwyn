@@ -2,13 +2,32 @@ use std::collections::HashMap;
 
 use app::ports::{HistorySpans, HistoryWindow, RepoError, SessionRepo};
 use async_trait::async_trait;
+use domain::ids::ScoreSheetId;
 use domain::ids::{CompanionId, EventId, GameGroupId, ItemId, SessionId, UserId};
 use domain::session::{Participant, Session};
+use domain::sheet::{SessionSheet, StoredSheetValues};
 use sqlx::{Postgres, Transaction};
 
 use crate::conv::{coop, coop_str, json, to_i32, to_json, to_u32};
 use crate::tx::{Op, record};
 use crate::{PgStore, Res, be};
+
+fn session_sheet(
+    id: Option<uuid::Uuid>,
+    version: Option<i32>,
+    values: Option<serde_json::Value>,
+) -> Result<Option<SessionSheet>, RepoError> {
+    let (Some(id), Some(version), Some(values)) = (id, to_u32(version)?, values) else {
+        return Ok(None);
+    };
+    let v: StoredSheetValues = json("sheet values", values)?;
+    Ok(Some(SessionSheet {
+        sheet_id: ScoreSheetId(id),
+        version,
+        inputs: v.inputs,
+        scored: v.scored,
+    }))
+}
 
 struct SessionRow {
     id: uuid::Uuid,
@@ -25,6 +44,9 @@ struct SessionRow {
     event_id: Option<uuid::Uuid>,
     copied_from: Option<uuid::Uuid>,
     copy_kept: bool,
+    sheet_id: Option<uuid::Uuid>,
+    sheet_version: Option<i32>,
+    sheet_values: Option<serde_json::Value>,
 }
 
 impl PgStore {
@@ -69,6 +91,7 @@ impl PgStore {
                     event_id: r.event_id.map(EventId),
                     copied_from: r.copied_from.map(SessionId),
                     copy_kept: r.copy_kept,
+                    sheet: session_sheet(r.sheet_id, r.sheet_version, r.sheet_values)?,
                 })
             })
             .collect::<Result<_, RepoError>>()
@@ -89,17 +112,30 @@ impl PgStore {
 
 async fn write_session(tx: &mut Transaction<'static, Postgres>, s: &Session) -> Res<()> {
     let progress = s.progress.as_ref().map(to_json).transpose()?;
+    let (sheet_id, sheet_version, sheet_values) = match &s.sheet {
+        Some(x) => (
+            Some(x.sheet_id.0),
+            to_i32(Some(x.version))?,
+            Some(to_json(&StoredSheetValues {
+                inputs: x.inputs.clone(),
+                scored: x.scored.clone(),
+            })?),
+        ),
+        None => (None, None, None),
+    };
     sqlx::query!(
         "INSERT INTO sessions (id, owner_id, item_id, started_at, duration_minutes, location, notes,
                                coop_outcome, incomplete, game_group_id, progress, event_id,
-                               copied_from, copy_kept)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+                               copied_from, copy_kept, sheet_id, sheet_version, sheet_values)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
          ON CONFLICT (id) DO UPDATE SET item_id = EXCLUDED.item_id, started_at = EXCLUDED.started_at,
              duration_minutes = EXCLUDED.duration_minutes, location = EXCLUDED.location,
              notes = EXCLUDED.notes, coop_outcome = EXCLUDED.coop_outcome,
              incomplete = EXCLUDED.incomplete, game_group_id = EXCLUDED.game_group_id,
              progress = EXCLUDED.progress, event_id = EXCLUDED.event_id,
-             copied_from = EXCLUDED.copied_from, copy_kept = EXCLUDED.copy_kept",
+             copied_from = EXCLUDED.copied_from, copy_kept = EXCLUDED.copy_kept,
+             sheet_id = EXCLUDED.sheet_id, sheet_version = EXCLUDED.sheet_version,
+             sheet_values = EXCLUDED.sheet_values",
         s.id.0,
         s.owner.0,
         s.item_id.0,
@@ -113,7 +149,10 @@ async fn write_session(tx: &mut Transaction<'static, Postgres>, s: &Session) -> 
         progress,
         s.event_id.map(|e| e.0),
         s.copied_from.map(|c| c.0),
-        s.copy_kept
+        s.copy_kept,
+        sheet_id,
+        sheet_version,
+        sheet_values
     )
     .execute(&mut **tx)
     .await
@@ -294,7 +333,7 @@ impl SessionRepo for PgStore {
             SessionRow,
             "SELECT s.id, s.owner_id, s.item_id, s.started_at, s.duration_minutes, s.location,
                     s.notes, s.coop_outcome, s.incomplete, s.game_group_id, s.progress,
-                    s.event_id, s.copied_from, s.copy_kept
+                    s.event_id, s.copied_from, s.copy_kept, s.sheet_id, s.sheet_version, s.sheet_values
              FROM sessions s JOIN catalog_items c ON c.id = s.item_id
              WHERE s.owner_id = $1
                AND ($2::timestamptz IS NULL OR (s.started_at, s.id) < ($2, $3::uuid))
@@ -326,7 +365,7 @@ impl SessionRepo for PgStore {
             SessionRow,
             "SELECT s.id, s.owner_id, s.item_id, s.started_at, s.duration_minutes, s.location,
                     s.notes, s.coop_outcome, s.incomplete, s.game_group_id, s.progress,
-                    s.event_id, s.copied_from, s.copy_kept
+                    s.event_id, s.copied_from, s.copy_kept, s.sheet_id, s.sheet_version, s.sheet_values
              FROM sessions s JOIN catalog_items c ON c.id = s.item_id
              WHERE EXISTS (SELECT 1 FROM session_participants p
                            WHERE p.session_id = s.id AND p.companion_id = ANY($1))
@@ -358,14 +397,15 @@ impl SessionRepo for PgStore {
             r#"WITH s AS MATERIALIZED (
                  SELECT s.id, s.owner_id, s.item_id, s.started_at, s.duration_minutes, s.location,
                         s.notes, s.coop_outcome, s.incomplete, s.game_group_id, s.progress,
-                        s.event_id, s.copied_from, s.copy_kept
+                        s.event_id, s.copied_from, s.copy_kept, s.sheet_id, s.sheet_version, s.sheet_values
                  FROM unnest($2::timestamptz[], $3::timestamptz[]) AS sp(lo, hi)
                  JOIN sessions s ON s.owner_id = $1
                       AND s.started_at >= sp.lo AND s.started_at < sp.hi)
              SELECT s.id AS "id!", s.owner_id AS "owner_id!", s.item_id AS "item_id!",
                     s.started_at AS "started_at!", s.duration_minutes, s.location, s.notes,
                     s.coop_outcome, s.incomplete AS "incomplete!", s.game_group_id, s.progress,
-                    s.event_id, s.copied_from, s.copy_kept AS "copy_kept!"
+                    s.event_id, s.copied_from, s.copy_kept AS "copy_kept!", s.sheet_id, s.sheet_version,
+                    s.sheet_values
              FROM s
              WHERE cardinality($4::text[]) = 0
                 OR (SELECT c.kind FROM catalog_items c WHERE c.id = s.item_id) = ANY($4)
@@ -395,7 +435,7 @@ impl SessionRepo for PgStore {
             SessionRow,
             "SELECT s.id, s.owner_id, s.item_id, s.started_at, s.duration_minutes, s.location,
                     s.notes, s.coop_outcome, s.incomplete, s.game_group_id, s.progress,
-                    s.event_id, s.copied_from, s.copy_kept
+                    s.event_id, s.copied_from, s.copy_kept, s.sheet_id, s.sheet_version, s.sheet_values
              FROM sessions s JOIN catalog_items c ON c.id = s.item_id
              WHERE EXISTS (SELECT 1 FROM session_participants p
                            WHERE p.session_id = s.id AND p.companion_id = ANY($1))

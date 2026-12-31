@@ -8,4 +8,5 @@ pub mod match_log;
 mod people;
 mod plan;
 mod sessions;
+mod sheets;
 mod stats_cache;

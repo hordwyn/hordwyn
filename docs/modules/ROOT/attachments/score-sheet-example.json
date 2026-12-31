@@ -1,0 +1,298 @@
+{
+  "format": "score-sheet",
+  "version": 1,
+  "game": {
+    "title": "Example tile game"
+  },
+  "licence": "CC0-1.0",
+  "sheet": {
+    "kind": "game",
+    "default_language": "en",
+    "name": {
+      "en": "Example: grid with modules",
+      "de": "Beispiel: Raster mit Modulen"
+    },
+    "layout": "grid",
+    "result": {
+      "winner": "none",
+      "coop": true
+    },
+    "rows": [
+      {
+        "key": "goals",
+        "label": {
+          "en": "Goals",
+          "de": "Ziele"
+        }
+      },
+      {
+        "key": "flags",
+        "label": {
+          "en": "Flags",
+          "de": "Flaggen"
+        }
+      }
+    ],
+    "columns": [
+      {
+        "key": "red",
+        "label": {
+          "en": "Red",
+          "de": "Rot"
+        }
+      },
+      {
+        "key": "yellow",
+        "label": {
+          "en": "Yellow",
+          "de": "Gelb"
+        }
+      },
+      {
+        "key": "green",
+        "label": {
+          "en": "Green",
+          "de": "Gruen"
+        }
+      },
+      {
+        "key": "blue",
+        "label": {
+          "en": "Blue",
+          "de": "Blau"
+        }
+      },
+      {
+        "key": "grey",
+        "label": {
+          "en": "Grey",
+          "de": "Grau"
+        }
+      }
+    ],
+    "modules": [
+      {
+        "key": "extra_a",
+        "label": {
+          "en": "Extra A",
+          "de": "Extra A"
+        }
+      },
+      {
+        "key": "extra_b",
+        "label": {
+          "en": "Extra B",
+          "de": "Extra B"
+        }
+      },
+      {
+        "key": "extra_c",
+        "label": {
+          "en": "Extra C",
+          "de": "Extra C"
+        }
+      },
+      {
+        "key": "extra_d",
+        "label": {
+          "en": "Extra D",
+          "de": "Extra D"
+        }
+      }
+    ],
+    "fields": [
+      {
+        "key": "goals_red",
+        "label": {
+          "en": "Goals Red",
+          "de": "Ziele Rot"
+        },
+        "type": "number",
+        "scope": "table",
+        "row": "goals",
+        "column": "red",
+        "stat": "max"
+      },
+      {
+        "key": "goals_yellow",
+        "label": {
+          "en": "Goals Yellow",
+          "de": "Ziele Gelb"
+        },
+        "type": "number",
+        "scope": "table",
+        "row": "goals",
+        "column": "yellow",
+        "stat": "max"
+      },
+      {
+        "key": "goals_green",
+        "label": {
+          "en": "Goals Green",
+          "de": "Ziele Gruen"
+        },
+        "type": "number",
+        "scope": "table",
+        "row": "goals",
+        "column": "green",
+        "stat": "max"
+      },
+      {
+        "key": "goals_blue",
+        "label": {
+          "en": "Goals Blue",
+          "de": "Ziele Blau"
+        },
+        "type": "number",
+        "scope": "table",
+        "row": "goals",
+        "column": "blue",
+        "stat": "max"
+      },
+      {
+        "key": "goals_grey",
+        "label": {
+          "en": "Goals Grey",
+          "de": "Ziele Grau"
+        },
+        "type": "number",
+        "scope": "table",
+        "row": "goals",
+        "column": "grey",
+        "stat": "max"
+      },
+      {
+        "key": "flags_red",
+        "label": {
+          "en": "Flags Red",
+          "de": "Flaggen Rot"
+        },
+        "type": "number",
+        "scope": "table",
+        "row": "flags",
+        "column": "red",
+        "stat": "max"
+      },
+      {
+        "key": "flags_yellow",
+        "label": {
+          "en": "Flags Yellow",
+          "de": "Flaggen Gelb"
+        },
+        "type": "number",
+        "scope": "table",
+        "row": "flags",
+        "column": "yellow",
+        "stat": "max"
+      },
+      {
+        "key": "flags_green",
+        "label": {
+          "en": "Flags Green",
+          "de": "Flaggen Gruen"
+        },
+        "type": "number",
+        "scope": "table",
+        "row": "flags",
+        "column": "green",
+        "stat": "max"
+      },
+      {
+        "key": "flags_blue",
+        "label": {
+          "en": "Flags Blue",
+          "de": "Flaggen Blau"
+        },
+        "help": {
+          "en": "The length of the longest line",
+          "de": "Die Laenge der laengsten Linie"
+        },
+        "type": "number",
+        "scope": "table",
+        "row": "flags",
+        "column": "blue",
+        "stat": "max"
+      },
+      {
+        "key": "flags_grey",
+        "label": {
+          "en": "Flags Grey",
+          "de": "Flaggen Grau"
+        },
+        "help": {
+          "en": "The length of the longest line",
+          "de": "Die Laenge der laengsten Linie"
+        },
+        "type": "number",
+        "scope": "table",
+        "row": "flags",
+        "column": "grey",
+        "stat": "max"
+      },
+      {
+        "key": "edges",
+        "label": {
+          "en": "Matching edges",
+          "de": "Passende Kanten"
+        },
+        "help": {
+          "en": "1 point each"
+        },
+        "type": "count",
+        "points": 1,
+        "scope": "table",
+        "module": "extra_a"
+      },
+      {
+        "key": "crossings",
+        "label": {
+          "en": "Crossings",
+          "de": "Kreuzungen"
+        },
+        "help": {
+          "en": "2 points each"
+        },
+        "type": "count",
+        "points": 2,
+        "scope": "table",
+        "module": "extra_b"
+      },
+      {
+        "key": "enclosed",
+        "label": {
+          "en": "Area enclosed",
+          "de": "Gebiet umschlossen"
+        },
+        "type": "check",
+        "points": 10,
+        "scope": "table",
+        "module": "extra_c"
+      },
+      {
+        "key": "line_length",
+        "label": {
+          "en": "Line length",
+          "de": "Linienlaenge"
+        },
+        "type": "info",
+        "scope": "table",
+        "module": "extra_d",
+        "stat": "max"
+      },
+      {
+        "key": "line_points",
+        "label": {
+          "en": "Line points",
+          "de": "Linienwertung"
+        },
+        "help": {
+          "en": "Length minus 2, at least 0"
+        },
+        "type": "formula",
+        "formula": "max(line_length - 2, 0)",
+        "scope": "table",
+        "module": "extra_d"
+      }
+    ]
+  }
+}

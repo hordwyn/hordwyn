@@ -16,3 +16,4 @@ uuid = { version = "1.29.0", features = ["serde"] }
 chrono.workspace = true
 jiff.workspace = true
 thiserror.workspace = true
+score-sheet.workspace = true

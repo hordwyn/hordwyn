@@ -27,6 +27,7 @@ pub mod ports;
 mod run_rules;
 mod sessions;
 mod sharing;
+mod sheets;
 mod stats;
 pub mod time_zone;
 mod titles;
@@ -75,6 +76,7 @@ pub use people::{CompanionStats, MergeSuggestion, MostPlayed, StatItem, suggest_
 pub use plays::PlayTotals;
 pub use sessions::{NewSession, view_session_id};
 pub use sharing::ShareOfferView;
+pub use sheets::{FieldStat, GroupStat, SHEET_KIND, SheetInput, SheetStats, SheetView};
 pub use stats::{
     Amounts, Bucket, GroupTotals, KindAmounts, KindTotals, MonthAmounts, SeriesPoint, StatsTotals,
     Totals, UNDATED, month_amounts, window_amounts,
@@ -90,7 +92,7 @@ use domain::hlc::Hlc;
 use ports::{
     AppEvent, CatalogRepo, Clock, CompanionRepo, EditionRepo, EventBus, IdGen, InviteRepo,
     JobQueue, KindCatalog, LibraryRepo, LinkRequestRepo, ListRepo, Notification, Notifications,
-    PlanRepo, ProgressRepo, ReviewRepo, SessionRepo, UserRepo,
+    PlanRepo, ProgressRepo, ReviewRepo, SessionRepo, SheetRepo, UserRepo,
 };
 
 /// How far ahead of the server clock a client's HLC stamp may be (5 minutes).
@@ -111,6 +113,7 @@ pub struct Repos {
     pub lists: Arc<dyn ListRepo>,
     pub sessions: Arc<dyn SessionRepo>,
     pub plan: Arc<dyn PlanRepo>,
+    pub sheets: Arc<dyn SheetRepo>,
 }
 
 /// The application core: use-cases over ports.

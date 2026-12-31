@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE score_sheet_versions SET used = true WHERE sheet_id = $1 AND version = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "92c215a64bbead3570a25ca25a0be07475ee2e6181af7479dcc204a0efbb7b7c"
+}

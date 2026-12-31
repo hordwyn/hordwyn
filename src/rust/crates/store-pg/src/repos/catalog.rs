@@ -325,6 +325,7 @@ impl CatalogRepo for PgStore {
                  AND NOT EXISTS (SELECT 1 FROM library_entries x WHERE x.item_id = c.id)
                  AND NOT EXISTS (SELECT 1 FROM list_items x WHERE x.item_id = c.id)
                  AND NOT EXISTS (SELECT 1 FROM sessions x WHERE x.item_id = c.id)
+                 AND NOT EXISTS (SELECT 1 FROM score_sheets x WHERE x.item_id = c.id)
                  AND NOT EXISTS (SELECT 1 FROM progress_events x WHERE x.item_id = c.id)
                  AND NOT EXISTS (SELECT 1 FROM reviews x WHERE x.item_id = c.id)
                  AND NOT EXISTS (SELECT 1 FROM suggestion_dismissals x WHERE x.item_id = c.id)

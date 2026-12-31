@@ -156,6 +156,39 @@
             "name": "copy_kept"
           }
         }
+      },
+      {
+        "ordinal": 14,
+        "name": "sheet_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "sessions",
+            "name": "sheet_id"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "sheet_version",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "sessions",
+            "name": "sheet_version"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
+        "name": "sheet_values",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "sessions",
+            "name": "sheet_values"
+          }
+        }
       }
     ],
     "parameters": {
@@ -177,7 +210,10 @@
       true,
       true,
       true,
-      false
+      false,
+      true,
+      true,
+      true
     ]
   },
   "hash": "7dfee7a6fcdcb916868662a21d60d504fcba4df58b23b5e40e0922a124e2d677"

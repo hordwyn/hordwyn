@@ -141,6 +141,17 @@ Every change that is merged after v1 adds its line under "Unreleased" in the sam
   say what the archive part holds and did. Version rule: a reader refuses a newer version as
   a whole ("written by a newer version, upgrade first") and, from version 2 on, ignores keys
   and record types it does not know; version 1 files import as before.
+- Score sheets (#28, DEC-952, DEC-976, DEC-977, DEC-979): a board game can have score sheets,
+  shared with everybody on the instance and changed by their maker and admins. A sheet lays
+  out its fields as a list or as a grid of rows and columns with sums per row and column,
+  per player or for the whole table (co-op), with number, count times points, yes/no times
+  points, info (stats only) and formula fields, optional modules a play ticks, and labels in
+  several languages with a default language. Formulas are our own small language (`max(length
+  - 2, 0)`, `if(all_done, 10, 0)`, comparisons, rounding); a cycle is refused when the sheet
+  is saved. A play scored with a sheet stores its values; the server computes the totals
+  into the players' scores and the winners by the sheet's rule, so the win rate and the
+  Plays tab keep working. A version a play used is frozen; a change becomes the next
+  version. Migration 0011.
 
 ### Maintenance (1.2.0)
 

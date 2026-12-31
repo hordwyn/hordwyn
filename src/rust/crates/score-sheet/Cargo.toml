@@ -1,0 +1,16 @@
+[package]
+name = "score-sheet"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# The score-sheet format, its formulas and the scoring (#28): pure code without IO, shared by
+# `domain` (the server recomputes every play) and `web` (the live preview in the browser).
+[lints]
+workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
