@@ -142,8 +142,15 @@ the row of its item), `started_at`, `duration_minutes`, `location`, `notes`, `co
 `lost`, `none`), `incomplete`, `players` (each `name` of a People entry, or `"self": true`
 for the person, with `score`, `winner`, `rank`, `team`, `faction`, `starting_player`,
 `first_play`), `progress` (the step of a view "watched with" people, as in the history) and
-`event` (the `event_id` of that view's history entry). `sheet` is reserved for the values
-of a score sheet (1.2.0 score sheets); this version neither writes nor reads it.
+`event` (the `event_id` of that view's history entry); `sheet` (a play scored with a score
+sheet, #28: `sheet` the id of a `score_sheet` record, `version`, `inputs` and `scored` in the
+`score-sheet` format, players keyed by their position in `players`, `"0"`, `"1"`, ...)
+
+|`score_sheet` |A score sheet the sessions used (#28, written before the sessions): `id`, `entry`
+(the `source_id` of the row of its game) and `versions` (each `version` with its
+`definition`, the `sheet` part of a sheet file). The import makes a sheet of that id when the
+instance has none (the importer as its maker, origin "archive"), else adds the versions it
+lacks; a session gets its sheet and stored result when that version exists.
 |===
 
 How the import reads it:

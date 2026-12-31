@@ -1,6 +1,6 @@
 # Design: score sheets (1.2.0, package I, issue #28)
 
-Status: **agreed by the owner on 2026-12-27 (see DEC-950..952; the DEC line wins where it differs)**. Nothing is built. Derived from
+Status: **agreed by the owner on 2026-12-27 (see DEC-950..952; the DEC line wins where it differs)**. Part 1 is built (DEC-976..982); part 2, campaign sheets, is designed in section 11 (DEC-978).
 `docs/research/score-sheets.md` (cited as R-n for its findings in section 7, [n] for its
 references), the owner's notes in `docs/handoff/v2-notes.md` (2026-11-14) and the hub design
 `docs/fable/hub-design.md`. Each question has one **Recommended** option and the
@@ -386,3 +386,62 @@ download the sheet file and give it to a friend's instance.
 9. **Hub later:** agree that hub sharing waits until the hub itself is built (read, peers,
    review), and that money (Open Collective or similar) is decided when other people's
    instances join? (Recommended: yes.)
+
+## 10a. The principle: a generic engine (owner, 2026-12-31; DEC-980)
+
+"It should stay generic either way. The idea is an engine with which players can build
+score-sheet logic." Every building block is generic, combinable in the builder and named
+generically in code, docs and the UI:
+
+- fields (`number`, `count`, `check`, `info`, `formula`), list and grid layout, scopes
+  (`player`, `table`), formulas, modules gated by a tick;
+- for part 2: **ladders** (a result mapped to a value by thresholds), **tracks** (stations
+  joined by paths of steps, with forks), **unlocks** (a station that opens modules or a
+  label) and **checklists**.
+
+Nothing in the code, the format, the docs or the tests is specific to one game. The owner's
+example (a co-operative tile game with a campaign) is one use of the blocks and is described
+here by structure only. A campaign sheet is a composition of ladder, track, unlocks and
+checklist, not a feature of one game. Looking up rules is a later idea (v2 notes).
+
+## 11. Campaign sheets (part 2; DEC-978)
+
+What the owner's example shows (structure only; no game texts, artwork or names):
+
+- **One campaign sheet per campaign**, bound to a game group, with a start date and an
+  optional end date. Each play of the group with the per-game sheet belongs to it and gets
+  the next **game number** (shown at the top of the per-game sheet, editable;
+  `Inputs.game_number`, already in format version 1).
+- **A results ladder**: rows of score thresholds, each with a label (the lowest band "0-99",
+  then 100, 110, ... up to 400 in the example) and a step count (1 to 15). A play's result
+  lands in the highest row whose threshold it reaches (149 in the 140 row) and moves that
+  row's steps. Each row keeps a tick count (how often it was reached).
+- **A progress track** (as corrected by DEC-984): a graph of stations joined by paths of
+  dots; one dot is one step; the group spends a play's steps one by one where it likes, also
+  split across branches, as long as every step stays connected to the start through stations
+  reached; stations cost no steps; a step may carry a reward. Reaching a station clears it and
+  unlocks what the maker set: modules of the per-game sheet, checklist items or a label, from
+  the next play on.
+- **An achievement checklist** in groups (two in the example), ticked by cleared stations or
+  by hand.
+- **The per-game sheet** shows unlocked modules as available (pre-ticked "unlocked");
+  scoring a module still needs its count.
+- **The campaign page**: the ladder with the results so far, the track with the current
+  position and the cleared stations, the checklist, the plays with their game numbers. Undo
+  of a play moves back (the position is computed from the plays, never stored alone).
+
+The owner's answers to the questions asked (2026-12-31):
+
+1. Game number: only the play's number within the campaign (the crown has no meaning).
+2. Ladder: the result's row gives the steps ("140 gives 4 steps"); each step is one dot.
+3. Track node costs: the dots between stations are the cost; a station is cleared when
+   reached and can be used from the next play.
+4. Paths: at one point the group may choose left or right.
+5. "+heart" fields and markers like a "3" on cards: their meaning is unclear to the owner;
+   stations stay generic (label, optional note, what they unlock), no game semantics.
+6. Unlocks: automatic when a station is reached; checklist entries may also be ticked by
+   hand.
+
+Format room: `SheetDef.kind` already has `campaign` (refused by version 1 builds of part 1);
+the campaign definition adds `ladder`, `track` (stations, paths with steps, forks) and
+`checklist` blocks, each generic.

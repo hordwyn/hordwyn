@@ -49,6 +49,15 @@ Released <YYYY-MM-DD>, tag `v1.2.0`. Changes in detail: `CHANGELOG.md`, section 
   played, scores, duration and the episode or page, and imports again on 1.2.0 into an empty
   account with the same data. Names find your People entries; missing ones are created only
   when you tick the box in the preview. Files of version 1 import as before.
+* Score sheets for board games (xref:score-sheets.adoc[Score sheets]): build the scoring of
+  a game from fields, a grid of rows and columns, modules and formulas (`max(length - 2, 0)`),
+  shared with everybody on the instance; score a play with it in the play dialog, and the
+  totals become the players' scores; records per category on the Plays tab; sheets as CC0
+  files to give to another instance. Old plays can get a sheet afterwards.
+* Campaigns: a campaign sheet combines a results ladder, a track where the group places its
+  steps between stations that unlock modules, and a checklist of achievements; a game group follows it over its plays, the play dialog fills in
+  the game number and the unlocked modules, and the campaign page shows where the group
+  stands (xref:score-sheets.adoc#_campaigns[Score sheets, Campaigns]).
 * For operators of their own fork: a CI job scans the pinned service images and the
   application image for known vulnerabilities from a pipeline schedule
   (xref:operations.adoc#_image_scan_1_2_0[Operations, Image scan]).
@@ -92,6 +101,12 @@ rides in the step's stored data). Going back to 1.1.x needs the dump (see Rollba
 |The task executor (#34) and personal access tokens (#38). Additive: two new tables
 (`admin_task_runs`, `access_tokens`) and one index on `jobs` (the jobs a task run queued).
 It rewrites no rows.
+
+|`0011_score_sheets`
+|Score sheets and campaigns (#28). Additive: three new tables (`score_sheets`,
+`score_sheet_versions`, `campaigns`) and three nullable columns on `sessions` (`sheet_id`,
+`sheet_version`, `sheet_values`) with an
+index. It rewrites no rows; existing plays keep their plain scores.
 |===
 
 Other steps, in the order they are needed:
@@ -138,6 +153,9 @@ Skipping versions: 1.1.0 and 1.1.1 upgrade to 1.2.0 in one step.
 
 == Known issues
 
+* Score sheets (#28): scoring by rounds, teams, tie-breakers, points lists and choices are
+  not in 1.2.0 (kept in the format). A version 2 reader without score sheets skips the
+  `score_sheet` records and the sessions' `sheet` key of an archive.
 * The export writes format version 2 (#40). A 1.1.x build answers such a file with
   "unsupported format library-export version 2" and imports only the entry rows without tags
   or a review (no sessions, goals or lists; view languages dropped; the other lines are

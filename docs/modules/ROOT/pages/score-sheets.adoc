@@ -1,0 +1,199 @@
+= Score sheets
+
+Release 1.2.0 (package I: issue #28; DEC-952, DEC-976 to DEC-984). A board game can have
+score sheets: the scoring of the game built from building blocks, typed in at the table, with
+the totals in the play and records per category on the game's Plays tab. The builder is a
+generic engine (DEC-980): nothing in it knows a particular game; you describe your game's
+scoring with fields, rows and columns, modules and formulas.
+
+== Where sheets live
+
+* A sheet belongs to one board game and is *shared with everybody on the instance*: anyone can
+  score a play with it. Its maker and the admins change, remove and download it; anyone else
+  can _Make my own version_ (a copy that remembers where it came from) for a house rule.
+* Every saved change of a sheet that a play used is a *new version*. The play keeps the version
+  it was scored with, so old plays never change their meaning. A version no play used yet is
+  simply overwritten while you build.
+* _Remove from the lists_ hides a sheet from the game's list; plays scored with it keep it.
+* A sheet is *public domain (CC0)*. You agree to that when you make it (the box under the
+  builder). Write your own labels; do not copy a rulebook, artwork or logos.
+
+== Building a sheet
+
+Open a board game, tab _Plays_, _Make a score sheet_. The builder has:
+
+Settings:: the name (and its translations), the default language, the layout and who wins.
+* *Layout*: a *list* (one field under the other; rows group fields with a subtotal) or a
+  *grid* (rows times columns with a field in each cell, a sum per row and per column). Fields
+  without a cell show below the grid.
+* *Who wins*: the highest total, the lowest total, or chosen by hand. A tie makes everybody
+  tied a winner.
+* *Played together (co-op)*: one total for the whole table, which becomes everybody's score;
+  the play keeps its co-op result (won, lost, no result). _Won at_ (optional) sets the result
+  from the total; you can still change it.
+
+Rows, columns, modules:: each has a label and a *key* (lower-case letters, digits and `_`).
+Keys are made from the label; formulas use them.
+* A *module* is an optional block that a play ticks: an expansion, a variant, or content
+  unlocked in a campaign. Its fields count only in plays that tick it.
+
+Fields:: each field has a label, a key, a type, who it is for, and optionally a row, a column,
+a module, a help text and a stat.
++
+[cols="1,3,2"]
+|===
+| Type | What is typed | Points
+
+| Number | a number | the number itself
+| Count times points | a whole number | the number times _Points_
+| Yes/no times points | a tick | _Points_ when ticked
+| Info | a number (kept for the stats) | none
+| Formula | nothing: computed | the formula's result
+|===
++
+* *For*: _each player_ or _the table_ (once for everybody). In a co-op sheet only table fields
+  count; player fields may be info.
+* *Below zero allowed*: for penalties.
+* *Stat*: how the Plays tab sums the field up over your plays: best (highest), best (lowest),
+  sum or average.
+* A formula field may be a helper that does not add to the total (untick _Adds to the
+  total_).
+
+Labels in several languages:: _Labels in_ switches the language the labels are edited in.
+A reader sees the labels of their language, else those of the sheet's default language.
+
+The sheet as JSON:: the whole definition as text, to copy between sheets or edit by hand
+(_Use this JSON_).
+
+Try it:: the sheet as a play will show it, with two made-up players: type values and see
+the sums, formulas, totals and the winner, computed by the same code the server runs. A
+problem of the definition (a missing label, an unknown name in a formula, a cycle) is named
+above it, and the sheet cannot be saved until it is fixed.
+
+=== Formulas
+
+A formula computes a value from other parts of the sheet. It is a small language of its own
+(DEC-977):
+
+* numbers (`12`, `1.5`), `+ - * /` and brackets;
+* comparisons `<`, `\<=`, `>`, `>=`, `==`, `!=` (1 when true, 0 when not) and `and`, `or`,
+  `not`;
+* functions: `min(a, b, ...)`, `max(a, b, ...)`, `sum(a, b, ...)`, `abs(x)`, `round(x)` or
+  `round(x, places)`, `floor(x)`, `ceil(x)`, `if(condition, then, else)`;
+* names: the *key* of a field gives its value (a ticked yes/no field is 1, a formula its
+  result), `key.points` its points, the key of a row or column the sum of its fields' points,
+  the key of a module 1 when the play ticks it.
+
+Examples: `max(length - 2, 0)` (a length minus 2, at least 0), `if(all_done, 10, 0)` (10 when
+the yes/no field `all_done` is ticked), `if(area >= 7, 7, 0)`, `round(tiles / 3)`.
+
+Numbers have up to four decimal places and are exact (`0.1 + 0.2` is `0.3`). A formula has at
+most 300 characters. A formula that depends on itself, directly or through a row or column it
+sits in, is refused when you save. A division by zero is an error of the values typed: the
+preview shows it, and a play with such values is not saved.
+
+== Scoring a play
+
+The play dialog of a board game asks _Score sheet_ when the game has sheets: _Plain scores_
+or one of them. With a sheet the score table gives way to the sheet: tick the modules in play,
+type the table's values and each player's; the sums and totals follow as you type. When you
+save, the server computes the totals again and writes them into the players' scores, and the
+winners by the sheet's rule, so the win rate, the Plays tab and the history work as before.
+A co-op sheet makes the play co-op.
+
+An old play can get a sheet afterwards: Plays tab, _Score a logged play with a sheet_. Pick the
+play and the sheet, type the values and confirm that the sheet's totals replace the play's
+scores. Copies the people you played with already have do not change.
+
+Plays copied to linked people (xref:sharing.adoc[sharing]) carry the sheet: the version, the
+table's values and the receiver's own values, with the totals as they were stored. A co-op
+result counts for everybody who took part.
+
+== Records on the Plays tab
+
+For every sheet your plays used, the Plays tab shows _Records with ..._: your best and average
+total, and each field with a stat: its best (or sum, or average), its average and in how many
+plays it had a value (a module field only in plays that ticked the module; a player field is
+your own value). Below, each game group you played with the sheet: its plays, its best total
+and all its totals together (a campaign's running total).
+
+== Sharing a sheet as a file
+
+_Download the sheet file_ (maker and admins) gives a JSON file in the `score-sheet` format,
+version 1, with the game's Wikidata id, its BoardGameGeek id as a reference, and the licence
+`CC0-1.0`. _Import a sheet file_ on the _New score sheet_ page of any instance reads it: the
+sheet is added for the game you came from, or else for the board game its Wikidata id names;
+you become its maker. A file of a newer format version is refused. An example file with a
+grid, modules and a formula: xref:attachment$score-sheet-example.json[score-sheet-example.json].
+
+The personal archive (export format version 2) carries the sheets your plays used and each
+play's sheet values; importing it on another instance brings them along
+(xref:import-format.adoc[import format]).
+
+== REST
+
+[cols="2,3"]
+|===
+| Route | What
+
+| `GET /items/{id}/score-sheets` | the game's sheets (not removed)
+| `POST /score-sheets` | make a sheet (`item_id`, `definition`, `note`, `cc0: true`)
+| `GET /score-sheets/{id}?version=` | a sheet with its current (or that) version
+| `PUT /score-sheets/{id}` | save a change (maker or admin)
+| `DELETE /score-sheets/{id}`, `POST /score-sheets/{id}/restore` | remove, show again
+| `POST /score-sheets/{id}/copy` | make my own version (`cc0: true`)
+| `GET /score-sheets/{id}/file` | the sheet file (maker or admin)
+| `POST /score-sheets/import` | import a file (`file`, optional `item_id`)
+| `POST /items/{id}/plays` | a play; `sheet` (`sheet_id`, `version`, `inputs`) scores it
+| `POST /sessions/{id}/sheet` | score a logged play afterwards
+| `GET /items/{id}/score-sheet-stats` | the records per sheet
+|===
+
+`inputs` has `modules` (the ticked module keys), `table` (field key to value) and `players`
+(People entry id to field key to value); a value is a number, or `true` for a ticked yes/no
+field.
+
+== Campaigns
+
+A campaign follows one of your game groups over many plays of a per-game sheet (DEC-978,
+DEC-983). It needs a *campaign sheet*: on _New score sheet_ choose _Kind of sheet: Campaign_.
+A campaign sheet has no fields of its own; it combines three generic blocks, each optional:
+
+Ladder:: rows of results, each with a number of steps and an optional label. A play's result
+(the table's total of a co-op sheet, else the highest total) is rounded down to the highest
+row it reaches and moves that row's steps: with rows at 0, 100, 120 and 140, a result of 128
+lands in the 120 row. Rows may be spaced unevenly; _Add these rows_ adds evenly spaced rows
+(from, to, every, first steps). The campaign page lists the game numbers that landed on
+each row.
+Track:: stations joined by paths of steps; the campaign starts at the _Start_ station.
+After a play the campaign page asks you to place its steps: click the next steps where you
+want to go, one by one, also on two branches in one play; a step can only be placed next to
+the start, a station reached or a step placed before it (_Take back the last step_ undoes
+one). Stations cost no steps. A step may carry a reward (_Rewards on steps_: `2: a token;
+4: ...`), listed with the play that placed it. Reaching a station clears it and unlocks what
+you wrote under _Unlocks_: `module:key` (a module of the per-game sheet), `item:key` (a
+checklist item, ticked) or words for an achievement.
+Checklist:: groups of items, one per line: `key: label`, optionally `=> unlocks` in the
+same form. Tick an achievement on the campaign page when the group reached it in a play;
+an item may also be a plain rule that changes no score line.
+
+Everything unlocked applies from the next play on.
+
+Start one on the game's Plays tab under _Campaigns_: a name, the campaign sheet, the
+per-game sheet whose plays count, the game group and the start date. Every play of that
+group with that sheet from the start on belongs to it, numbered in order; the play dialog
+fills in _Game no._ and ticks the modules the campaign unlocked (you still type their
+count); the play keeps the modules it was played with. Several campaigns can run side by
+side for one game, one per group; a campaign has no end unless you set one. The campaign page shows the ladder, where the group stands on the track, the
+stations reached, the checklist and the plays. Everything is computed from the plays:
+undoing a play moves the campaign back.
+
+REST: `GET /items/{id}/campaigns`, `POST /campaigns` (`sheet_id`, `game_sheet_id`,
+`group_id`, `name`, `started_on`), `GET`/`DELETE /campaigns/{id}`, `PATCH /campaigns/{id}`
+(one change: `path` and `step` to place a step, `unplace`, `item` and `ticked`, or
+`ended_on`).
+
+== Not yet
+
+Scoring by rounds, teams, tie-breakers, points lists and choices are kept in the format for
+later (DEC-952 S2). A station's note is in the format but not in the editor yet.

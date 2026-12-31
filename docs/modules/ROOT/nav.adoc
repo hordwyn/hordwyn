@@ -20,5 +20,6 @@
 * xref:sync.adoc[Sync protocol]
 * xref:sharing.adoc[Sharing and companions]
 * xref:lists-and-upcoming.adoc[Lists, Coming up and For you]
+* xref:score-sheets.adoc[Score sheets]
 * xref:notifications.adoc[Notifications]
 * xref:integrations.adoc[Integrations]
