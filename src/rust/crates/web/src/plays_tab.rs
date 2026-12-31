@@ -295,6 +295,14 @@ pub fn SheetsBlock(page: ItemPageDto) -> impl IntoView {
     let (i1, i2) = (item.clone(), item.clone());
     let sheets = Resource::new(move || i1.clone(), api::item_sheets);
     let stats = Resource::new(move || i2.clone(), api::sheet_stats);
+    // the selects read the sheets once the page is live: the same options on the server and
+    // at hydration (a resource read outside a Suspense would differ)
+    let sheet_list = RwSignal::new(Vec::<contracts::SheetSummaryDto>::new());
+    Effect::new(move |_| {
+        if let Some(Ok(list)) = sheets.get() {
+            sheet_list.set(list);
+        }
+    });
     let lang = i18n.locale().to_string();
     let plays: Vec<PlayChoice> = page
         .plays
@@ -358,8 +366,8 @@ pub fn SheetsBlock(page: ItemPageDto) -> impl IntoView {
                     view! { <Records s=s lang=lang/> }
                 }).collect_view())}
             </Suspense>
-            {(!plays.is_empty()).then(|| view! { <ScoreLater plays=plays sheets=sheets/> })}
-            <CampaignsBlock item=item.clone() sheets=sheets/>
+            {(!plays.is_empty()).then(|| view! { <ScoreLater plays=plays sheets=sheet_list/> })}
+            <CampaignsBlock item=item.clone() sheets=sheet_list/>
         </section>
     }
 }
@@ -417,7 +425,7 @@ fn Records(s: contracts::SheetStatsDto, lang: String) -> impl IntoView {
 #[component]
 fn ScoreLater(
     plays: Vec<PlayChoice>,
-    sheets: Resource<Result<Vec<contracts::SheetSummaryDto>, ServerFnError>>,
+    sheets: RwSignal<Vec<contracts::SheetSummaryDto>>,
 ) -> impl IntoView {
     let i18n = use_i18n();
     let play = RwSignal::new(String::new());
@@ -441,7 +449,8 @@ fn ScoreLater(
             value: String::new(),
             label: "-".into(),
         }];
-        if let Some(Ok(list)) = sheets.get() {
+        {
+            let list = sheets.get();
             v.extend(
                 list.into_iter()
                     .filter(|s| s.kind == "game")
@@ -544,12 +553,19 @@ fn ScoreLater(
 #[component]
 fn CampaignsBlock(
     item: String,
-    sheets: Resource<Result<Vec<contracts::SheetSummaryDto>, ServerFnError>>,
+    sheets: RwSignal<Vec<contracts::SheetSummaryDto>>,
 ) -> impl IntoView {
     let i18n = use_i18n();
     let i1 = item.clone();
     let campaigns = Resource::new(move || i1.clone(), api::item_campaigns);
-    let groups = Resource::new(|| (), |()| api::game_groups());
+    let groups = RwSignal::new(Vec::<contracts::GameGroupDto>::new());
+    Effect::new(move |_| {
+        leptos::task::spawn_local(async move {
+            if let Ok(list) = api::game_groups().await {
+                let _ = groups.try_set(list);
+            }
+        });
+    });
     let name = RwSignal::new(String::new());
     let sheet = RwSignal::new(String::new());
     let game_sheet = RwSignal::new(String::new());
@@ -565,7 +581,8 @@ fn CampaignsBlock(
                     value: String::new(),
                     label: "-".into(),
                 }];
-                if let Some(Ok(list)) = sheets.get() {
+                {
+                    let list = sheets.get();
                     v.extend(list.into_iter().filter(|s| s.kind == kind).map(|s| {
                         ui::SelectOption {
                             label: score_sheet::def::label(&s.name, &lang, &s.default_language)
@@ -582,7 +599,8 @@ fn CampaignsBlock(
             value: String::new(),
             label: "-".into(),
         }];
-        if let Some(Ok(list)) = groups.get() {
+        {
+            let list = groups.get();
             v.extend(list.into_iter().map(|g| ui::SelectOption {
                 label: g.name,
                 value: g.id,

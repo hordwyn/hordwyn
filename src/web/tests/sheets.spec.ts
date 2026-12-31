@@ -103,7 +103,7 @@ test("a sheet is built, scores a co-op play, counts on the Plays tab and reaches
   const records = page.getByTestId("ip-sheet-records");
   await expect(records).toContainText(`Records with Tile sheet ${n}`);
   await expect(records.getByRole("row").filter({ hasText: "Goals Red (best (highest))" })).toContainText("30");
-  await expect(records.getByRole("row").filter({ hasText: /^Total/ })).toContainText("149");
+  await expect(records.getByRole("row").filter({ hasText: "Total" }).filter({ hasNotText: "(" })).toContainText("149");
   await expect(page.getByTestId("ip-sheet-list")).toContainText(`Tile sheet ${n}`);
 
   // the linked person has her copy with the sheet and the stored total

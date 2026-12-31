@@ -819,7 +819,7 @@ fn BuilderForm(item: String, sheet: Option<SheetDto>) -> impl IntoView {
             </Show>
             <details class="grid gap-2" data-testid="sb-json-box">
                 <summary class="cursor-pointer text-sm font-medium" on:click=show_json>{t("sheet-builder-json")}</summary>
-                <textarea id="sb-json" rows="12" class=ui::cn(&[FIELD_CLASS, "min-h-40 font-mono text-xs"]) data-testid="sb-json"
+                <textarea id="sb-json" aria-label=t("sheet-builder-json") rows="12" class=ui::cn(&[FIELD_CLASS, "min-h-40 font-mono text-xs"]) data-testid="sb-json"
                     prop:value=move || json.get() on:input=move |ev| json.set(event_target_value(&ev))></textarea>
                 <div><Button r#type="button" variant=ButtonVariant::Outline attr:data-testid="sb-json-apply" on:click=apply_json>{t("sheet-builder-json-apply")}</Button></div>
             </details>
