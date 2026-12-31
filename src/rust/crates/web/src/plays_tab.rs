@@ -177,8 +177,8 @@ pub fn PlayStrip(totals: PlayTotalsDto, plays: u32) -> impl IntoView {
 pub fn PlaysTab(page: ItemPageDto) -> impl IntoView {
     let i18n = use_i18n();
     // score sheets are for board games (#28, design Q2)
-    let block =
-        (page.item.kind == "board_game").then(|| view! { <SheetsBlock page=page.clone()/> });
+    let block = (page.item.kind == "board_game")
+        .then(|| view! { <SheetsBlock page=page.clone()/> }.into_any());
     let rows = play_rows(&i18n, &page);
     let totals = page.play_totals.unwrap_or_default();
     let count = play_count(page.times, &totals);
@@ -363,13 +363,14 @@ pub fn SheetsBlock(page: ItemPageDto) -> impl IntoView {
             <Suspense fallback=|| ()>
                 {move || stats.get().map(|r| r.unwrap_or_default().into_iter().map(|s| {
                     let lang = lang2.clone();
-                    view! { <Records s=s lang=lang/> }
+                    view! { <Records s=s lang=lang/> }.into_any()
                 }).collect_view())}
             </Suspense>
-            {(!plays.is_empty()).then(|| view! { <ScoreLater plays=plays sheets=sheet_list/> })}
-            <CampaignsBlock item=item.clone() sheets=sheet_list/>
+            {(!plays.is_empty()).then(|| view! { <ScoreLater plays=plays sheets=sheet_list/> }.into_any())}
+            {view! { <CampaignsBlock item=item.clone() sheets=sheet_list/> }.into_any()}
         </section>
     }
+    .into_any()
 }
 
 #[component]
@@ -418,6 +419,7 @@ fn Records(s: contracts::SheetStatsDto, lang: String) -> impl IntoView {
             })}
         </div>
     }
+    .into_any()
 }
 
 /// "Score a logged play with a sheet" (S6): pick the play and the sheet, type the values;
@@ -545,6 +547,7 @@ fn ScoreLater(
             </div>
         </details>
     }
+    .into_any()
 }
 
 /// The person's campaigns of the game (part 2 of #28): each with its name, group and plays,
@@ -678,6 +681,7 @@ fn CampaignsBlock(
             </details>
         </section>
     }
+    .into_any()
 }
 
 #[cfg(test)]
