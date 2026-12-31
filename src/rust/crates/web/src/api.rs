@@ -777,3 +777,135 @@ mod tests {
         assert_eq!(error_code(&odd), "too_many_attempts");
     }
 }
+
+// ---------------------------------------------------------------- score sheets (#28)
+
+/// The sheets of a game that are not removed.
+#[server(prefix = "/_fn")]
+pub async fn item_sheets(
+    item_id: String,
+) -> Result<Vec<contracts::SheetSummaryDto>, ServerFnError> {
+    let b = server::backend()?;
+    let t = server::require_token(b.as_ref()).await?;
+    b.item_sheets(&t, &item_id).await.map_err(server::code)
+}
+
+/// A sheet with its current version, or `version`.
+#[server(prefix = "/_fn")]
+pub async fn score_sheet(
+    id: String,
+    version: Option<u32>,
+) -> Result<contracts::SheetDto, ServerFnError> {
+    let b = server::backend()?;
+    let t = server::require_token(b.as_ref()).await?;
+    b.score_sheet(&t, &id, version).await.map_err(server::code)
+}
+
+/// Make a sheet (`body.item_id`), or save a change of sheet `id`.
+#[server(prefix = "/_fn", input = Json)]
+pub async fn save_sheet(
+    id: Option<String>,
+    body: contracts::SaveSheetDto,
+) -> Result<contracts::SheetDto, ServerFnError> {
+    let b = server::backend()?;
+    let t = server::require_token(b.as_ref()).await?;
+    match id {
+        Some(id) => b.change_sheet(&t, &id, body).await,
+        None => b.create_sheet(&t, body).await,
+    }
+    .map_err(server::code)
+}
+
+/// "Make my own version" of a sheet.
+#[server(prefix = "/_fn")]
+pub async fn copy_sheet(id: String, cc0: bool) -> Result<contracts::SheetDto, ServerFnError> {
+    let b = server::backend()?;
+    let t = server::require_token(b.as_ref()).await?;
+    b.copy_sheet(&t, &id, cc0).await.map_err(server::code)
+}
+
+/// Remove a sheet from the lists, or show it again.
+#[server(prefix = "/_fn")]
+pub async fn remove_sheet(id: String, removed: bool) -> Result<contracts::SheetDto, ServerFnError> {
+    let b = server::backend()?;
+    let t = server::require_token(b.as_ref()).await?;
+    b.remove_sheet(&t, &id, removed).await.map_err(server::code)
+}
+
+/// Import a sheet file.
+#[server(prefix = "/_fn", input = Json)]
+pub async fn import_sheet(
+    body: contracts::ImportSheetDto,
+) -> Result<contracts::SheetDto, ServerFnError> {
+    let b = server::backend()?;
+    let t = server::require_token(b.as_ref()).await?;
+    b.import_sheet(&t, body).await.map_err(server::code)
+}
+
+/// Score a logged play with a sheet (its totals replace the plain scores).
+#[server(prefix = "/_fn", input = Json)]
+pub async fn score_play(
+    session_id: String,
+    body: contracts::ScorePlayDto,
+) -> Result<(), ServerFnError> {
+    let b = server::backend()?;
+    let t = server::require_token(b.as_ref()).await?;
+    b.score_play(&t, &session_id, body)
+        .await
+        .map_err(server::code)
+}
+
+/// The stats per category of a game's sheets over the caller's plays.
+#[server(prefix = "/_fn")]
+pub async fn sheet_stats(item_id: String) -> Result<Vec<contracts::SheetStatsDto>, ServerFnError> {
+    let b = server::backend()?;
+    let t = server::require_token(b.as_ref()).await?;
+    b.sheet_stats(&t, &item_id).await.map_err(server::code)
+}
+
+// ---------------------------------------------------------------- campaigns (#28, part 2)
+
+/// The caller's campaigns of a game.
+#[server(prefix = "/_fn")]
+pub async fn item_campaigns(item_id: String) -> Result<Vec<contracts::CampaignDto>, ServerFnError> {
+    let b = server::backend()?;
+    let t = server::require_token(b.as_ref()).await?;
+    b.item_campaigns(&t, &item_id).await.map_err(server::code)
+}
+
+/// A campaign with its state.
+#[server(prefix = "/_fn")]
+pub async fn campaign(id: String) -> Result<contracts::CampaignDto, ServerFnError> {
+    let b = server::backend()?;
+    let t = server::require_token(b.as_ref()).await?;
+    b.campaign(&t, &id).await.map_err(server::code)
+}
+
+/// Start a campaign.
+#[server(prefix = "/_fn", input = Json)]
+pub async fn create_campaign(
+    body: contracts::NewCampaignDto,
+) -> Result<contracts::CampaignDto, ServerFnError> {
+    let b = server::backend()?;
+    let t = server::require_token(b.as_ref()).await?;
+    b.create_campaign(&t, body).await.map_err(server::code)
+}
+
+/// A step placed or taken back, an achievement ticked by hand, the end date.
+#[server(prefix = "/_fn", input = Json)]
+pub async fn change_campaign(
+    id: String,
+    body: contracts::CampaignChangeDto,
+) -> Result<contracts::CampaignDto, ServerFnError> {
+    let b = server::backend()?;
+    let t = server::require_token(b.as_ref()).await?;
+    b.change_campaign(&t, &id, body).await.map_err(server::code)
+}
+
+/// Delete a campaign (its plays stay).
+#[server(prefix = "/_fn")]
+pub async fn delete_campaign(id: String) -> Result<(), ServerFnError> {
+    let b = server::backend()?;
+    let t = server::require_token(b.as_ref()).await?;
+    b.delete_campaign(&t, &id).await.map_err(server::code)
+}

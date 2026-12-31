@@ -29,6 +29,7 @@ use domain::user::User;
 #[derive(Default)]
 pub struct State {
     pub score_sheets: HashMap<domain::ids::ScoreSheetId, domain::sheet::ScoreSheet>,
+    pub campaigns: HashMap<domain::ids::CampaignId, domain::sheet::Campaign>,
     pub sheet_versions:
         std::collections::BTreeMap<(domain::ids::ScoreSheetId, u32), domain::sheet::SheetVersion>,
     pub users: HashMap<UserId, User>,
@@ -2026,6 +2027,35 @@ impl app::ports::SheetRepo for MemStore {
         if let Some(v) = self.state().sheet_versions.get_mut(&(id, version)) {
             v.used = true;
         }
+        Ok(())
+    }
+
+    async fn campaign(
+        &self,
+        id: domain::ids::CampaignId,
+    ) -> RepoResult<Option<domain::sheet::Campaign>> {
+        Ok(self.state().campaigns.get(&id).cloned())
+    }
+
+    async fn campaigns_of(&self, owner: UserId) -> RepoResult<Vec<domain::sheet::Campaign>> {
+        let mut v: Vec<_> = self
+            .state()
+            .campaigns
+            .values()
+            .filter(|c| c.owner == owner)
+            .cloned()
+            .collect();
+        v.sort_by_key(|c| (c.created_at, c.id));
+        Ok(v)
+    }
+
+    async fn put_campaign(&self, c: &domain::sheet::Campaign) -> RepoResult<()> {
+        self.state().campaigns.insert(c.id, c.clone());
+        Ok(())
+    }
+
+    async fn delete_campaign(&self, id: domain::ids::CampaignId) -> RepoResult<()> {
+        self.state().campaigns.remove(&id);
         Ok(())
     }
 }

@@ -76,6 +76,8 @@ pub struct ItemPlay {
     pub session_id: SessionId,
     pub play: ActivityPlay,
     pub participants: Vec<ActivityPerson>,
+    /// The score sheet the play was scored with (#28).
+    pub sheet: Option<domain::sheet::SessionSheet>,
 }
 
 /// The item page reads at most this many plays (the newest); older session rows of its
@@ -761,6 +763,7 @@ impl App {
                 session_id: s.id,
                 play: play_of(s),
                 participants: people_of(&ctx, s),
+                sheet: s.sheet.clone(),
             })
             .collect())
     }

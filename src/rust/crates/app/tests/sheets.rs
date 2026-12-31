@@ -34,8 +34,8 @@ fn round() -> Inputs {
         ("flags_red", "12"),
         ("flags_yellow", "9"),
         ("flags_green", "6"),
-        ("flags_blue", "14"),
-        ("flags_grey", "10"),
+        ("longest_blue", "14"),
+        ("longest_grey", "10"),
     ] {
         table.insert(k.into(), Value::Number(n(v)));
     }

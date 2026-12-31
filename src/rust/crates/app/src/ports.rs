@@ -743,6 +743,15 @@ pub trait SheetRepo: Send + Sync {
     async fn update_sheet(&self, sheet: &domain::sheet::ScoreSheet) -> RepoResult<()>;
     /// A play used the version: frozen for good.
     async fn mark_used(&self, id: domain::ids::ScoreSheetId, version: u32) -> RepoResult<()>;
+    async fn campaign(
+        &self,
+        id: domain::ids::CampaignId,
+    ) -> RepoResult<Option<domain::sheet::Campaign>>;
+    /// The campaigns of `owner`, oldest first.
+    async fn campaigns_of(&self, owner: UserId) -> RepoResult<Vec<domain::sheet::Campaign>>;
+    /// Insert or replace a campaign.
+    async fn put_campaign(&self, c: &domain::sheet::Campaign) -> RepoResult<()>;
+    async fn delete_campaign(&self, id: domain::ids::CampaignId) -> RepoResult<()>;
 }
 
 #[async_trait]

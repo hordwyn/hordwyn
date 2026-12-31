@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO campaigns (id, owner_id, sheet_id, sheet_version, game_sheet_id,\n                                    game_group_id, name, started_on, ended_on, placements, ticked,\n                                    created_at, updated_at)\n             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)\n             ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, ended_on = EXCLUDED.ended_on,\n                 placements = EXCLUDED.placements, ticked = EXCLUDED.ticked,\n                 updated_at = EXCLUDED.updated_at",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Int4",
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Date",
+        "Date",
+        "Jsonb",
+        "Jsonb",
+        "Timestamptz",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6b5ce5cb6f2ee08ba560b31a6177dca0abe9114dc86165953e7c6e08b53b97fb"
+}

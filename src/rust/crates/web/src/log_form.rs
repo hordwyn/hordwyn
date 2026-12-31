@@ -382,6 +382,7 @@ impl PlayForm {
             coop: self.coop.then(|| self.coop_result.as_str().to_string()),
             client_op_id: Some(op),
             game_group_id: trimmed(&self.group),
+            sheet: None,
         })
     }
 }

@@ -2,8 +2,8 @@
 
 use app::ports::{RepoError, SheetRepo};
 use async_trait::async_trait;
-use domain::ids::{ItemId, ScoreSheetId, UserId};
-use domain::sheet::{ScoreSheet, SheetKind, SheetVersion};
+use domain::ids::{CampaignId, GameGroupId, ItemId, ScoreSheetId, UserId};
+use domain::sheet::{Campaign, ScoreSheet, SheetKind, SheetVersion};
 
 use crate::conv::{corrupt, json, to_json};
 use crate::{PgStore, Res, be};
@@ -218,4 +218,98 @@ impl SheetRepo for PgStore {
         .map_err(be)?;
         Ok(())
     }
+
+    async fn campaign(&self, id: CampaignId) -> Res<Option<Campaign>> {
+        sqlx::query_as!(CampaignRow, "SELECT * FROM campaigns WHERE id = $1", id.0)
+            .fetch_optional(&self.pool)
+            .await
+            .map_err(be)?
+            .map(campaign)
+            .transpose()
+    }
+
+    async fn campaigns_of(&self, owner: UserId) -> Res<Vec<Campaign>> {
+        sqlx::query_as!(
+            CampaignRow,
+            "SELECT * FROM campaigns WHERE owner_id = $1 ORDER BY created_at, id",
+            owner.0
+        )
+        .fetch_all(&self.pool)
+        .await
+        .map_err(be)?
+        .into_iter()
+        .map(campaign)
+        .collect()
+    }
+
+    async fn put_campaign(&self, c: &Campaign) -> Res<()> {
+        sqlx::query!(
+            "INSERT INTO campaigns (id, owner_id, sheet_id, sheet_version, game_sheet_id,
+                                    game_group_id, name, started_on, ended_on, placements, ticked,
+                                    created_at, updated_at)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+             ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, ended_on = EXCLUDED.ended_on,
+                 placements = EXCLUDED.placements, ticked = EXCLUDED.ticked,
+                 updated_at = EXCLUDED.updated_at",
+            c.id.0,
+            c.owner.0,
+            c.sheet_id.0,
+            i(c.sheet_version)?,
+            c.game_sheet_id.0,
+            c.game_group_id.0,
+            c.name,
+            c.started_on,
+            c.ended_on,
+            to_json(&c.placements)?,
+            to_json(&c.ticked)?,
+            c.created_at,
+            c.updated_at
+        )
+        .execute(&self.pool)
+        .await
+        .map_err(be)?;
+        Ok(())
+    }
+
+    async fn delete_campaign(&self, id: CampaignId) -> Res<()> {
+        sqlx::query!("DELETE FROM campaigns WHERE id = $1", id.0)
+            .execute(&self.pool)
+            .await
+            .map_err(be)?;
+        Ok(())
+    }
+}
+
+struct CampaignRow {
+    id: uuid::Uuid,
+    owner_id: uuid::Uuid,
+    sheet_id: uuid::Uuid,
+    sheet_version: i32,
+    game_sheet_id: uuid::Uuid,
+    game_group_id: uuid::Uuid,
+    name: String,
+    started_on: chrono::NaiveDate,
+    ended_on: Option<chrono::NaiveDate>,
+    placements: serde_json::Value,
+    ticked: serde_json::Value,
+    created_at: chrono::DateTime<chrono::Utc>,
+    updated_at: chrono::DateTime<chrono::Utc>,
+}
+
+fn campaign(r: CampaignRow) -> Result<Campaign, RepoError> {
+    Ok(Campaign {
+        id: CampaignId(r.id),
+        owner: UserId(r.owner_id),
+        sheet_id: ScoreSheetId(r.sheet_id),
+        sheet_version: u(r.sheet_version)?,
+        game_sheet_id: ScoreSheetId(r.game_sheet_id),
+        game_group_id: GameGroupId(r.game_group_id),
+        name: r.name,
+        started_on: r.started_on,
+        ended_on: r.ended_on,
+        placements: json("campaign placements", r.placements)?,
+        ticked: json("campaign ticks", r.ticked)?,
+        created_at: r.created_at,
+        updated_at: r.updated_at,
+    })
 }

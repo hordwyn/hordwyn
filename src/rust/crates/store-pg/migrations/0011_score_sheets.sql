@@ -1,5 +1,5 @@
--- 1.2.0: score sheets (issue #28, DEC-952, design docs/design/score-sheets-1.2.md section 7,
--- DEC-979). Additive: two new tables and three nullable columns on `sessions`.
+-- 1.2.0: score sheets and campaigns (issue #28, DEC-952, design docs/design/score-sheets-1.2.md sections 7 and 11,
+-- DEC-979, DEC-983). Additive: three new tables and three nullable columns on `sessions`.
 
 -- A sheet, shared with every member of the instance; the maker and admins change it. Kept
 -- when its maker leaves (owner NULL). A sheet keeps its game: the clean-up of unreferenced
@@ -50,3 +50,26 @@ ALTER TABLE sessions
   ADD CONSTRAINT sessions_sheet_check CHECK (
     (sheet_id IS NULL) = (sheet_version IS NULL) AND (sheet_id IS NULL) = (sheet_values IS NULL));
 CREATE INDEX sessions_sheet ON sessions(sheet_id) WHERE sheet_id IS NOT NULL;
+
+-- A campaign (part 2): one game group of its owner follows a campaign sheet's version over
+-- the plays of a per-game sheet. Its state is computed from those plays when it is read;
+-- only the steps placed per play and the achievements ticked by hand are kept here.
+CREATE TABLE campaigns (
+  id uuid PRIMARY KEY,
+  owner_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  sheet_id uuid NOT NULL,
+  sheet_version int NOT NULL,
+  game_sheet_id uuid NOT NULL REFERENCES score_sheets(id),
+  game_group_id uuid NOT NULL REFERENCES game_groups(id),
+  name text NOT NULL,
+  started_on date NOT NULL,
+  ended_on date CHECK (ended_on IS NULL OR ended_on >= started_on),
+  -- {"<session id>": [{"path": 0, "step": 1}, ...]}: the steps placed per play
+  placements jsonb NOT NULL DEFAULT '{}',
+  -- {"<checklist item>": <plays logged when it was ticked by hand>}
+  ticked jsonb NOT NULL DEFAULT '{}',
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  FOREIGN KEY (sheet_id, sheet_version) REFERENCES score_sheet_versions(sheet_id, version)
+);
+CREATE INDEX campaigns_owner ON campaigns(owner_id);

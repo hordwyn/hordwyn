@@ -423,7 +423,7 @@ pub(crate) fn ImportList() -> impl IntoView {
 }
 
 /// Read the chosen file as text and send it (browser only).
-fn read_file(input: NodeRef<leptos::html::Input>, send: Action<String, ()>) {
+pub(crate) fn read_file(input: NodeRef<leptos::html::Input>, send: Action<String, ()>) {
     #[cfg(feature = "hydrate")]
     {
         let Some(el) = input.get_untracked() else {

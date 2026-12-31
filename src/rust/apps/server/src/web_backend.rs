@@ -623,4 +623,139 @@ impl Backend for WebBackend {
         let a = self.actor(token).await?;
         api::goals::game_groups(&self.0, a).await.map_err(err)
     }
+
+    async fn item_sheets(
+        &self,
+        token: &str,
+        item_id: &str,
+    ) -> BResult<Vec<contracts::SheetSummaryDto>> {
+        let a = self.actor(token).await?;
+        api::sheets::item_sheets(&self.0, a, item_id)
+            .await
+            .map_err(err)
+    }
+
+    async fn score_sheet(
+        &self,
+        token: &str,
+        id: &str,
+        version: Option<u32>,
+    ) -> BResult<contracts::SheetDto> {
+        let a = self.actor(token).await?;
+        api::sheets::get(&self.0, a, id, version).await.map_err(err)
+    }
+
+    async fn create_sheet(
+        &self,
+        token: &str,
+        b: contracts::SaveSheetDto,
+    ) -> BResult<contracts::SheetDto> {
+        let a = self.actor(token).await?;
+        api::sheets::create(&self.0, a, b).await.map_err(err)
+    }
+
+    async fn change_sheet(
+        &self,
+        token: &str,
+        id: &str,
+        b: contracts::SaveSheetDto,
+    ) -> BResult<contracts::SheetDto> {
+        let a = self.actor(token).await?;
+        api::sheets::change(&self.0, a, id, b).await.map_err(err)
+    }
+
+    async fn copy_sheet(&self, token: &str, id: &str, cc0: bool) -> BResult<contracts::SheetDto> {
+        let a = self.actor(token).await?;
+        api::sheets::copy(&self.0, a, id, contracts::CopySheetDto { cc0 })
+            .await
+            .map_err(err)
+    }
+
+    async fn remove_sheet(
+        &self,
+        token: &str,
+        id: &str,
+        removed: bool,
+    ) -> BResult<contracts::SheetDto> {
+        let a = self.actor(token).await?;
+        api::sheets::remove(&self.0, a, id, removed)
+            .await
+            .map_err(err)
+    }
+
+    async fn import_sheet(
+        &self,
+        token: &str,
+        b: contracts::ImportSheetDto,
+    ) -> BResult<contracts::SheetDto> {
+        let a = self.actor(token).await?;
+        api::sheets::import(&self.0, a, b).await.map_err(err)
+    }
+
+    async fn score_play(
+        &self,
+        token: &str,
+        session_id: &str,
+        b: contracts::ScorePlayDto,
+    ) -> BResult<()> {
+        let a = self.actor(token).await?;
+        api::sheets::score_play(&self.0, a, session_id, b)
+            .await
+            .map_err(err)
+    }
+
+    async fn sheet_stats(
+        &self,
+        token: &str,
+        item_id: &str,
+    ) -> BResult<Vec<contracts::SheetStatsDto>> {
+        let a = self.actor(token).await?;
+        api::sheets::stats(&self.0, a, item_id).await.map_err(err)
+    }
+
+    async fn item_campaigns(
+        &self,
+        token: &str,
+        item_id: &str,
+    ) -> BResult<Vec<contracts::CampaignDto>> {
+        let a = self.actor(token).await?;
+        api::sheets::item_campaigns(&self.0, a, item_id)
+            .await
+            .map_err(err)
+    }
+
+    async fn campaign(&self, token: &str, id: &str) -> BResult<contracts::CampaignDto> {
+        let a = self.actor(token).await?;
+        api::sheets::campaign(&self.0, a, id).await.map_err(err)
+    }
+
+    async fn create_campaign(
+        &self,
+        token: &str,
+        b: contracts::NewCampaignDto,
+    ) -> BResult<contracts::CampaignDto> {
+        let a = self.actor(token).await?;
+        api::sheets::create_campaign(&self.0, a, b)
+            .await
+            .map_err(err)
+    }
+
+    async fn change_campaign(
+        &self,
+        token: &str,
+        id: &str,
+        b: contracts::CampaignChangeDto,
+    ) -> BResult<contracts::CampaignDto> {
+        let a = self.actor(token).await?;
+        api::sheets::change_campaign(&self.0, a, id, b)
+            .await
+            .map_err(err)
+    }
+
+    async fn delete_campaign(&self, token: &str, id: &str) -> BResult<()> {
+        let a = self.actor(token).await?;
+        api::sheets::delete_campaign(&self.0, a, id)
+            .await
+            .map_err(err)
+    }
 }

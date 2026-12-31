@@ -6921,6 +6921,7 @@ dependencies = [
  "leptos_axum",
  "leptos_meta",
  "leptos_router",
+ "score-sheet",
  "send_wrapper",
  "serde",
  "serde_json",

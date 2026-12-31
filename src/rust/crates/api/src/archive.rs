@@ -12,7 +12,8 @@ use domain::time::WireTime as _;
 use domain::user::Actor;
 use importers::archive::{
     Archive, ArchiveGoal, ArchiveList, ArchiveListItem, ArchivePerson, ArchivePlayer,
-    ArchiveReview, ArchiveSession, EntryExtras,
+    ArchiveReview, ArchiveSession, ArchiveSessionSheet, ArchiveSheet, ArchiveSheetVersion,
+    EntryExtras,
 };
 
 use crate::ApiState;
@@ -69,12 +70,15 @@ pub(crate) async fn collect(
         })
         .collect();
     goals.sort_by(|x, y| (x.year, &x.group, &x.metric).cmp(&(y.year, &y.group, &y.metric)));
+    let sessions = sessions(s, a, rows, &entry_of).await?;
+    let sheets = sheets_of(s, &sessions, &entry_of).await?;
     Ok(Archive {
         entries: entries(s, a, &library).await?,
         people,
         goals,
         lists: lists(s, a, &entry_of).await?,
-        sessions: sessions(s, a, rows, &entry_of).await?,
+        sheets,
+        sessions,
     })
 }
 
@@ -249,7 +253,79 @@ async fn sessions(
                 .filter(|p| !matches!(p, Progress::Session { .. }))
                 .and_then(|p| serde_json::to_value(p).ok()),
             event,
-            sheet: None,
+            sheet: session.sheet.as_ref().map(|x| {
+                // players by their position in `players`
+                let at = |k: &str| {
+                    session
+                        .participants
+                        .iter()
+                        .position(|p| p.companion_id.0.to_string() == k)
+                        .map(|n| n.to_string())
+                };
+                let (inputs, scored) = domain::sheet::rekey(&x.inputs, &x.scored, at);
+                serde_json::to_value(ArchiveSessionSheet {
+                    sheet: x.sheet_id.0.to_string(),
+                    version: x.version,
+                    inputs: serde_json::to_value(inputs).unwrap_or_default(),
+                    scored: serde_json::to_value(scored).unwrap_or_default(),
+                })
+                .unwrap_or_default()
+            }),
+        });
+    }
+    Ok(out)
+}
+
+/// The score sheets the sessions used (#28, DEC-982), with the versions used, each sheet
+/// once, before the sessions in the file.
+async fn sheets_of(
+    s: &ApiState,
+    sessions: &[ArchiveSession],
+    entry_of: &HashMap<ItemId, String>,
+) -> ApiResult<Vec<ArchiveSheet>> {
+    let mut used: std::collections::BTreeMap<String, std::collections::BTreeSet<u32>> =
+        std::collections::BTreeMap::new();
+    for x in sessions.iter().filter_map(|x| x.sheet.as_ref()) {
+        if let Ok(v) = serde_json::from_value::<ArchiveSessionSheet>(x.clone()) {
+            used.entry(v.sheet).or_default().insert(v.version);
+        }
+    }
+    let mut out = Vec::new();
+    for (id, versions) in used {
+        let Ok(uuid) = uuid::Uuid::parse_str(&id) else {
+            continue;
+        };
+        let sheet_id = domain::ids::ScoreSheetId(uuid);
+        let repos = &s.app.repos;
+        let Some(sheet) = repos
+            .sheets
+            .sheet(sheet_id)
+            .await
+            .map_err(app::AppError::from)?
+        else {
+            continue;
+        };
+        let Some(entry) = entry_of.get(&sheet.item_id) else {
+            continue;
+        };
+        let mut list = Vec::new();
+        for v in versions {
+            if let Some(x) = repos
+                .sheets
+                .version(sheet_id, v)
+                .await
+                .map_err(app::AppError::from)?
+            {
+                list.push(ArchiveSheetVersion {
+                    version: v,
+                    definition: serde_json::to_value(&x.definition).unwrap_or_default(),
+                });
+            }
+        }
+        out.push(ArchiveSheet {
+            id,
+            entry: entry.clone(),
+            versions: list,
         });
     }
     Ok(out)

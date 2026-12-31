@@ -135,8 +135,23 @@ impl Importer {
                 return;
             }
         };
+        // the score sheets first: the sessions name them (#28)
+        let mut sheets: HashMap<String, domain::ids::ScoreSheetId> = HashMap::new();
+        for x in &a.sheets {
+            match self.restore_sheet(actor, r, x).await {
+                Ok(Some(id)) => {
+                    sheets.insert(x.id.clone(), id);
+                }
+                Ok(None) => {}
+                Err(e) => note(
+                    r,
+                    Some(x.entry.clone()),
+                    format!("score sheet {}: {e}", x.id),
+                ),
+            }
+        }
         for s in &a.sessions {
-            match self.session(actor, r, s, (me, &people)).await {
+            match self.session(actor, r, s, (me, &people), &sheets).await {
                 Ok(Some(true)) => rep.sessions += 1,
                 Ok(Some(false)) => rep.sessions_existing += 1,
                 Ok(None) => rep.sessions_skipped += 1,
@@ -299,12 +314,15 @@ impl Importer {
         r: &ImportRecord,
         s: &ArchiveSession,
         (me, people): (CompanionId, &HashMap<String, CompanionId>),
+        sheets: &HashMap<String, domain::ids::ScoreSheetId>,
     ) -> Result<Option<bool>, ImportError> {
         let Some(item_id) = self.entry_item(r, &s.entry).await? else {
             return Ok(None);
         };
         let mut participants: Vec<Participant> = Vec::new();
-        for p in &s.players {
+        // a player's position in the file to their People entry (for the sheet values)
+        let mut at: HashMap<String, String> = HashMap::new();
+        for (n, p) in s.players.iter().enumerate() {
             let id = if p.me {
                 Some(me)
             } else {
@@ -317,6 +335,7 @@ impl Importer {
             if participants.iter().any(|x| x.companion_id == id) {
                 continue;
             }
+            at.insert(n.to_string(), id.0.to_string());
             participants.push(Participant {
                 score: p.score,
                 winner: p.winner,
@@ -362,7 +381,13 @@ impl Importer {
         let key = session_key(r.user_id, &r.format, &s.id);
         Ok(Some(
             self.app
-                .import_session(actor, key, new, view.as_ref())
+                .import_session(
+                    actor,
+                    key,
+                    new,
+                    view.as_ref(),
+                    session_sheet(s, &at, sheets),
+                )
                 .await?,
         ))
     }
@@ -374,4 +399,52 @@ fn note(r: &mut ImportRecord, source_id: Option<String>, message: String) {
         source_id,
         message,
     });
+}
+
+/// The sheet of an archive session with its players keyed by their People entries; `None`
+/// when the session has none or it cannot be read.
+fn session_sheet(
+    s: &ArchiveSession,
+    at: &HashMap<String, String>,
+    sheets: &HashMap<String, domain::ids::ScoreSheetId>,
+) -> Option<domain::sheet::SessionSheet> {
+    let x: crate::archive::ArchiveSessionSheet = serde_json::from_value(s.sheet.clone()?).ok()?;
+    let inputs: domain::sheet::Inputs = serde_json::from_value(x.inputs).ok()?;
+    let scored: domain::sheet::Scored = serde_json::from_value(x.scored).ok()?;
+    let (inputs, scored) = domain::sheet::rekey(&inputs, &scored, |k| at.get(k).cloned());
+    Some(domain::sheet::SessionSheet {
+        // the sheet as the import restored it (its id may be derived, DEC-982)
+        sheet_id: *sheets.get(&x.sheet)?,
+        version: x.version,
+        inputs,
+        scored,
+    })
+}
+
+impl Importer {
+    /// A score sheet of the archive (#28): made or completed through the app.
+    async fn restore_sheet(
+        &self,
+        actor: Actor,
+        r: &ImportRecord,
+        x: &crate::archive::ArchiveSheet,
+    ) -> Result<Option<domain::ids::ScoreSheetId>, ImportError> {
+        let Some(item_id) = self.entry_item(r, &x.entry).await? else {
+            return Ok(None);
+        };
+        let Ok(id) = uuid::Uuid::parse_str(&x.id) else {
+            return Ok(None);
+        };
+        let mut versions = Vec::new();
+        for v in &x.versions {
+            if let Ok(d) = serde_json::from_value(v.definition.clone()) {
+                versions.push((v.version, d));
+            }
+        }
+        Ok(Some(
+            self.app
+                .restore_sheet(actor, item_id, domain::ids::ScoreSheetId(id), versions)
+                .await?,
+        ))
+    }
 }

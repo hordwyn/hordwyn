@@ -34,6 +34,7 @@ pub mod podcast_sync;
 pub mod request_meta;
 mod routes;
 pub mod sharing;
+pub mod sheets;
 mod sso_routes;
 pub mod sync;
 pub mod usage;

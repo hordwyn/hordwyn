@@ -260,6 +260,33 @@ async fn fill(t: &T, a: Actor) {
     play.duration_minutes = Some(45);
     play.location = Some("Kitchen".into());
     play.notes = Some("close game".into());
+    // scored with a score sheet (#28, DEC-982): the archive carries the sheet and its values
+    let sheet: domain::sheet::SheetDef = serde_json::from_value(json!({
+        "default_language": "en",
+        "name": {"en": "Archive sheet"},
+        "fields": [{"key": "score", "label": {"en": "Points"}, "type": "number", "stat": "max"}]
+    }))
+    .unwrap();
+    let sheet = app
+        .create_sheet(a, game.id, sheet, None, true)
+        .await
+        .unwrap();
+    let me = app.user(a.user_id).await.unwrap().self_companion;
+    let mut inputs = domain::sheet::Inputs::default();
+    for (who, v) in [(me, "41"), (ben.id, "33.5")] {
+        inputs.players.insert(
+            who.0.to_string(),
+            domain::sheet::Values::from([(
+                "score".to_string(),
+                domain::sheet::Value::Number(domain::sheet::Num::parse(v).unwrap()),
+            )]),
+        );
+    }
+    play.sheet = Some(app::SheetInput {
+        sheet_id: sheet.id,
+        version: 1,
+        inputs,
+    });
     app.log_play(a, play).await.unwrap();
     app.set_goal(
         a,
@@ -335,6 +362,10 @@ fn normalised(file: &str) -> Value {
         if let Some(Value::Object(e)) = o.get_mut("edition") {
             e.remove("id");
         }
+        // a sheet restored for another person's item of the same title has an id of its own
+        if let Some(Value::Object(sh)) = o.get_mut("sheet") {
+            sh.remove("sheet");
+        }
         if let Some(e) = o.remove("entry") {
             o.insert("entry".into(), json!(titles[e.as_str().unwrap()]));
         }
@@ -369,7 +400,7 @@ async fn the_archive_comes_back_the_same_in_an_empty_account_and_a_second_import
         file.starts_with("{\"format\":\"library-export\",\"version\":2}\n"),
         "{file}"
     );
-    for record in ["person", "goal", "list", "session"] {
+    for record in ["person", "goal", "list", "session", "score_sheet"] {
         assert!(
             file.contains(&format!("\"record\":\"{record}\"")),
             "{record}: {file}"

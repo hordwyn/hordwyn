@@ -301,6 +301,9 @@ pub struct ItemPlayDto {
     pub session_id: String,
     pub play: ActivityPlayDto,
     pub participants: Vec<ActivityPersonDto>,
+    /// The score sheet the play was scored with (#28).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sheet: Option<crate::sheets::PlaySheetDto>,
 }
 
 /// One activity row (a sentence in the UI).
@@ -528,6 +531,8 @@ pub struct NewPlayDto {
     pub client_op_id: Option<String>,
     /// Logged as this game group of the caller.
     pub game_group_id: Option<String>,
+    /// Scored with a score sheet (#28): the server computes the totals and winners.
+    pub sheet: Option<crate::sheets::SheetInputDto>,
 }
 
 /// Body of `POST /library/bulk` (design.md 3.5 bulk bar, WP4-3): one operation on up to 500

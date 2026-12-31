@@ -27,6 +27,8 @@ pub mod auth_redirect;
 #[cfg(feature = "ssr")]
 pub mod backend;
 mod bulk;
+mod campaign;
+mod campaign_builder;
 pub mod charts;
 mod connections;
 mod editions;
@@ -76,6 +78,8 @@ mod settings;
 mod setup;
 pub mod setup_state;
 mod sharing;
+mod sheet_builder;
+pub mod sheet_entry;
 mod shell;
 mod sign_in;
 mod sign_out;

@@ -392,3 +392,32 @@ pub fn score(def: &SheetDef, inputs: &Inputs, players: &[String]) -> Result<Scor
 pub fn coop_won(def: &SheetDef, s: &Scored) -> Option<bool> {
     def.result.coop_won_at.map(|at| s.table.total >= at)
 }
+
+/// The same values and result with the players keyed anew by `to` (People entries of another
+/// log, or positions in a file); a player `to` answers `None` for is left out.
+#[must_use]
+pub fn rekey(
+    inputs: &Inputs,
+    scored: &Scored,
+    to: impl Fn(&str) -> Option<String>,
+) -> (Inputs, Scored) {
+    let mut i = inputs.clone();
+    i.players = inputs
+        .players
+        .iter()
+        .filter_map(|(k, v)| Some((to(k)?, v.clone())))
+        .collect();
+    let mut s = scored.clone();
+    s.players = scored
+        .players
+        .iter()
+        .filter_map(|(k, v)| Some((to(k)?, v.clone())))
+        .collect();
+    s.totals = scored
+        .totals
+        .iter()
+        .filter_map(|(k, v)| Some((to(k)?, *v)))
+        .collect();
+    s.winners = scored.winners.iter().filter_map(|k| to(k)).collect();
+    (i, s)
+}

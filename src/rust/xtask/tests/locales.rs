@@ -52,6 +52,11 @@ fn every_catalogue_has_the_same_keys_and_variables_in_every_locale() {
 /// `kind-{kind}`): they count as used. Each family is listed here on purpose, so a new
 /// dynamic family is a visible decision.
 const WEB_FAMILIES: &[&str] = &[
+    // score sheets (#28): the codes of the scoring, the formulas, the definition and the stats
+    "sheet-error-",
+    "sheet-formula-",
+    "sheet-def-",
+    "sheet-stat-",
     "auth-error-",
     "kind-",
     "status-",

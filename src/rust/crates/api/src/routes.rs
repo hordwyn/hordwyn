@@ -71,6 +71,7 @@ pub fn router(state: ApiState) -> axum::Router {
         .merge(gpodder)
 }
 
+#[allow(clippy::too_many_lines)] // one route list
 fn rest_router(state: ApiState) -> axum::Router {
     let title = state.naming.api_title.clone();
     let (router, mut doc) = OpenApiRouter::with_openapi(ApiDoc::openapi())
@@ -151,6 +152,8 @@ fn rest_router(state: ApiState) -> axum::Router {
         .merge(crate::sso_routes::routes())
         .merge(crate::usage_routes::routes())
         .merge(crate::access_tokens::routes())
+        .merge(crate::sheets::routes())
+        .merge(crate::sheets::campaign_routes())
         // JSON bodies are small (G2-10); only file imports may be large (the upload quota
         // limits what is kept)
         .layer(axum::extract::DefaultBodyLimit::max(JSON_BODY_LIMIT))

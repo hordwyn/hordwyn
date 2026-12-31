@@ -152,6 +152,28 @@ Every change that is merged after v1 adds its line under "Unreleased" in the sam
   into the players' scores and the winners by the sheet's rule, so the win rate and the
   Plays tab keep working. A version a play used is frozen; a change becomes the next
   version. Migration 0011.
+- Score sheets in the app (#28, DEC-981, DEC-982): the builder (`/sheets/new?item=`,
+  `/sheets/{id}`) with rows, columns, modules, fields, labels per language, the sheet as JSON
+  and a live preview; "Score sheet" in the play dialog of a board game; on the Plays tab the
+  game's sheets, "Records with ..." per sheet (best and average per field, per game group) and
+  "Score a logged play with a sheet" (its totals replace the plain scores after a confirm).
+  Plays copied to linked people carry the sheet, their own values and the stored totals. The
+  sheet file (`score-sheet` version 1, CC0) is downloaded by its maker and admins and imported
+  on any instance; the archive export (version 2) adds `score_sheet` records and each
+  session's `sheet`. REST: `GET /items/{id}/score-sheets`, `POST /score-sheets`,
+  `GET`/`PUT`/`DELETE /score-sheets/{id}`, `POST /score-sheets/{id}/restore`,
+  `POST /score-sheets/{id}/copy`, `GET /score-sheets/{id}/file`, `POST /score-sheets/import`,
+  `POST /sessions/{id}/sheet`, `GET /items/{id}/score-sheet-stats`; `sheet` on
+  `POST /items/{id}/plays`. An example sheet file is in the user guide.
+- Campaigns (#28 part 2, DEC-978, DEC-980, DEC-983, DEC-984): a campaign sheet of generic
+  blocks (a ladder from results to steps that logs the game numbers per row, a track of
+  stations joined by paths of steps where the group places each play's steps freely, with
+  step rewards and unlocks, a checklist of achievements that may unlock too), followed by one
+  game group from a start date, several side by side; its state is computed from the group's
+  plays and the steps placed (undo moves back); the play dialog fills in the game number and the
+  unlocked modules; the campaign page shows the ladder, the track, the checklist and the
+  plays. REST: `GET /items/{id}/campaigns`, `POST /campaigns`, `GET`/`PATCH`/`DELETE
+  /campaigns/{id}`.
 
 ### Maintenance (1.2.0)
 

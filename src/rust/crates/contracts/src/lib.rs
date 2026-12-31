@@ -15,6 +15,7 @@ pub mod locale;
 pub mod planning;
 pub mod podcast_sync;
 pub mod sharing;
+pub mod sheets;
 pub mod usage;
 
 pub use browse::*;
@@ -22,6 +23,7 @@ pub use editions::*;
 pub use goals::*;
 pub use planning::*;
 pub use sharing::*;
+pub use sheets::*;
 
 use serde::{Deserialize, Serialize};
 

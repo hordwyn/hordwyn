@@ -251,6 +251,9 @@ pub fn App() -> impl IntoView {
                         <Route path=path!("/shared/lists/:token") view=crate::lists::SharedList ssr=SsrMode::Async/>
                         <Route path=path!("/lists") view=crate::lists::Lists/>
                         <Route path=path!("/lists/:id") view=crate::lists::ListPage/>
+                        <Route path=path!("/sheets/new") view=crate::sheet_builder::NewSheet/>
+                        <Route path=path!("/sheets/:id") view=crate::sheet_builder::SheetPage/>
+                        <Route path=path!("/campaigns/:id") view=crate::campaign::CampaignPage/>
                         <Route path=path!("/settings/account") view=crate::settings::SettingsAccount/>
                         <Route path=path!("/settings/notifications") view=crate::settings::SettingsNotifications/>
                         <Route path=path!("/settings/integrations") view=crate::settings::SettingsIntegrations/>

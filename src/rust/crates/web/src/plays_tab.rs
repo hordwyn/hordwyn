@@ -7,6 +7,7 @@ use contracts::{ItemPageDto, PlayTotalsDto};
 use leptos::prelude::*;
 use ui::{Table, TableBody, TableCell, TableHead, TableHeader, TableRow};
 
+use crate::api;
 use crate::charts::Measure;
 use crate::history::{PlayWords, play_words};
 use crate::i18n::{I18n, use_i18n};
@@ -175,11 +176,14 @@ pub fn PlayStrip(totals: PlayTotalsDto, plays: u32) -> impl IntoView {
 #[component]
 pub fn PlaysTab(page: ItemPageDto) -> impl IntoView {
     let i18n = use_i18n();
+    // score sheets are for board games (#28, design Q2)
+    let block =
+        (page.item.kind == "board_game").then(|| view! { <SheetsBlock page=page.clone()/> });
     let rows = play_rows(&i18n, &page);
     let totals = page.play_totals.unwrap_or_default();
     let count = play_count(page.times, &totals);
     if rows.is_empty() && count.plays == 0 {
-        return view! { <p class="py-4 text-sm text-muted-foreground">{i18n.t("plays-empty")}</p> }
+        return view! { <div class="grid gap-4"><p class="py-4 text-sm text-muted-foreground">{i18n.t("plays-empty")}</p>{block}</div> }
             .into_any();
     }
     let title = crate::i18n::title_text(&page.item.title);
@@ -229,9 +233,433 @@ pub fn PlaysTab(page: ItemPageDto) -> impl IntoView {
                 </Table>
             })}
             {more.map(|m| view! { <p class="text-sm text-muted-foreground" data-testid="ip-plays-more">{m}</p> })}
+            {block}
         </div>
     }
     .into_any()
+}
+
+// ---------------------------------------------------------------- score sheets (#28)
+
+/// A logged play without a sheet: its session id, how the select names it, and its people
+/// (People entry id and name).
+type PlayChoice = (String, String, Vec<(String, String)>);
+
+/// One stat field as the Records block shows it: label, the sheet's aggregate, average and
+/// how many plays had it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RecordRow {
+    pub label: String,
+    pub value: String,
+    pub average: String,
+    pub plays: String,
+}
+
+/// The Records rows of one sheet's stats: the best and average total first, then each stat
+/// field with its aggregate ("best" for max and min, "total" for sum, "average").
+#[must_use]
+pub fn record_rows(i: &I18n, s: &contracts::SheetStatsDto) -> Vec<RecordRow> {
+    let def = serde_json::from_value::<score_sheet::SheetDef>(s.definition.clone()).ok();
+    let lang = i.locale().to_string();
+    let n = |v: f64| i.number(v);
+    let mut out = Vec::new();
+    if let (Some(best), Some(avg)) = (s.best_total, s.average_total) {
+        out.push(RecordRow {
+            label: i.t("sheet-records-total"),
+            value: n(best),
+            average: n(avg),
+            plays: s.plays.to_string(),
+        });
+    }
+    for f in &s.fields {
+        let label = def.as_ref().map_or_else(
+            || f.key.clone(),
+            |d| crate::sheet_entry::field_label(d, &f.key, &lang),
+        );
+        out.push(RecordRow {
+            label: format!("{label} ({})", i.t(&format!("sheet-stat-{}", f.stat))),
+            value: n(f.value),
+            average: n(f.average),
+            plays: f.plays.to_string(),
+        });
+    }
+    out
+}
+
+/// The sheets of a board game on its Plays tab: the sheets to open or make, the Records per
+/// sheet used (stats per category, per game group), and scoring a logged play afterwards.
+#[component]
+pub fn SheetsBlock(page: ItemPageDto) -> impl IntoView {
+    let i18n = use_i18n();
+    let item = page.item.id.clone();
+    let (i1, i2) = (item.clone(), item.clone());
+    let sheets = Resource::new(move || i1.clone(), api::item_sheets);
+    let stats = Resource::new(move || i2.clone(), api::sheet_stats);
+    let lang = i18n.locale().to_string();
+    let plays: Vec<PlayChoice> = page
+        .plays
+        .iter()
+        .filter(|p| p.sheet.is_none())
+        .map(|p| {
+            let when = page
+                .progress
+                .iter()
+                .find(|e| e.progress["session_id"].as_str() == Some(p.session_id.as_str()))
+                .map(|e| i18n.date(&e.occurred_at))
+                .unwrap_or_default();
+            let people: Vec<(String, String)> = p
+                .participants
+                .iter()
+                .map(|x| {
+                    (
+                        x.companion_id.clone(),
+                        if x.is_me {
+                            i18n.t("history-play-you")
+                        } else {
+                            x.name.clone()
+                        },
+                    )
+                })
+                .collect();
+            let names: Vec<String> = people.iter().map(|(_, n)| n.clone()).collect();
+            (
+                p.session_id.clone(),
+                format!("{when}: {}", names.join(", ")),
+                people,
+            )
+        })
+        .collect();
+    let lang2 = lang.clone();
+    view! {
+        <section class="grid gap-4" data-testid="ip-sheets">
+            <h3 class="text-base font-semibold">{i18n.t("sheet-block-title")}</h3>
+            <Suspense fallback=|| ()>
+                {move || sheets.get().map(|r| {
+                    let list = r.unwrap_or_default();
+                    let lang = lang.clone();
+                    view! {
+                        <ul class="flex flex-wrap gap-2" data-testid="ip-sheet-list">
+                            {list.into_iter().map(|s| {
+                                let name = score_sheet::def::label(&s.name, &lang, &s.default_language).to_string();
+                                view! { <li><a class="underline-offset-2 hover:underline" href=format!("/sheets/{}", s.id)>{name}</a></li> }
+                            }).collect_view()}
+                        </ul>
+                    }
+                })}
+            </Suspense>
+            <div>
+                <ui::ButtonLink href=format!("/sheets/new?item={item}") variant=ui::ButtonVariant::Outline attr:data-testid="ip-sheet-new">
+                    {i18n.t("sheet-block-new")}
+                </ui::ButtonLink>
+            </div>
+            <Suspense fallback=|| ()>
+                {move || stats.get().map(|r| r.unwrap_or_default().into_iter().map(|s| {
+                    let lang = lang2.clone();
+                    view! { <Records s=s lang=lang/> }
+                }).collect_view())}
+            </Suspense>
+            {(!plays.is_empty()).then(|| view! { <ScoreLater plays=plays sheets=sheets/> })}
+            <CampaignsBlock item=item.clone() sheets=sheets/>
+        </section>
+    }
+}
+
+#[component]
+fn Records(s: contracts::SheetStatsDto, lang: String) -> impl IntoView {
+    let i18n = use_i18n();
+    let name =
+        score_sheet::def::label(&s.summary.name, &lang, &s.summary.default_language).to_string();
+    let title = i18n.t_args("sheet-records-title", &[("name", name.into())]);
+    let rows = record_rows(&i18n, &s);
+    let cols = [
+        i18n.t("sheet-records-field"),
+        i18n.t("sheet-records-value"),
+        i18n.t("sheet-records-average"),
+        i18n.t("sheet-records-plays"),
+    ];
+    let heads = cols.clone();
+    let groups = s.groups.clone();
+    view! {
+        <div class="grid gap-2" data-testid="ip-sheet-records">
+            <h4 class="text-sm font-semibold">{title.clone()}</h4>
+            <Table stacked=true>
+                <caption class="sr-only">{title}</caption>
+                <TableHeader><TableRow>{heads.into_iter().map(|h| view! { <TableHead>{h}</TableHead> }).collect_view()}</TableRow></TableHeader>
+                <TableBody>
+                    {rows.into_iter().map(|r| {
+                        let cells = [r.label, r.value, r.average, r.plays];
+                        let cells = cells.into_iter().zip(cols.clone()).map(|(text, label)| view! { <TableCell label=label>{text}</TableCell> }).collect_view();
+                        view! { <TableRow>{cells}</TableRow> }
+                    }).collect_view()}
+                </TableBody>
+            </Table>
+            {(!groups.is_empty()).then(|| {
+                let i = use_i18n();
+                view! {
+                    <ul class="grid gap-1 text-sm" data-testid="ip-sheet-groups">
+                        {groups.into_iter().map(|g| view! {
+                            <li>{i.t_args("sheet-records-group", &[
+                                ("name", g.name.clone().into()),
+                                ("plays", g.plays.into()),
+                                ("best", i.number(g.best_total).into()),
+                                ("sum", i.number(g.sum_total).into()),
+                            ])}</li>
+                        }).collect_view()}
+                    </ul>
+                }
+            })}
+        </div>
+    }
+}
+
+/// "Score a logged play with a sheet" (S6): pick the play and the sheet, type the values;
+/// the totals replace the plain scores after the person confirms.
+#[component]
+fn ScoreLater(
+    plays: Vec<PlayChoice>,
+    sheets: Resource<Result<Vec<contracts::SheetSummaryDto>, ServerFnError>>,
+) -> impl IntoView {
+    let i18n = use_i18n();
+    let play = RwSignal::new(String::new());
+    let sheet = RwSignal::new(String::new());
+    let version = RwSignal::new(0_u32);
+    let confirm = RwSignal::new(false);
+    let outcome = RwSignal::new(None::<Result<String, String>>);
+    let entry = crate::sheet_entry::EntryState::new();
+    let stored = StoredValue::new(plays.clone());
+    let mut play_options = vec![ui::SelectOption {
+        value: String::new(),
+        label: "-".into(),
+    }];
+    play_options.extend(plays.iter().map(|(id, text, _)| ui::SelectOption {
+        value: id.clone(),
+        label: text.clone(),
+    }));
+    let lang = i18n.locale().to_string();
+    let sheet_options = Signal::derive(move || {
+        let mut v = vec![ui::SelectOption {
+            value: String::new(),
+            label: "-".into(),
+        }];
+        if let Some(Ok(list)) = sheets.get() {
+            v.extend(
+                list.into_iter()
+                    .filter(|s| s.kind == "game")
+                    .map(|s| ui::SelectOption {
+                        label: score_sheet::def::label(&s.name, &lang, &s.default_language)
+                            .to_string(),
+                        value: s.id,
+                    }),
+            );
+        }
+        v
+    });
+    Effect::new(move |_| {
+        let id = play.get();
+        let people = stored.with_value(|ps| {
+            ps.iter()
+                .find(|p| p.0 == id)
+                .map(|p| p.2.clone())
+                .unwrap_or_default()
+        });
+        entry.players.set(people);
+    });
+    Effect::new(move |_| {
+        let id = sheet.get();
+        if id.is_empty() {
+            entry.reset(None);
+            return;
+        }
+        leptos::task::spawn_local(async move {
+            if let Ok(s) = api::score_sheet(id, None).await {
+                let def = serde_json::from_value::<score_sheet::SheetDef>(s.definition).ok();
+                let _ = version.try_set(s.version);
+                entry.reset(def);
+            }
+        });
+    });
+    let i2 = i18n.clone();
+    let save = Action::new(move |(): &()| {
+        let session = play.get_untracked();
+        let sheet_id = sheet.get_untracked();
+        let v = version.get_untracked();
+        let inputs = entry.inputs();
+        let i = i2.clone();
+        async move {
+            let Ok(inputs) = inputs else {
+                let _ = outcome.try_set(Some(Err(i.t("sheet-error-not_number_typed"))));
+                return;
+            };
+            let body = contracts::ScorePlayDto {
+                sheet: contracts::SheetInputDto {
+                    sheet_id,
+                    version: v,
+                    inputs: serde_json::to_value(inputs).unwrap_or_default(),
+                },
+                coop: None,
+            };
+            match api::score_play(session, body).await {
+                Ok(()) => {
+                    let _ = outcome.try_set(Some(Ok(i.t("sheet-later-saved"))));
+                }
+                Err(e) => {
+                    let _ = outcome.try_set(Some(Err(crate::pages::error_text(&e))));
+                }
+            }
+        }
+    });
+    let ready = move || {
+        !play.get().is_empty() && !sheet.get().is_empty() && confirm.get() && !save.pending().get()
+    };
+    view! {
+        <details class="grid gap-3 rounded-xl border border-border p-3" data-testid="ip-sheet-later">
+            <summary class="cursor-pointer text-sm font-medium">{crate::i18n::t("sheet-later-title")}</summary>
+            <div class="flex flex-wrap items-end gap-3 pt-2">
+                <div class="w-72"><ui::FormField id="sheet-later-play" label=crate::i18n::t("sheet-later-play")>
+                    <ui::Select id="sheet-later-play" value=play options=play_options/>
+                </ui::FormField></div>
+                <div class="w-56"><ui::FormField id="sheet-later-sheet" label=crate::i18n::t("sheet-later-sheet")>
+                    <ui::Select id="sheet-later-sheet" value=sheet options=sheet_options/>
+                </ui::FormField></div>
+            </div>
+            <crate::sheet_entry::SheetEntry state=entry/>
+            <div class="flex items-start gap-2">
+                <ui::Checkbox id="sheet-later-confirm" checked=confirm/>
+                <ui::Label r#for="sheet-later-confirm">{crate::i18n::t("sheet-later-confirm")}</ui::Label>
+            </div>
+            <crate::settings::Outcome message=outcome/>
+            <div>
+                <ui::Button r#type="button" disabled=Signal::derive(move || !ready()) attr:data-testid="sheet-later-save"
+                    on:click=move |_| { save.dispatch(()); }>
+                    {crate::i18n::t("sheet-later-save")}
+                </ui::Button>
+            </div>
+        </details>
+    }
+}
+
+/// The person's campaigns of the game (part 2 of #28): each with its name, group and plays,
+/// linked to its page, and "Start a campaign" (a campaign sheet, the per-game sheet whose
+/// plays count, one of the person's game groups, the start).
+#[component]
+fn CampaignsBlock(
+    item: String,
+    sheets: Resource<Result<Vec<contracts::SheetSummaryDto>, ServerFnError>>,
+) -> impl IntoView {
+    let i18n = use_i18n();
+    let i1 = item.clone();
+    let campaigns = Resource::new(move || i1.clone(), api::item_campaigns);
+    let groups = Resource::new(|| (), |()| api::game_groups());
+    let name = RwSignal::new(String::new());
+    let sheet = RwSignal::new(String::new());
+    let game_sheet = RwSignal::new(String::new());
+    let group = RwSignal::new(String::new());
+    let start = RwSignal::new(crate::history::today().iso());
+    let outcome = RwSignal::new(None::<Result<String, String>>);
+    let lang = i18n.locale().to_string();
+    let of_kind =
+        move |kind: &'static str| {
+            let lang = lang.clone();
+            Signal::derive(move || {
+                let mut v = vec![ui::SelectOption {
+                    value: String::new(),
+                    label: "-".into(),
+                }];
+                if let Some(Ok(list)) = sheets.get() {
+                    v.extend(list.into_iter().filter(|s| s.kind == kind).map(|s| {
+                        ui::SelectOption {
+                            label: score_sheet::def::label(&s.name, &lang, &s.default_language)
+                                .to_string(),
+                            value: s.id,
+                        }
+                    }));
+                }
+                v
+            })
+        };
+    let group_options = Signal::derive(move || {
+        let mut v = vec![ui::SelectOption {
+            value: String::new(),
+            label: "-".into(),
+        }];
+        if let Some(Ok(list)) = groups.get() {
+            v.extend(list.into_iter().map(|g| ui::SelectOption {
+                label: g.name,
+                value: g.id,
+            }));
+        }
+        v
+    });
+    let create = Action::new(move |(): &()| {
+        let body = contracts::NewCampaignDto {
+            sheet_id: sheet.get_untracked(),
+            game_sheet_id: game_sheet.get_untracked(),
+            group_id: group.get_untracked(),
+            name: name.get_untracked(),
+            started_on: start.get_untracked(),
+            ended_on: None,
+        };
+        async move {
+            match api::create_campaign(body).await {
+                Ok(c) => crate::pages::go(&format!("/campaigns/{}", c.id)),
+                Err(e) => {
+                    let _ = outcome.try_set(Some(Err(crate::pages::error_text(&e))));
+                }
+            }
+        }
+    });
+    let ready = move || {
+        !name.get().trim().is_empty()
+            && !sheet.get().is_empty()
+            && !game_sheet.get().is_empty()
+            && !group.get().is_empty()
+    };
+    let (camp_sheets, game_sheets) = (of_kind("campaign"), of_kind("game"));
+    view! {
+        <section class="grid gap-3" data-testid="ip-campaigns">
+            <h3 class="text-base font-semibold">{crate::i18n::t("campaign-block-title")}</h3>
+            <Suspense fallback=|| ()>
+                {move || campaigns.get().map(|r| view! {
+                    <ul class="grid gap-1 text-sm" data-testid="ip-campaign-list">
+                        {r.unwrap_or_default().into_iter().map(|c| {
+                            let line = use_i18n().t_args("campaign-line", &[
+                                ("group", c.group_name.clone().into()),
+                                ("plays", c.plays.len().into()),
+                            ]);
+                            view! { <li><a class="underline-offset-2 hover:underline" href=format!("/campaigns/{}", c.id)>{c.name.clone()}</a>" "<span class="text-muted-foreground">{line}</span></li> }
+                        }).collect_view()}
+                    </ul>
+                })}
+            </Suspense>
+            <details class="grid gap-3 rounded-xl border border-border p-3" data-testid="ip-campaign-new">
+                <summary class="cursor-pointer text-sm font-medium">{crate::i18n::t("campaign-new")}</summary>
+                <div class="flex flex-wrap items-end gap-3 pt-2">
+                    <div class="w-56"><ui::FormField id="campaign-name" label=crate::i18n::t("campaign-name")>
+                        <ui::Input id="campaign-name" value=name autocomplete="off"/>
+                    </ui::FormField></div>
+                    <div class="w-56"><ui::FormField id="campaign-sheet" label=crate::i18n::t("campaign-sheet")>
+                        <ui::Select id="campaign-sheet" value=sheet options=camp_sheets/>
+                    </ui::FormField></div>
+                    <div class="w-56"><ui::FormField id="campaign-game-sheet" label=crate::i18n::t("campaign-game-sheet")>
+                        <ui::Select id="campaign-game-sheet" value=game_sheet options=game_sheets/>
+                    </ui::FormField></div>
+                    <div class="w-56"><ui::FormField id="campaign-group" label=crate::i18n::t("campaign-group-of")>
+                        <ui::Select id="campaign-group" value=group options=group_options/>
+                    </ui::FormField></div>
+                    <div class="w-40"><ui::FormField id="campaign-start" label=crate::i18n::t("campaign-started-on")>
+                        <ui::Input id="campaign-start" value=start r#type="date"/>
+                    </ui::FormField></div>
+                </div>
+                <crate::settings::Outcome message=outcome/>
+                <div>
+                    <ui::Button r#type="button" disabled=Signal::derive(move || !ready()) attr:data-testid="campaign-create"
+                        on:click=move |_| { create.dispatch(()); }>
+                        {crate::i18n::t("campaign-create")}
+                    </ui::Button>
+                </div>
+            </details>
+        </section>
+    }
 }
 
 #[cfg(test)]

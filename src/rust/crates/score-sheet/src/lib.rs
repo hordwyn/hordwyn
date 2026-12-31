@@ -3,6 +3,7 @@
 //! builder's live preview and the play dialog (DEC-976).
 #![deny(unsafe_code)]
 
+pub mod campaign;
 pub mod def;
 pub mod formula;
 pub mod num;
@@ -13,7 +14,7 @@ use serde::{Deserialize, Serialize};
 pub use def::{DefError, Field, FieldType, Labels, Layout, Part, Scope, SheetDef, SheetKind, Stat};
 pub use formula::{ErrorCode, Formula, FormulaError};
 pub use num::Num;
-pub use score::{Inputs, PartScore, ScoreError, Scored, Value, Values, score};
+pub use score::{Inputs, PartScore, ScoreError, Scored, Value, Values, rekey, score};
 
 /// The only licence of a shared sheet (DEC-952 S8).
 pub const LICENCE: &str = "CC0-1.0";
@@ -135,8 +136,8 @@ mod tests {
             ("flags_yellow", "9"),
             ("flags_green", "6"),
             // the longest lines
-            ("flags_blue", "14"),
-            ("flags_grey", "10"),
+            ("longest_blue", "14"),
+            ("longest_grey", "10"),
         ] {
             table.insert(k.into(), num(v));
         }
@@ -152,8 +153,24 @@ mod tests {
         let players = ["p1".to_string(), "p2".to_string()];
         let s = score(&def, &round(), &players).unwrap();
         assert_eq!(s.table.rows["goals"], n("98"));
-        assert_eq!(s.table.rows["flags"], n("51"));
-        assert_eq!(s.table.columns["blue"], n("27"));
+        assert_eq!(s.table.rows["flags"], n("27"));
+        assert_eq!(s.table.rows["longest"], n("24"));
+        assert_eq!(
+            s.table.values["sum_flags"],
+            n("51"),
+            "S2: flags and longest lines"
+        );
+        assert_eq!(s.table.values["sum_goals"], n("98"), "S1");
+        assert_eq!(
+            s.table.points["sum_goals"],
+            Num::ZERO,
+            "a helper adds nothing"
+        );
+        assert_eq!(
+            s.table.columns["blue"],
+            n("27"),
+            "13 goals and a line of 14"
+        );
         assert_eq!(s.table.total, n("149"));
         assert_eq!(s.totals["p1"], n("149"), "a co-op total is everybody's");
         assert_eq!(s.totals["p2"], n("149"));
@@ -412,7 +429,7 @@ mod tests {
         coop.validate().unwrap();
         let mut campaign = coop.clone();
         campaign.kind = SheetKind::Campaign;
-        assert_eq!(campaign.validate().unwrap_err().code, "kind_not_supported");
+        assert_eq!(campaign.validate().unwrap_err().code, "campaign_has_fields");
     }
 
     #[test]

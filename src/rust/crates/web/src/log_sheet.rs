@@ -509,6 +509,14 @@ pub struct PlayState {
     /// The chosen group chip (its id); empty: none.
     group: RwSignal<String>,
     groups: RwSignal<Vec<GameGroupDto>>,
+    /// The score sheets of the game (#28) and the one chosen (its id; empty: plain scores).
+    sheets: RwSignal<Vec<contracts::SheetSummaryDto>>,
+    sheet: RwSignal<String>,
+    sheet_version: RwSignal<u32>,
+    entry: crate::sheet_entry::EntryState,
+    /// The person's campaigns of the game (part 2): a play of one gets its number and
+    /// the modules unlocked.
+    campaigns: RwSignal<Vec<contracts::CampaignDto>>,
 }
 
 impl PlayState {
@@ -538,6 +546,11 @@ impl PlayState {
             companions,
             group: RwSignal::new(String::new()),
             groups: RwSignal::new(Vec::new()),
+            sheets: RwSignal::new(Vec::new()),
+            sheet: RwSignal::new(String::new()),
+            sheet_version: RwSignal::new(0),
+            entry: crate::sheet_entry::EntryState::new(),
+            campaigns: RwSignal::new(Vec::new()),
         }
     }
 
@@ -604,6 +617,8 @@ impl PlayState {
     /// Fresh fields; the players start as the last group that played this game, else you,
     /// and the duration as the last play's (design.md 5.4, D12; OT-16).
     fn reset(&self, last_group: Vec<String>, last_duration: Option<u32>) {
+        self.sheet.set(String::new());
+        self.entry.reset(None);
         self.chip.set("today".into());
         self.picked.set(String::new());
         self.scores.set(BTreeMap::new());
@@ -721,6 +736,7 @@ pub fn PlaySheet(
     Effect::new(move |_| {
         let open = s.open.get();
         if open && !s.opened.get_untracked() {
+            let board = info.with_untracked(|i| i.as_ref().is_some_and(|i| i.board_game));
             let Some((item_id, last_duration)) =
                 info.with_untracked(|i| i.as_ref().map(|i| (i.item_id.clone(), i.last_duration)))
             else {
@@ -742,8 +758,15 @@ pub fn PlaySheet(
                 if preset {
                     load_groups(s.groups).await;
                 }
+                let sheets_of = item_id.clone();
                 s.reset(last_group(&item_id).await, last_duration);
                 s.busy.set(false);
+                if board && let Ok(list) = api::item_sheets(sheets_of).await {
+                    s.sheets.set(list);
+                }
+                if board && let Ok(list) = api::item_campaigns(item_id.clone()).await {
+                    s.campaigns.set(list);
+                }
                 if !preset {
                     load_groups(s.groups).await;
                 }
@@ -830,7 +853,13 @@ fn PlayFields(
             </div>
             <GroupChips state=s/>
             <CompanionPicker id="play-people" legend=t(legend) companions=s.companions selected=s.players include_self=true/>
-            {board.then(|| view! { <Scores state=s/> })}
+            {board.then(|| view! {
+                <SheetPicker state=s/>
+                <Show when=move || s.sheet.with(String::is_empty)
+                    fallback=move || view! { <crate::sheet_entry::SheetEntry state=s.entry/> }>
+                    <Scores state=s/>
+                </Show>
+            })}
             <Disclosure id="play-more" title=t("log-more") summary=t(more)
                 mode=DisclosureMode::Button level=3 storage_key=disclosure_storage_key("item", "play-more")>
                 {(!board).then(|| view! { <Scores state=s/> })}
@@ -870,6 +899,94 @@ fn GroupChips(state: PlayState) -> impl IntoView {
     }
 }
 
+/// A play of the chosen sheet and group that belongs to a campaign (part 2) gets the
+/// campaign's next game number and the modules it unlocked, ticked as available.
+fn apply_campaign(s: &PlayState) {
+    let (sheet, group) = (s.sheet.get_untracked(), s.group.get_untracked());
+    let found = s.campaigns.with_untracked(|cs| {
+        cs.iter()
+            .find(|c| c.game_sheet_id == sheet && c.group_id == group && c.ended_on.is_none())
+            .map(|c| (c.next_number, c.next_modules.clone()))
+    });
+    if let Some((n, modules)) = found {
+        s.entry.game_number.set(n.to_string());
+        s.entry.modules.set(modules.into_iter().collect());
+    }
+}
+
+/// "Score sheet" (#28, design Q12): plain scores or one of the game's sheets. With a sheet
+/// the score table gives way to the sheet's fields; a co-op sheet makes the play co-op.
+#[component]
+fn SheetPicker(state: PlayState) -> impl IntoView {
+    let s = state;
+    let i18n = use_i18n();
+    let lang = i18n.locale().to_string();
+    let plain = i18n.t("log-sheet-plain");
+    let options = Signal::derive(move || {
+        let mut v = vec![ui::SelectOption {
+            value: String::new(),
+            label: plain.clone(),
+        }];
+        v.extend(
+            s.sheets
+                .get()
+                .into_iter()
+                .filter(|x| x.kind == "game")
+                .map(|x| ui::SelectOption {
+                    label: score_sheet::def::label(&x.name, &lang, &x.default_language).to_string(),
+                    value: x.id,
+                }),
+        );
+        v
+    });
+    // a group chosen after the sheet: its campaign's number and modules
+    Effect::new(move |before: Option<String>| {
+        let g = s.group.get();
+        if before.is_some_and(|b| b != g) && !s.sheet.with_untracked(String::is_empty) {
+            apply_campaign(&s);
+        }
+        g
+    });
+    // the players of the sheet follow the people of the play
+    Effect::new(move |_| {
+        let ids = s.players.get();
+        s.companions.track();
+        let people: Vec<(String, String)> = ids
+            .into_iter()
+            .map(|id| {
+                let name = s.name(&id);
+                (id, name)
+            })
+            .collect();
+        s.entry.players.set(people);
+    });
+    Effect::new(move |_| {
+        let id = s.sheet.get();
+        if id.is_empty() {
+            s.entry.reset(None);
+            return;
+        }
+        leptos::task::spawn_local(async move {
+            if let Ok(x) = api::score_sheet(id, None).await {
+                let def = serde_json::from_value::<score_sheet::SheetDef>(x.definition).ok();
+                let coop = def.as_ref().is_some_and(|d| d.result.coop);
+                let _ = s.sheet_version.try_set(x.version);
+                let _ = s.coop.try_set(coop);
+                s.entry.reset(def);
+                apply_campaign(&s);
+            }
+        });
+    });
+    view! {
+        <Show when=move || !s.sheets.with(Vec::is_empty)>
+            <div class="w-64" data-testid="play-sheet">
+                <FormField id="play-sheet" label=use_i18n().t("log-sheet")>
+                    <Select id="play-sheet" value=s.sheet options=options/>
+                </FormField>
+            </div>
+        </Show>
+    }
+}
 /// The id of a player's score field and of their "won" radio: from the companion id, so a
 /// row keeps its ids when players before it leave or join (review OT2F-1).
 fn score_id(companion: &str) -> String {
@@ -1094,13 +1211,35 @@ fn PlayMore(state: PlayState) -> impl IntoView {
 fn save_play(s: &PlayState, info: ItemInfo, ctx: StepCtx, i18n: std::sync::Arc<I18n>) {
     let s = *s;
     let op = uuid::Uuid::now_v7().to_string();
-    let payload = match s.form().payload(today(), op) {
+    let mut payload = match s.form().payload(today(), op) {
         Ok(p) => p,
         Err(errors) => {
             s.show_errors(&error_lines(&i18n, &errors), &errors);
             return;
         }
     };
+    let sheet_id = s.sheet.get_untracked();
+    if !sheet_id.is_empty() {
+        match s.entry.inputs() {
+            Ok(inputs) => {
+                payload.sheet = Some(contracts::SheetInputDto {
+                    sheet_id,
+                    version: s.sheet_version.get_untracked(),
+                    inputs: serde_json::to_value(inputs).unwrap_or_default(),
+                });
+                // the server computes the scores from the sheet
+                for p in &mut payload.players {
+                    p.score = None;
+                }
+                s.entry.bad.set(Vec::new());
+            }
+            Err(bad) => {
+                s.entry.bad.set(bad);
+                s.errors.set(vec![i18n.t("sheet-error-not_number_typed")]);
+                return;
+            }
+        }
+    }
     s.show_errors(&[], &[]);
     s.busy.set(true);
     leptos::task::spawn_local(async move {

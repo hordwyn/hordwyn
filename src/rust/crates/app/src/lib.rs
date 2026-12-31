@@ -8,6 +8,7 @@ mod activity;
 mod backfill;
 mod browse;
 mod bulk;
+mod campaigns;
 mod catalog;
 mod companions;
 mod cursor;
@@ -47,6 +48,9 @@ pub use browse::{
 };
 pub use bulk::{
     BulkFailure, BulkOp, BulkOutcome, BulkUndo, EntrySnapshot, MAX_BULK, MAX_UNDO_BYTES, StatusBack,
+};
+pub use campaigns::{
+    CampaignChange, CampaignPlayView, CampaignView, MAX_CAMPAIGN_NAME, NewCampaign,
 };
 pub use catalog::{
     CatalogRefresh, ITEM_WATCH_SECS, MAX_PAGE_COUNT, MAX_TITLE_CHARS, NewCatalogItem, REFRESH_JOB,

@@ -46,6 +46,7 @@ pub fn jsonl_archive<R: BufRead + 'static>(input: R) -> (Vec<Parsed>, Option<Arc
                     Record::Goal(g) => a.goals.push(g),
                     Record::List(l) => a.lists.push(l),
                     Record::Session(s) => a.sessions.push(s),
+                    Record::ScoreSheet(x) => a.sheets.push(x),
                 }
             }
             Line::Unknown => unknown += 1,
@@ -127,7 +128,10 @@ fn version_2(n: u64, line: &str) -> Line {
         Err(e) => return Line::Row(Err(err(n, None, e.to_string())), None),
     };
     if let Some(kind) = value.get("record") {
-        if !matches!(kind.as_str(), Some("person" | "goal" | "list" | "session")) {
+        if !matches!(
+            kind.as_str(),
+            Some("person" | "goal" | "list" | "session" | "score_sheet")
+        ) {
             return Line::Unknown;
         }
         return match serde_json::from_value::<Record>(value) {

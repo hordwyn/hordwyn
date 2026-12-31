@@ -222,7 +222,11 @@ pub struct SheetDef {
     pub columns: Vec<Part>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub modules: Vec<Part>,
+    #[serde(default)]
     pub fields: Vec<Field>,
+    /// The blocks of a campaign sheet (kind `campaign`, part 2): ladder, track, checklist.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub campaign: Option<crate::campaign::CampaignBlocks>,
 }
 
 /// Why a definition was refused: a stable code, the part it is about (`fields.tasks`,
@@ -343,8 +347,11 @@ impl SheetDef {
     /// The first rule the sheet breaks.
     #[allow(clippy::too_many_lines)] // one rule after the other, in the order of the format
     pub fn validate(&self) -> Result<(), DefError> {
-        if self.kind != SheetKind::Game {
-            return Err(DefError::new("kind_not_supported", "kind"));
+        if self.kind == SheetKind::Campaign {
+            return self.validate_campaign();
+        }
+        if self.campaign.is_some() {
+            return Err(DefError::new("campaign_needs_kind", "campaign"));
         }
         if self.shape != Shape::Categories {
             return Err(DefError::new("shape_not_supported", "shape"));
@@ -459,6 +466,31 @@ impl SheetDef {
             }
         }
         self.check_formulas()
+    }
+
+    /// A campaign sheet: a name in the default language and valid blocks; no fields,
+    /// rows, columns or modules of its own (they are the per-game sheet's).
+    fn validate_campaign(&self) -> Result<(), DefError> {
+        if !valid_language(&self.default_language) {
+            return Err(DefError::new("language_invalid", "default_language"));
+        }
+        check_labels(
+            &self.name,
+            MAX_NAME,
+            "name",
+            Some(self.default_language.as_str()),
+        )?;
+        if !(self.fields.is_empty()
+            && self.rows.is_empty()
+            && self.columns.is_empty()
+            && self.modules.is_empty())
+        {
+            return Err(DefError::new("campaign_has_fields", "fields"));
+        }
+        self.campaign
+            .as_ref()
+            .ok_or_else(|| DefError::new("campaign_empty", "campaign"))?
+            .validate(None)
     }
 
     fn check_formulas(&self) -> Result<(), DefError> {

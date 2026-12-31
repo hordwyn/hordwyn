@@ -69,6 +69,7 @@ async fn every_page_renders_while_browsers_leave_mid_stream() {
         "/upcoming",
         "/for-you",
         "/lists",
+        "/sheets/new",
         "/settings/account",
         "/settings/notifications",
         "/settings/integrations",

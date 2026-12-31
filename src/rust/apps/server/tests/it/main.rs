@@ -46,6 +46,7 @@ mod search_language;
 mod security_headers;
 mod setup_page;
 mod sharing;
+mod sheets;
 mod shell;
 mod ssr_routes;
 mod tasks;

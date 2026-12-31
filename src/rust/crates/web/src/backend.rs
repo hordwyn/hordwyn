@@ -296,4 +296,69 @@ pub trait Backend: Send + Sync {
     async fn stats_compare(&self, token: &str) -> BResult<contracts::StatsCompareDto>;
     /// The caller's game groups (the play sheet's chips).
     async fn game_groups(&self, token: &str) -> BResult<Vec<contracts::GameGroupDto>>;
+    // score sheets (#28)
+    async fn item_sheets(
+        &self,
+        token: &str,
+        item_id: &str,
+    ) -> BResult<Vec<contracts::SheetSummaryDto>>;
+    async fn score_sheet(
+        &self,
+        token: &str,
+        id: &str,
+        version: Option<u32>,
+    ) -> BResult<contracts::SheetDto>;
+    async fn create_sheet(
+        &self,
+        token: &str,
+        b: contracts::SaveSheetDto,
+    ) -> BResult<contracts::SheetDto>;
+    async fn change_sheet(
+        &self,
+        token: &str,
+        id: &str,
+        b: contracts::SaveSheetDto,
+    ) -> BResult<contracts::SheetDto>;
+    async fn copy_sheet(&self, token: &str, id: &str, cc0: bool) -> BResult<contracts::SheetDto>;
+    async fn remove_sheet(
+        &self,
+        token: &str,
+        id: &str,
+        removed: bool,
+    ) -> BResult<contracts::SheetDto>;
+    async fn import_sheet(
+        &self,
+        token: &str,
+        b: contracts::ImportSheetDto,
+    ) -> BResult<contracts::SheetDto>;
+    async fn score_play(
+        &self,
+        token: &str,
+        session_id: &str,
+        b: contracts::ScorePlayDto,
+    ) -> BResult<()>;
+    async fn sheet_stats(
+        &self,
+        token: &str,
+        item_id: &str,
+    ) -> BResult<Vec<contracts::SheetStatsDto>>;
+    // campaigns (#28, part 2)
+    async fn item_campaigns(
+        &self,
+        token: &str,
+        item_id: &str,
+    ) -> BResult<Vec<contracts::CampaignDto>>;
+    async fn campaign(&self, token: &str, id: &str) -> BResult<contracts::CampaignDto>;
+    async fn create_campaign(
+        &self,
+        token: &str,
+        b: contracts::NewCampaignDto,
+    ) -> BResult<contracts::CampaignDto>;
+    async fn change_campaign(
+        &self,
+        token: &str,
+        id: &str,
+        b: contracts::CampaignChangeDto,
+    ) -> BResult<contracts::CampaignDto>;
+    async fn delete_campaign(&self, token: &str, id: &str) -> BResult<()>;
 }

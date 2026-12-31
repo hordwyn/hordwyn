@@ -150,10 +150,37 @@ pub struct ArchiveSession {
     /// The `event_id` of the history entry of that view on the entry row.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub event: Option<String>,
-    /// The values of a score sheet (package I, 1.2.0 score sheets): not written yet, and
-    /// ignored by this version.
+    /// The score sheet of a play (#28, DEC-982): an [`ArchiveSessionSheet`] as JSON; read
+    /// leniently (a sheet this build cannot read leaves the session without it).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sheet: Option<serde_json::Value>,
+}
+
+/// The score sheet of a session (#28): the sheet (an [`ArchiveSheet`] of the file), its
+/// version, the values typed and the result stored when it was scored; players are keyed by
+/// their position in the session's `players` (`"0"`, `"1"`, ...).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ArchiveSessionSheet {
+    pub sheet: String,
+    pub version: u32,
+    pub inputs: serde_json::Value,
+    pub scored: serde_json::Value,
+}
+
+/// One version of a score sheet: its definition in the `score-sheet` format.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ArchiveSheetVersion {
+    pub version: u32,
+    pub definition: serde_json::Value,
+}
+
+/// A score sheet the sessions of the archive used (#28): its id on the exporting instance,
+/// the entry row of its game, and the versions used. Sheets are public domain (CC0).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ArchiveSheet {
+    pub id: String,
+    pub entry: String,
+    pub versions: Vec<ArchiveSheetVersion>,
 }
 
 /// One record line of version 2.
@@ -164,6 +191,7 @@ pub enum Record {
     Goal(ArchiveGoal),
     List(ArchiveList),
     Session(ArchiveSession),
+    ScoreSheet(ArchiveSheet),
 }
 
 /// What a version 2 file holds besides its entry rows.
@@ -175,6 +203,7 @@ pub struct Archive {
     pub goals: Vec<ArchiveGoal>,
     pub lists: Vec<ArchiveList>,
     pub sessions: Vec<ArchiveSession>,
+    pub sheets: Vec<ArchiveSheet>,
 }
 
 impl Archive {

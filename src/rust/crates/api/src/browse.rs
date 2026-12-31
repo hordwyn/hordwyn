@@ -452,6 +452,7 @@ pub fn item_play(p: &app::ItemPlay) -> contracts::ItemPlayDto {
         session_id: p.session_id.0.to_string(),
         play: activity_play(p.play),
         participants: p.participants.iter().map(activity_person).collect(),
+        sheet: p.sheet.as_ref().map(crate::sheets::play_sheet),
     }
 }
 

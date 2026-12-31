@@ -62,4 +62,6 @@ id_type!(
     EditionId,
     /// A score sheet, shared on the instance (#28).
     ScoreSheetId,
+    /// A campaign: a campaign sheet followed by one game group (#28, part 2).
+    CampaignId,
 );

@@ -869,6 +869,7 @@ pub async fn log_play(
         .filter(|g| !g.is_empty())
         .map(|g| parse_id(g, domain::ids::GameGroupId))
         .transpose()?;
+    play.sheet = b.sheet.map(crate::sheets::sheet_input).transpose()?;
     let (_, e) = s.app.log_play(a, play).await?;
     s.pin_cover(item_id).await;
     Ok(dto::progress(&e))
@@ -1059,6 +1060,9 @@ pub async fn export(s: &ApiState, a: Actor) -> ApiResult<String> {
     }
     for l in archive.lists {
         line(&mut out, &Record::List(l));
+    }
+    for sheet in archive.sheets {
+        line(&mut out, &Record::ScoreSheet(sheet));
     }
     for session in archive.sessions {
         line(&mut out, &Record::Session(session));

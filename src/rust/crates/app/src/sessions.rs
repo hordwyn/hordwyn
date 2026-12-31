@@ -349,6 +349,7 @@ impl App {
         key: uuid::Uuid,
         new: NewSession,
         view: Option<&domain::progress::ProgressEvent>,
+        sheet: Option<domain::sheet::SessionSheet>,
     ) -> AppResult<bool> {
         let item = self.catalog_item(new.item_id).await?;
         let plays = self.kind(&item.kind)?.progress_model == ProgressModel::Sessions;
@@ -389,6 +390,15 @@ impl App {
             copy_kept: false,
             sheet: None,
         };
+        // the stored result of the archive, kept as it was (a copy has only its own values)
+        if let Some(x) = sheet.filter(|_| plays)
+            && self
+                .sheet_version_of(session.item_id, x.sheet_id, x.version)
+                .await?
+        {
+            self.repos.sheets.mark_used(x.sheet_id, x.version).await?;
+            session.sheet = Some(x);
+        }
         session.validate()?;
         if plays {
             let e = self

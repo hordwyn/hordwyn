@@ -31,6 +31,13 @@
           "en": "Flags",
           "de": "Flaggen"
         }
+      },
+      {
+        "key": "longest",
+        "label": {
+          "en": "Longest line",
+          "de": "Laengste Linie"
+        }
       }
     ],
     "columns": [
@@ -198,10 +205,10 @@
         "stat": "max"
       },
       {
-        "key": "flags_blue",
+        "key": "longest_blue",
         "label": {
-          "en": "Flags Blue",
-          "de": "Flaggen Blau"
+          "en": "Longest Blue",
+          "de": "Laengste Blau"
         },
         "help": {
           "en": "The length of the longest line",
@@ -209,15 +216,15 @@
         },
         "type": "number",
         "scope": "table",
-        "row": "flags",
+        "row": "longest",
         "column": "blue",
         "stat": "max"
       },
       {
-        "key": "flags_grey",
+        "key": "longest_grey",
         "label": {
-          "en": "Flags Grey",
-          "de": "Flaggen Grau"
+          "en": "Longest Grey",
+          "de": "Laengste Grau"
         },
         "help": {
           "en": "The length of the longest line",
@@ -225,7 +232,7 @@
         },
         "type": "number",
         "scope": "table",
-        "row": "flags",
+        "row": "longest",
         "column": "grey",
         "stat": "max"
       },
@@ -292,6 +299,39 @@
         "formula": "max(line_length - 2, 0)",
         "scope": "table",
         "module": "extra_d"
+      },
+      {
+        "key": "sum_goals",
+        "label": {
+          "en": "S1 goals",
+          "de": "S1 Ziele"
+        },
+        "type": "formula",
+        "formula": "goals",
+        "scope": "table",
+        "counts": false
+      },
+      {
+        "key": "sum_flags",
+        "label": {
+          "en": "S2 flags and lines",
+          "de": "S2 Flaggen und Linien"
+        },
+        "type": "formula",
+        "formula": "flags + longest",
+        "scope": "table",
+        "counts": false
+      },
+      {
+        "key": "sum_modules",
+        "label": {
+          "en": "S3 modules",
+          "de": "S3 Module"
+        },
+        "type": "formula",
+        "formula": "edges.points + crossings.points + enclosed.points + line_points",
+        "scope": "table",
+        "counts": false
       }
     ]
   }

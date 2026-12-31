@@ -717,3 +717,97 @@ fn stats_of(
         groups,
     }
 }
+
+impl App {
+    /// A sheet of a personal archive (#40, #28): the sheet `id` with the versions `versions`
+    /// for the game `item`. A sheet of that id on this instance (a restore where it was made)
+    /// gets only the versions it lacks; else it is made with that id, the importer as its
+    /// maker (the file's sheets are public domain) and the origin "archive".
+    ///
+    /// # Errors
+    /// Not a board game, a definition that breaks a rule, a sheet of that id for another game.
+    pub async fn restore_sheet(
+        &self,
+        actor: Actor,
+        item: ItemId,
+        id: ScoreSheetId,
+        versions: Vec<(u32, SheetDef)>,
+    ) -> AppResult<ScoreSheetId> {
+        self.sheet_item(item).await?;
+        // the sheet of that id is for another game (another person's item of the same title on
+        // this instance): the restore gets its own sheet, its id derived from both
+        let id = match self.repos.sheets.sheet(id).await? {
+            Some(s) if s.item_id != item => {
+                ScoreSheetId(uuid::Uuid::new_v5(&id.0, item.0.as_bytes()))
+            }
+            _ => id,
+        };
+        for (_, d) in &versions {
+            d.validate().map_err(invalid)?;
+        }
+        let Some(newest) = versions.iter().map(|(v, _)| *v).max() else {
+            return Ok(id);
+        };
+        let now = self.now();
+        let mut sheet = match self.repos.sheets.sheet(id).await? {
+            Some(s) if s.item_id != item => {
+                return Err(AppError::Conflict("the sheet is for another game".into()));
+            }
+            Some(s) => s,
+            None => {
+                let d = &versions
+                    .iter()
+                    .find(|(v, _)| *v == newest)
+                    .found("sheet version")?
+                    .1;
+                ScoreSheet {
+                    id,
+                    item_id: item,
+                    owner: Some(actor.user_id),
+                    kind: d.kind,
+                    name: d.name.clone(),
+                    default_language: d.default_language.clone(),
+                    current_version: newest,
+                    origin: SheetOrigin::Archive,
+                    cc0_agreed_at: now,
+                    removed_at: None,
+                    created_at: now,
+                    updated_at: now,
+                }
+            }
+        };
+        sheet.current_version = sheet.current_version.max(newest);
+        for (v, definition) in versions {
+            if self.repos.sheets.version(id, v).await?.is_some() {
+                continue;
+            }
+            let version = SheetVersion {
+                sheet_id: id,
+                version: v,
+                definition,
+                note: None,
+                used: true,
+                created_by: Some(actor.user_id),
+                created_at: now,
+            };
+            self.repos.sheets.put(&sheet, &version).await?;
+        }
+        Ok(id)
+    }
+
+    /// Whether the sheet `id` has the version `version` for the game `item`.
+    pub(crate) async fn sheet_version_of(
+        &self,
+        item: ItemId,
+        id: ScoreSheetId,
+        version: u32,
+    ) -> AppResult<bool> {
+        Ok(self
+            .repos
+            .sheets
+            .sheet(id)
+            .await?
+            .is_some_and(|s| s.item_id == item)
+            && self.repos.sheets.version(id, version).await?.is_some())
+    }
+}

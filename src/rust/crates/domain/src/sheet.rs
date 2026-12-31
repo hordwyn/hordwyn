@@ -84,3 +84,28 @@ pub struct StoredSheetValues {
     pub inputs: Inputs,
     pub scored: Scored,
 }
+
+/// A campaign (part 2 of #28, DEC-978): one of the person's game groups follows a campaign
+/// sheet over the plays of a per-game sheet from `started_on` (to `ended_on`). Its state is
+/// computed from those plays ([`campaign::progress`]); only the steps placed and the
+/// achievements ticked by hand are kept.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Campaign {
+    pub id: crate::ids::CampaignId,
+    pub owner: UserId,
+    pub sheet_id: ScoreSheetId,
+    /// The campaign sheet's version it follows (frozen when the campaign starts).
+    pub sheet_version: u32,
+    pub game_sheet_id: ScoreSheetId,
+    pub game_group_id: crate::ids::GameGroupId,
+    pub name: String,
+    pub started_on: chrono::NaiveDate,
+    pub ended_on: Option<chrono::NaiveDate>,
+    /// The steps the group placed on the track, per play (session id), in order.
+    pub placements: std::collections::BTreeMap<String, Vec<campaign::Dot>>,
+    /// Checklist items ticked by hand (achievements), with the number of plays logged when
+    /// they were ticked: they apply from the next play on.
+    pub ticked: std::collections::BTreeMap<String, u32>,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
+}
