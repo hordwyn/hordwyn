@@ -628,6 +628,7 @@ async fn the_rest(t: &T, alice_token: &str, bob_token: &str) {
     connection(t, alice_token).await;
     podcast_sync(t, alice_token).await;
     tasks_and_tokens(t, alice_token).await;
+    sheets(t, alice_token).await;
     let bytes = std::fs::read(repo(
         "src/rust/crates/testkit/fixtures/import/legacy/export.json",
     ))
@@ -1098,4 +1099,121 @@ async fn tasks_and_tokens(t: &T, alice_token: &str) {
         .create_access_token(user, "Dashboard", false, None)
         .await
         .unwrap();
+}
+
+/// Score sheets and a campaign (1.2.0, migration 0011, #28): the example sheet of the user
+/// guide (a co-op grid with modules and a formula) in two versions, the first frozen by a
+/// play of "Azul" scored with it; a campaign sheet followed by a game group with that play.
+async fn sheets(t: &T, alice_token: &str) {
+    let file: Value = serde_json::from_str(
+        &std::fs::read_to_string(repo(
+            "docs/modules/ROOT/attachments/score-sheet-example.json",
+        ))
+        .unwrap(),
+    )
+    .unwrap();
+    let library = t.call("GET", "/library?limit=50", alice_token, None).await;
+    let game = library["items"]
+        .as_array()
+        .and_then(|l| l.iter().find(|r| r["item"]["title"] == "Azul"))
+        .map(|r| r["item"]["id"].as_str().unwrap().to_string())
+        .unwrap();
+    let sheet = t
+        .call(
+            "POST",
+            "/score-sheets",
+            alice_token,
+            Some(
+                json!({"item_id": game, "definition": file["sheet"], "cc0": true, "note": "first"}),
+            ),
+        )
+        .await;
+    let sheet_id = sheet["summary"]["id"].as_str().unwrap().to_string();
+    let anna = t
+        .call(
+            "POST",
+            "/companions",
+            alice_token,
+            Some(json!({"name": "Sheet Anna"})),
+        )
+        .await;
+    let group = t
+        .call(
+            "POST",
+            "/game-groups",
+            alice_token,
+            Some(json!({"name": "Sheet table", "members": [anna["id"]]})),
+        )
+        .await;
+    let me = t.call("GET", "/companions", alice_token, None).await;
+    let me = me
+        .as_array()
+        .and_then(|l| l.iter().find(|c| c["is_self"] == true))
+        .map(|c| c["id"].clone())
+        .unwrap();
+    let run = t
+        .call(
+            "POST",
+            "/score-sheets",
+            alice_token,
+            Some(json!({"item_id": game, "cc0": true, "definition": {
+                "kind": "campaign", "default_language": "en", "name": {"en": "Seed run"},
+                "campaign": {
+                    "ladder": {"rows": [{"at": 0, "label": {"en": "0-99"}, "steps": 1},
+                                        {"at": 140, "label": {"en": "140"}, "steps": 4}]},
+                    "track": {"start": "s", "stations": [{"key": "s", "label": {"en": "Start"}},
+                        {"key": "a", "label": {"en": "First"}, "unlocks": [{"type": "module", "key": "extra_a"}]}],
+                        "paths": [{"from": "s", "to": "a", "steps": 3}]},
+                    "checklist": [{"key": "g", "label": {"en": "Group"}, "items": [{"key": "i", "label": {"en": "Item"}}]}]
+                }
+            }})),
+        )
+        .await;
+    let campaign = t
+        .call(
+            "POST",
+            "/campaigns",
+            alice_token,
+            Some(
+                json!({"sheet_id": run["summary"]["id"], "game_sheet_id": sheet_id,
+                "group_id": group["id"], "name": "Seed campaign", "started_on": "2026-01-01"}),
+            ),
+        )
+        .await;
+    t.call(
+        "POST",
+        &format!("/items/{game}/plays"),
+        alice_token,
+        Some(json!({
+            "players": [{"companion_id": me}, {"companion_id": anna["id"]}],
+            "game_group_id": group["id"],
+            "sheet": {"sheet_id": sheet_id, "version": 1, "inputs": {"modules": ["extra_d"],
+                "table": {"goals_red": 30, "flags_red": 12, "line_length": 9}}}
+        })),
+    )
+    .await;
+    // a change of the used version: version 2
+    let mut renamed = file["sheet"].clone();
+    renamed["name"]["en"] = json!("Example, renamed");
+    t.call(
+        "PUT",
+        &format!("/score-sheets/{sheet_id}"),
+        alice_token,
+        Some(json!({"definition": renamed, "note": "renamed"})),
+    )
+    .await;
+    t.call(
+        "PATCH",
+        &format!("/campaigns/{}", campaign["id"].as_str().unwrap()),
+        alice_token,
+        Some(json!({"path": 0, "step": 1})),
+    )
+    .await;
+    t.call(
+        "PATCH",
+        &format!("/campaigns/{}", campaign["id"].as_str().unwrap()),
+        alice_token,
+        Some(json!({"item": "i", "ticked": true})),
+    )
+    .await;
 }
