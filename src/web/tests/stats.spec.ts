@@ -1,12 +1,13 @@
 import { test, expect, type Page } from "./fixtures";
-import { expectNoA11yViolations, expectReflow, hydrated, signUp, importDone } from "./helpers";
+import { daysAgo, expectNoA11yViolations, expectReflow, hydrated, signUp, importDone, monthLabel, pastIn } from "./helpers";
 
 // WP4-6 (design.md 6.1, 6.6, 9; research R-04): the Stats page compares this year so far with
 // the same days last year and lists the people seen most; opt-in goals are set, edited and
 // deleted there, show "n of m in <year>" with a bar, never judge the pace and never appear on
 // Home; the History side panel carries the comparison too.
-
-const YEAR = new Date().getUTCFullYear();
+//
+// Every moment logged here has passed (the app refuses the future) and the ones "this year"
+// lie in the current year whatever today's date is (helpers `pastIn`, `daysAgo`).
 
 async function seed(page: Page, stamp: number): Promise<Record<string, string>> {
   const rows = [
@@ -37,10 +38,13 @@ test("goals are set, edited and deleted on Stats, never on Home; the year compar
   const stamp = Date.now();
   await signUp(page, `goal${stamp}`, "Gwen");
   const ids = await seed(page, stamp);
-  // January 2 at noon UTC is the same local day in every zone
-  await log(page, ids["Quiet Pier"], { type: "finished" }, `${YEAR}-01-02T12:00:00Z`);
-  await log(page, ids["Low Tide"], { type: "finished" }, `${YEAR - 1}-01-02T12:00:00Z`);
-  await log(page, ids["Paper Moors"], { type: "paged", page: 120 }, `${YEAR}-01-02T12:00:00Z`);
+  // this year so far, and last year's first moment (inside "the same days last year" on any
+  // date, 1 January too)
+  const at = pastIn("year");
+  const YEAR = at.getUTCFullYear();
+  await log(page, ids["Quiet Pier"], { type: "finished" }, at.toISOString());
+  await log(page, ids["Low Tide"], { type: "finished" }, `${YEAR - 1}-01-01T00:00:00Z`);
+  await log(page, ids["Paper Moors"], { type: "paged", page: 120 }, at.toISOString());
 
   await open(page, "/stats");
   const compare = page.getByTestId("st-compare");
@@ -123,11 +127,12 @@ test("the people seen most often are listed on Stats", async ({ page }) => {
   const ids = await seed(page, stamp);
   const mk = async (name: string) => (await (await page.request.post("/api/v1/companions", { data: { name } })).json()).id as string;
   const [ria, sam] = [await mk("Ria"), await mk("Sam")];
+  const at = pastIn("year").toISOString();
   for (const [item, who] of [
     [ids["Quiet Pier"], [ria, sam]],
     [ids["Low Tide"], [ria]],
   ] as [string, string[]][]) {
-    const r = await page.request.post(`/api/v1/items/${item}/progress`, { data: { progress: { type: "finished" }, occurred_at: `${YEAR}-01-02T12:00:00Z`, with: who } });
+    const r = await page.request.post(`/api/v1/items/${item}/progress`, { data: { progress: { type: "finished" }, occurred_at: at, with: who } });
     expect(r.ok()).toBeTruthy();
   }
   await open(page, "/stats");
@@ -155,9 +160,12 @@ test("stats lead with time: hero and tiles on top, hours in the tab, statuses be
   await importDone(page, (await started.json()).id);
   const lib = await (await page.request.get("/api/v1/library?limit=50")).json();
   const game = lib.items.find((i: { item: { kind: string } }) => i.item.kind === "board_game").item.id as string;
-  // two plays in January, 90 and 30 minutes: 2 hours
+  // two plays this year, 90 and 30 minutes: 2 hours
+  const at = pastIn("year");
+  const YEAR = at.getUTCFullYear();
+  const month = monthLabel(at);
   for (const duration_minutes of [90, 30]) {
-    const r = await page.request.post(`/api/v1/items/${game}/plays`, { data: { duration_minutes, players: [], started_at: `${YEAR}-01-02T12:00:00Z` } });
+    const r = await page.request.post(`/api/v1/items/${game}/plays`, { data: { duration_minutes, players: [], started_at: at.toISOString() } });
     expect(r.ok(), `play: ${r.status()}`).toBeTruthy();
   }
 
@@ -189,11 +197,11 @@ test("stats lead with time: hero and tiles on top, hours in the tab, statuses be
   await expect(figures).toHaveCount(2);
   const hours = figures.first();
   await expect(hours).toHaveAccessibleName(/^Hours/);
-  await expect(hours.getByRole("img", { name: `Hours in Play, Jan ${YEAR} to Jan ${YEAR}: 2 in total, most in Jan ${YEAR}.` })).toBeVisible();
+  await expect(hours.getByRole("img", { name: `Hours in Play, ${month} to ${month}: 2 in total, most in ${month}.` })).toBeVisible();
   await hours.getByText("Show as a table").click();
   const table = hours.getByRole("table");
   await expect(table.getByRole("columnheader")).toHaveText(["Month", "Hours"]);
-  await expect(table.getByRole("row").filter({ hasText: `Jan ${YEAR}` }).getByRole("cell").last()).toHaveText("2");
+  await expect(table.getByRole("row").filter({ hasText: month }).getByRole("cell").last()).toHaveText("2");
   // (the goal form keeps its "Minutes" measure: goals are not part of OT-17 step 1)
   await expect(page.getByRole("figure").filter({ hasText: "Minutes" })).toHaveCount(0);
   await expect(totals).not.toContainText("Minutes");
@@ -237,8 +245,9 @@ test("the Play tab shows the win rate after hours and plays", async ({ page }) =
   const id = (kind: string) => lib.items.find((i: { item: { kind: string } }) => i.item.kind === kind).item.id as string;
   const me = (await (await page.request.get("/api/v1/auth/me")).json()).self_companion as string;
   const ben = (await (await page.request.post("/api/v1/companions", { data: { name: "Ben" } })).json()).id as string;
+  const at = pastIn("year").toISOString();
   const play = async (item: string, data: object) => {
-    const r = await page.request.post(`/api/v1/items/${item}/plays`, { data: { duration_minutes: 60, started_at: `${YEAR}-01-02T12:00:00Z`, ...data } });
+    const r = await page.request.post(`/api/v1/items/${item}/plays`, { data: { duration_minutes: 60, started_at: at, ...data } });
     expect(r.ok(), `play: ${r.status()}`).toBeTruthy();
   };
   // nothing decided yet: one co-op play without a result
@@ -282,8 +291,9 @@ test("plays without details are counted on the Plays tab and in the results, and
   test.setTimeout(150_000);
   const stamp = Date.now();
   await signUp(page, `bare${stamp}`, "Imke");
-  const history = [3, 4, 5].map((day) => ({
-    date: `${YEAR}-01-0${day}`,
+  // three days before yesterday; the play with details comes yesterday
+  const history = [4, 3, 2].map((days) => ({
+    date: daysAgo(days),
     progress: { type: "session", session_id: crypto.randomUUID() },
   }));
   const row = { source_id: "1", kind: "board_game", title: `Echo Harbour ${stamp}`, year: 2015, status: "in_progress", history };
@@ -328,7 +338,7 @@ test("plays without details are counted on the Plays tab and in the results, and
   const me = (await (await page.request.get("/api/v1/auth/me")).json()).self_companion as string;
   const ben = (await (await page.request.post("/api/v1/companions", { data: { name: "Ben" } })).json()).id as string;
   const players = [{ companion_id: me, score: 40, winner: true }, { companion_id: ben, score: 30 }];
-  const r = await page.request.post(`/api/v1/items/${game}/plays`, { data: { players, duration_minutes: 120, started_at: `${YEAR}-01-06T12:00:00Z` } });
+  const r = await page.request.post(`/api/v1/items/${game}/plays`, { data: { players, duration_minutes: 120, started_at: `${daysAgo(1)}T12:00:00Z` } });
   expect(r.ok(), `play: ${r.status()}`).toBeTruthy();
   await open(page, "/stats?group=play");
   await expect(totals.locator("dt")).toHaveText(["Hours", "Plays"]);
@@ -344,4 +354,23 @@ test("plays without details are counted on the Plays tab and in the results, and
   await expect(strip.locator("div > dd:nth-of-type(1)")).toHaveText(["4", "2 hours", "100%"]);
   await expect(panel.getByTestId("ip-plays-bare")).toHaveText(bare);
   await expect(panel.getByRole("table").getByRole("row")).toHaveCount(2);
+});
+
+// The moments above, checked for the dates that broke fixed days (1 January, a month's first
+// hour) and for ordinary ones: passed, and inside the period.
+test("the reference moments have passed and lie in their period, whatever today's date is", () => {
+  const nows = ["2027-01-01T00:00:00Z", "2027-01-01T00:30:00Z", "2027-01-03T08:00:00Z", "2027-03-01T00:10:00Z", "2027-06-15T12:00:00Z", "2027-12-31T23:59:00Z"];
+  for (const now of nows.map((d) => new Date(d))) {
+    for (const period of ["year", "month"] as const) {
+      const at = pastIn(period, now);
+      expect(at.getTime(), `${period} at ${now.toISOString()}`).toBeLessThanOrEqual(now.getTime());
+      expect(at.getUTCFullYear(), `${period} at ${now.toISOString()}`).toBe(now.getUTCFullYear());
+      if (period === "month") expect(at.getUTCMonth(), `month at ${now.toISOString()}`).toBe(now.getUTCMonth());
+    }
+    expect(Date.parse(`${daysAgo(1, now)}T12:00:00Z`), `yesterday noon at ${now.toISOString()}`).toBeLessThan(now.getTime());
+  }
+  expect(pastIn("year", new Date("2027-01-01T00:30:00Z")).toISOString()).toBe("2027-01-01T00:00:00.000Z");
+  expect(pastIn("month", new Date("2027-06-15T12:00:00Z")).toISOString()).toBe("2027-06-15T11:00:00.000Z");
+  expect(daysAgo(2, new Date("2027-01-01T00:30:00Z"))).toBe("2026-12-30");
+  expect(monthLabel(new Date("2027-12-31T23:59:00Z"))).toBe("Dec 2027");
 });

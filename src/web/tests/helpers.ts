@@ -346,3 +346,28 @@ export function requestStarts(page: Page, part: string): number[] {
   });
   return starts;
 }
+
+// The app refuses a play or an event in the future (422), so a spec never logs at a fixed day
+// of the current year or month: early in January (or on a month's first day) that day has
+// not come yet. These give moments that have passed, whatever today's date is (UTC, the zone
+// of an account that never set one).
+
+/**
+ * A moment that has passed and lies in the current UTC year (or month): an hour ago, but
+ * never before the period's first instant (on 1 January at 00:30 that is 00:00).
+ */
+export function pastIn(period: "year" | "month", now = new Date()): Date {
+  const start = period === "year" ? Date.UTC(now.getUTCFullYear(), 0, 1) : Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1);
+  return new Date(Math.max(start, now.getTime() - 3_600_000));
+}
+
+/** The UTC date (`YYYY-MM-DD`) `days` days before `now`. */
+export function daysAgo(days: number, now = new Date()): string {
+  return new Date(now.getTime() - days * 86_400_000).toISOString().slice(0, 10);
+}
+
+/** The month of `at` as the Stats charts name it (`Jan 2027`). */
+export function monthLabel(at: Date): string {
+  const names = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  return `${names[at.getUTCMonth()]} ${at.getUTCFullYear()}`;
+}

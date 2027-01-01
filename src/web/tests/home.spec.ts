@@ -1,5 +1,5 @@
 import { test, expect, type Locator, type Page } from "./fixtures";
-import { brandValue, contrast, countEntityEvents, entityEvents, expectNoA11yViolations, expectReflow, hydrated, signUp, importDone, token } from "./helpers";
+import { brandValue, contrast, countEntityEvents, entityEvents, expectNoA11yViolations, expectReflow, hydrated, signUp, importDone, pastIn, token } from "./helpers";
 
 // UX phase 1 Home, Stats and History (design.md 6.1, 6.6; addendum-1 1.3): Home sections and
 // the activity link, the next step with Undo, Stats tabs with the table equivalent, History
@@ -490,11 +490,12 @@ test("stats at 390 px: the month labels under the columns do not touch", async (
   await page.setViewportSize({ width: 390, height: 800 });
   await signUp(page, `axis${Date.now()}`, "Axa");
   const ids = await seed(page);
-  // twelve months on the axis: every second one is named, six labels
+  // twelve months on the axis: every second one is named, six labels (this month's entry is
+  // at a moment that has passed: on a month's first day its second has not come yet)
   const now = new Date();
   const month = (back: number) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - back, 2, 12)).toISOString();
   await log(page, ids["Milk Teeth"], { type: "finished" }, month(11));
-  await log(page, ids["Harbour Lights"], { type: "finished" }, month(0));
+  await log(page, ids["Harbour Lights"], { type: "finished" }, pastIn("month", now).toISOString());
   await open(page, "/stats");
   const chart = page.locator('#st-panel figure svg[role="img"]').first();
   await expect(chart).toBeVisible();
