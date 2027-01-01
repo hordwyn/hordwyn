@@ -1,6 +1,7 @@
 //! Page widgets in a real browser (`wasm-bindgen-test`, headless Chromium): what stays and
 //! what is built again when the data of a page is fetched again (OT-21, OT1B-12). Run with
-//! `cargo test -p web --target wasm32-unknown-unknown --features hydrate --test wasm`.
+//! `CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS=-Clink-arg=--strip-all cargo test -p web --target
+//! wasm32-unknown-unknown --features hydrate --test wasm` (as `cargo xtask ci` does, DEC-985).
 #![cfg(target_arch = "wasm32")]
 
 use std::collections::BTreeMap;

@@ -73,6 +73,12 @@ const NATIVE_FEATURES: &str =
     "connectors/all,importers/all,integrations/all,notify/all,server/gallery,server/all-connectors";
 /// Features for the browser (wasm32) build of the web app.
 const WASM_FEATURES: &str = "web/hydrate,web/gallery";
+/// The symbol names of a debug build of the whole web app grow past the browser's 1 GiB module
+/// limit once wasm-bindgen has written them (DEC-985): its browser test links without them.
+const STRIP_NAMES: (&str, &str) = (
+    "CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS",
+    "-Clink-arg=--strip-all",
+);
 const PEDANTIC: [&str; 5] = ["--", "-D", "warnings", "-W", "clippy::pedantic"];
 
 fn ci() -> Result<()> {
@@ -173,7 +179,7 @@ fn ci() -> Result<()> {
                 "--test",
                 "wasm",
             ],
-            &[],
+            &[STRIP_NAMES],
         )
     })?;
     println!("xtask ci: all green");
