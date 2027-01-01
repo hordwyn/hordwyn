@@ -1,96 +1,136 @@
 = Release notes 1.2.0
 
-// DRAFT, not linked from releases/index.adoc or nav.adoc yet. Packages add their parts as
-// they land (package G: language and search; package H: lists, coming up, suggestions). Before
-// the tag: the release date, the other packages' highlights, migrations and steps, and the
-// links.
-
-Released <YYYY-MM-DD>, tag `v1.2.0`. Changes in detail: `CHANGELOG.md`, section 1.2.0.
+Released 2027-01-01, tag `v1.2.0`. Changes in detail: `CHANGELOG.md`, section 1.2.0. The
+work items are the issues of the milestone 1.2.0 in the project's GitLab (#12, #17, #22, #23,
+#25, #28 to #34, #36 to #43, #49).
 
 == Highlights
 
-* Titles in each person's language: shows and movies read in the person's "Language for
-  titles and names" where TMDB or TheTVDB has a title in it, on every page (item, library and
-  its A to Z order, Home, History, lists, search, the notices of shared sessions). The search
-  of the sources asks in that language too.
-* Find a show by another title: its titles in other languages and its alternative titles
-  ("Haus des Geldes" finds "Money Heist"), its season names ("Indigo League" offers Pokemon,
-  season 1, and opens it there), and your own "also known as" titles on an item (private).
-* The language of each logged view: the log dialog has a "Language" field, filled with the
-  language of your last view of the item. History says "..., in German", the item page
-  "Watched in German, English", Stats has a "By language" table. Counting does not change.
-* Admin > Instance > "Language of this instance": any of the 41 title languages, applied at
-  once without a restart.
-* Lists with an order: a list can be numbered and shows each reader "You: 3 of 7 done, next:
-  ..."; items can be optional; "Add to my library" is a checklist; "Save to my lists" makes your
-  own copy that shows what its original changed since, to take or leave; lists travel as small
-  files. A movie of a film series makes a numbered list of the series in one click.
-* Coming up: a block on Home and an Upcoming page with the episodes, new seasons and release
-  dates of what you track, a calendar feed for calendar apps, and "new episode" in the inbox
-  (one notice per show and day, on for everybody unless turned off).
-* For you: "Next in order" and "Because you rated ..." (TMDB recommendations fetched in the
-  background with ids only), with "Add as Planned" and "Not interested".
-* Podcast sync for AntennaPod: AntennaPod syncs with this server as its gpodder.net server
-  (a device password from _Settings > Integrations_, never the account password). Your
+* Connected servers (#36, #42, #25): each person connects their own Audiobookshelf or
+  Jellyfin server in _Settings > Integrations_ with its address and an API key (tested with
+  one read, stored encrypted, never shown again; pause, sync now, remove). Audiobookshelf is
+  read every 15 minutes: audiobook positions and finishes arrive with Audiobookshelf's own
+  dates, books are found by ISBN or ASIN, the others wait on the connection's list with
+  _Find it_, _Add by hand_ and _Ignore_. "Bring in your history" brings in what both kinds of
+  server already know, through a preview on the imports page. Jellyfin gets a ready template
+  for its Webhook plugin (xref:integrations.adoc#_connected_servers[Integrations, Connected
+  servers]).
+* TV Time import (#41): the data export zip (or one CSV of it) with a preview; watched
+  episodes per show by TVDB id, followed shows as Planned.
+* Podcast sync for AntennaPod (#37): AntennaPod syncs with this server as its gpodder.net
+  server (a device password from _Settings > Integrations_, never the account password). Your
   subscriptions become Planned podcasts, an episode heard to 90 % or two minutes before its end
   is logged once, and podcast episodes have names and numbers that never change.
-* Admin > Tasks: the repair commands of the admin tool (refresh failed titles, refresh one
-  source, match books, match editions, orphaned sessions, rebuild the search index) in the
-  panel. A free dry run first; the apply asks for the password again; one task at a time; a
-  run page with progress, log and cancel; every run audited, from the shell too.
-* Older sessions filled in: a one-time task (and `cli sessions backfill`) records the episode
-  or page of sessions "watched with" people from before 1.1.0 and the origin of copies made by
-  1.0, from exact pairs only, so offers and copies of them carry their step.
-* Access tokens: named keys for your own scripts, dashboards and apps
+* Titles in each person's language (#12): shows and movies read in the person's "Language
+  for titles and names" where TMDB or TheTVDB has a title in it, on every page (item, library
+  and its A to Z order, Home, History, lists, search, the notices of shared sessions). The
+  search of the sources asks in that language too.
+* Find a show by another title (#12): its titles in other languages and its alternative
+  titles ("Haus des Geldes" finds "Money Heist"), its season names ("Indigo League" offers
+  Pokemon, season 1, and opens it there), and your own "also known as" titles on an item
+  (private).
+* The language of each logged view (#22): the log dialog has a "Language" field, filled with
+  the language of your last view of the item. History says "..., in German", the item page
+  "Watched in German, English", Stats has a "By language" table. Counting does not change.
+* _Admin > Instance_ > "Language of this instance" (#17): any of the 41 title languages,
+  applied at once without a restart.
+* Lists with an order (#29): a list can be numbered and shows each reader "You: 3 of 7 done,
+  next: ..."; items can be optional; "Add to my library" is a checklist; "Save to my lists"
+  makes your own copy that shows what its original changed since, to take or leave; lists
+  travel as small files. A movie of a film series makes a numbered list of the series in one
+  click (xref:lists-and-upcoming.adoc[Lists, Coming up and For you]).
+* Coming up (#30, #39): a block on Home and an Upcoming page with the episodes, new seasons
+  and release dates of what you track, a calendar feed for calendar apps, and "new episode"
+  in the inbox (one notice per show and day, on for everybody unless turned off).
+* For you (#30): "Next in order" and "Because you rated ..." (TMDB recommendations fetched in
+  the background with ids only), with "Add as Planned" and "Not interested".
+* _Admin > Tasks_ (#34): the repair commands of the admin tool (refresh failed titles,
+  refresh one source, match books, match editions, orphaned sessions, rebuild the search
+  index) in the panel. A free dry run first; the apply asks for the password again; one task
+  at a time; a run page with progress, log and cancel; every run audited, from the shell too
+  (xref:operations.adoc#_tasks_in_the_admin_panel_1_2_0[Operations, Tasks]).
+* Older sessions filled in (#43): a one-time task (and `cli sessions backfill`) records the
+  episode or page of sessions "watched with" people from before 1.1.0 and the origin of
+  copies made by 1.0, from exact pairs only, so offers and copies of them carry their step.
+* Access tokens (#38): named keys for your own scripts, dashboards and apps
   (_Settings > Integrations_), read only or read and write, shown once, with "last used" and
   revoke. They act as you on the REST API, never in the admin panel or your account settings.
-* Your complete archive in the export: the JSON Lines export (format version 2) carries your
-  tags, reviews, goals, lists in their order, People by name and your sessions with who
-  played, scores, duration and the episode or page, and imports again on 1.2.0 into an empty
-  account with the same data. Names find your People entries; missing ones are created only
-  when you tick the box in the preview. Files of version 1 import as before.
-* Score sheets for board games (xref:score-sheets.adoc[Score sheets]): build the scoring of
-  a game from fields, a grid of rows and columns, modules and formulas (`max(length - 2, 0)`),
-  shared with everybody on the instance; score a play with it in the play dialog, and the
-  totals become the players' scores; records per category on the Plays tab; sheets as CC0
-  files to give to another instance. Old plays can get a sheet afterwards.
-* Campaigns: a campaign sheet combines a results ladder, a track where the group places its
-  steps between stations that unlock modules, and a checklist of achievements; a game group follows it over its plays, the play dialog fills in
-  the game number and the unlocked modules, and the campaign page shows where the group
-  stands (xref:score-sheets.adoc#_campaigns[Score sheets, Campaigns]).
+* Your complete archive in the export (#40): the JSON Lines export (format version 2)
+  carries your tags, reviews, goals, lists in their order, People by name and your sessions
+  with who played, scores, duration and the episode or page, and imports again on 1.2.0 into
+  an empty account with the same data. Names find your People entries; missing ones are
+  created only when you tick the box in the preview. Files of version 1 import as before
+  (xref:import-format.adoc[Import and export format]).
+* Score sheets for board games (#28, xref:score-sheets.adoc[Score sheets]): build the
+  scoring of a game from fields, a grid of rows and columns, modules and formulas
+  (`max(length - 2, 0)`), shared with everybody on the instance; score a play with it in the
+  play dialog, and the totals become the players' scores; records per category on the Plays
+  tab; sheets as CC0 files to give to another instance. Old plays can get a sheet afterwards.
+* Campaigns (#28): a campaign sheet combines a results ladder, a track where the group places
+  its steps between stations that unlock modules, and a checklist of achievements; a game
+  group follows it over its plays, the play dialog fills in the game number and the unlocked
+  modules, and the campaign page shows where the group stands
+  (xref:score-sheets.adoc#_campaigns[Score sheets, Campaigns]).
+* Maintenance mode (#23): `cli maintenance on --wait` or the switch in _Admin > Instance_
+  stops the background jobs and refuses every change (`503`) while pages stay readable, so a
+  backup holds everything entered until then. The routine upgrade steps use it from the next
+  upgrade on (xref:operations.adoc#_upgrade[Operations, Upgrade]).
+* Reliability: background jobs are safe to run twice (#32); episode names no longer wait
+  behind shows whose source cannot answer; time zones come from the tz database built into
+  the release, not from the container image (#31).
 * For operators of their own fork: a CI job scans the pinned service images and the
   application image for known vulnerabilities from a pipeline schedule
   (xref:operations.adoc#_image_scan_1_2_0[Operations, Image scan]).
 
 == Upgrade steps, routine
 
-From 1.1.1 (or 1.1.0): the steps of xref:operations.adoc#_upgrade[Operations, Upgrade], tried on
-xref:staging.adoc[a staging copy] first. In short: backup (database dump and secrets key),
-`git fetch --tags` and `git checkout v1.2.0`, `APP_IMAGE=...:1.2.0` in `config/.env` and
-`dc pull` (self-built: `dc build`), `cli migrate --dry-run`, `dc up -d --no-build`, check.
+From 1.1.1 (or 1.1.0): the steps of xref:operations.adoc#_upgrade[Operations, Upgrade], tried
+on xref:staging.adoc[a staging copy] first. In short: backup (database dump and secrets key),
+`git fetch --tags` and `git checkout v1.2.0`,
+`APP_IMAGE=registry.gitlab.com/hordwyn/hordwyn:1.2.0` in `config/.env` and `dc pull`
+(self-built: `dc build`), `cli migrate --dry-run`, `dc up -d --no-build`, check.
+
+1.1.x has no maintenance mode yet: take the backup of the first step at a quiet moment, and
+skip the `cli maintenance` commands of the routine steps for this upgrade. 1.2.0 starts with
+maintenance mode off (migration 0005 adds it switched off). From 1.2.0 on, the routine steps
+apply as written.
 
 == Upgrade steps, release-specific
 
-Database migrations of this release:
+Database migrations of this release. They run by themselves when the new version starts
+(step 4 of the routine steps); `cli migrate --dry-run` lists the seven of them. All are
+additive: new tables, nullable columns and columns with a constant default (PostgreSQL adds
+those without rewriting the table) and new indexes; no table is rewritten. Each is quick on a
+household instance.
 
 [cols="1,4"]
 |===
 |Migration |What it does, and what to know
 
+|`0005_maintenance`
+|Maintenance mode and safe background jobs (#23, #32). Additive: four nullable columns on
+`instance_settings` (`usage_funnel_reported`, `maintenance_since`, `maintenance_by`,
+`maintenance_note`) and two on `catalog_items` (`episodes_checked_at` nullable,
+`episodes_misses smallint NOT NULL DEFAULT 0`). It rewrites no rows. Maintenance mode starts
+off.
+
 |`0006_integration_connections`
-|Connected servers (package F). Additive: two new tables.
+|Connected servers (#36, #42). Additive: two new tables (`integration_connections`,
+`integration_links`). The API keys stored there are encrypted with the secrets key (purpose
+`integration_connection`, listed by `cli secrets status` and re-wrapped with the other
+secrets when the key is rotated).
 
 |`0007_language_and_search`
-|Additive: one nullable column (`instance_settings.language`) and three new tables
-(`catalog_item_titles`, `catalog_season_titles`, `user_item_titles`). It rewrites no rows and
-takes a moment on any size of database. The language of a logged view needs no column (it
-rides in the step's stored data). Going back to 1.1.x needs the dump (see Rollback).
+|Titles in other languages, season names, own titles and the instance language (#12, #17).
+Additive: one nullable column (`instance_settings.language`) and three new tables
+(`catalog_item_titles`, `catalog_season_titles`, `user_item_titles`). It rewrites no rows. The
+language of a logged view needs no column (it rides in the step's stored data).
 
 |`0008_lists_and_upcoming`
-|Lists, Coming up and suggestions (package H). Additive: three columns with defaults
-(`lists.numbered`, `lists.origin`, `list_items.optional`) and five new tables
-(`list_unresolved`, `suggestions`, `suggestion_dismissals`, `calendar_feeds`,
-`release_dates_seen`). It rewrites no rows.
+|Lists, Coming up and suggestions (#29, #30, #39). Additive: three columns
+(`lists.numbered` and `list_items.optional`, `NOT NULL DEFAULT false`; `lists.origin`
+nullable) and five new tables (`list_unresolved`, `suggestions`, `suggestion_dismissals`,
+`calendar_feeds`, `release_dates_seen`). It rewrites no rows.
 
 |`0009_podcast_sync`
 |The podcast sync (#37). Additive: seven new tables (`gpodder_passwords`, `gpodder_sessions`,
@@ -99,17 +139,21 @@ rides in the step's stored data). Going back to 1.1.x needs the dump (see Rollba
 
 |`0010_tasks_and_tokens`
 |The task executor (#34) and personal access tokens (#38). Additive: two new tables
-(`admin_task_runs`, `access_tokens`) and one index on `jobs` (the jobs a task run queued).
-It rewrites no rows.
+(`admin_task_runs`, `access_tokens`) and one partial index on `jobs` (the jobs a task run
+queued). It rewrites no rows.
 
 |`0011_score_sheets`
 |Score sheets and campaigns (#28). Additive: three new tables (`score_sheets`,
 `score_sheet_versions`, `campaigns`) and three nullable columns on `sessions` (`sheet_id`,
-`sheet_version`, `sheet_values`) with an
-index. It rewrites no rows; existing plays keep their plain scores.
+`sheet_version`, `sheet_values`) with a foreign key, a check and a partial index. It rewrites
+no rows; PostgreSQL reads `sessions` once to validate the new constraints (all three columns
+are empty), which takes a moment even for many plays. Existing plays keep their plain scores.
 |===
 
-Other steps, in the order they are needed:
+Going back to 1.1.x needs the dump (see Rollback): 1.1.x refuses to start on a database 1.2.0
+has migrated.
+
+Other steps, in the order they are needed, after the new version is up:
 
 . *Rebuild the search index once* (required for the new search fields). 1.2.0 adds searchable
   fields to the search documents (`aka`: titles in other languages, alternative titles and a
@@ -123,36 +167,80 @@ dc exec app cli reindex --clear --now
 ----
 +
 Search answers from the database while the index is rebuilt (about a minute for a household
-instance). With the Postgres search backend the same command applies.
-. Nothing else to run by hand: the titles in other languages come with each item's next
-  refresh (stale items are refreshed when somebody opens them, library items within a week);
-  the season names come with the hourly episode-name sweep, which asks every library show once
-  more after the upgrade (more requests to TMDB than usual for some hours, at its pace).
-. Optional: Admin > Instance > "Language of this instance". Empty keeps the brand's language,
-  as before.
-. Nothing to run for package H: Coming up reads the dates already stored. In the first days
-  the daily `catalog.dates_refresh` queues a refresh of every tracked show still airing and
-  movie not out yet (at most 200 a day), and the first `release.notices` run sends today's
-  "new episode" notices to every member who watches those shows (also members of before the
+instance). With the Postgres search backend the same command applies
+(xref:operations.adoc#_search_index[Operations, Search index]).
+. Nothing else to run by hand for titles: the titles in other languages come with each
+  item's next refresh (stale items are refreshed when somebody opens them, library items
+  within a week); the season names come with the hourly episode-name sweep, which asks every
+  library show once more after the upgrade (more requests to TMDB than usual for some hours,
+  at its pace; xref:operations.adoc#_titles_season_names_and_the_instance_language_1_2_0[Operations,
+  Titles, season names and the instance language]).
+. Nothing to run for Coming up: it reads the dates already stored. In the first days the
+  daily `catalog.dates_refresh` queues a refresh of every tracked show still airing and movie
+  not out yet (at most 200 a day), and the first `release.notices` run sends today's "new
+  episode" notices to every member who watches those shows (also members of before the
   upgrade: on by default) and remembers today's release dates without notices.
-. A reverse proxy that requires a sign-in for `/api/` must let
-  `/api/v1/calendar/<secret>.ics` through (calendar apps cannot sign in).
-. The reverse proxy must pass `/api/2/` to the application unchanged (the podcast sync for
-  AntennaPod: HTTP Basic, no sign-in page in front, bodies up to 4 MiB; see
-  xref:reverse-proxy.adoc[Behind a reverse proxy]).
-
-. Nothing to run for the task executor. Release notes that name a `cli` repair command (for
-  example `cli reindex --clear`) can from now on also be followed on _Admin > Tasks_; the
-  `--now` form stays a shell command (an instance without a worker).
+. Reverse proxy (xref:reverse-proxy.adoc[Behind a reverse proxy]):
+** It must pass `/api/2/` to the application unchanged, with the `Authorization` header,
+   bodies up to 4 MiB and no sign-in page in front (the podcast sync for AntennaPod; an
+   instance under a sub-path cannot be used for it).
+** A proxy that requires a sign-in for `/api/` must let `/api/v1/calendar/<secret>.ics`
+   through (calendar apps cannot sign in).
+. Podcast sync, optional: it matches feeds through Podcast Index. Without a Podcast Index key
+  in _Admin > Data sources_ every feed waits for the member's _Find a match_
+  (xref:operations.adoc#_podcast_sync_for_antennapod_1_2_0[Operations, Podcast sync]).
+. Connected servers, optional: a member's Audiobookshelf or Jellyfin server in the home
+  network (a private, loopback or link-local address) is refused until its host is listed in
+  `outbound.allow_private_hosts` (`APP__OUTBOUND__ALLOW_PRIVATE_HOSTS`, for example
+  `["abs.home.arpa", "10.0.0.5:8096"]`); the card names the host to list. Public servers
+  need nothing.
 . Only for an instance that ran a release before 1.1.0: fill in the older sessions once,
   `cli sessions backfill` (a dry run), then `cli sessions backfill --apply`, or _Fill in older
   sessions_ on _Admin > Tasks_; see xref:operations.adoc#_sessions_from_before_1_1_0[Operations,
   Sessions from before 1.1.0]. It writes only exact pairs and lists what stays without a step.
+  Running it again fills nothing.
+. Optional: _Admin > Instance_ > "Language of this instance". Empty keeps the brand's
+  language, as before.
+. Tell the household: the new cards in _Settings > Integrations_ (connected servers, podcast
+  sync, access tokens), the "Language" field of the log dialog, and that "new episode"
+  notices are on for everybody (turned off on the Upcoming page).
 
-Skipping versions: 1.1.0 and 1.1.1 upgrade to 1.2.0 in one step.
+Release notes that name a `cli` repair command (for example `cli reindex --clear`) can from
+now on also be followed on _Admin > Tasks_; the `--now` form stays a shell command.
+
+Settings: no new setting, nothing to change in `config/.env`.
+
+* `outbound.allow_private_hosts` (existing) is now also honoured by connected servers, and
+  only that list: the hosting mode, `notify.allow_private_targets` and connector base
+  addresses do not open a connected server in the local network.
+* "Language of this instance" is a setting of the admin panel (`instance.language`, stored in
+  the database, audited as `setting.changed`), not of `config/.env`.
+  `APP__INSTANCE__LANGUAGE` is reserved for it but not read in 1.2.0.
+
+The REST API is extended, not changed: new routes and new optional fields only (see
+`CHANGELOG.md`). New outside `/api/v1`: the gpodder.net protocol under `/api/2`. Writes answer
+`503` with `Retry-After` while maintenance mode is on.
+
+Skipping versions: 1.1.0 and 1.1.1 upgrade to 1.2.0 in one step; from 1.1.0 the Meilisearch
+image step of xref:releases/v1.1.1.adoc[1.1.1] applies as well. From 1.0.x do the
+release-specific steps of xref:releases/v1.1.0.adoc[1.1.0] (and 1.0.1 from 1.0.0) too.
 
 == Known issues
 
+* The limits of xref:v1-scope.adoc#_limits_to_know[Limits to know] still apply.
+* Connected servers: the Audiobookshelf and Jellyfin calls were written from their public API
+  documentation; Audiobookshelf podcasts and ebooks are not read, and no covers are taken;
+  Jellyfin is not polled (plays arrive through the webhook, the connection brings in the
+  history); an episode the webhook sends without series ids is found only by its show's
+  title in the person's library.
+* TV Time: no official export format exists; the import was written from public
+  descriptions and synthetic files, and a real export must confirm the columns. Older files
+  and movies without an id stay on the unmatched list.
+* Podcast sync: AntennaPod's exact calls were written from the gpodder.net API documentation
+  and have not yet been checked against a real AntennaPod; subscriptions are one list per
+  person for all their devices; a second listen of an episode is not counted by itself; the
+  instance must be reachable without a path; AntennaPod's Nextcloud provider is not
+  supported; the rate limit counts per server process.
 * Score sheets (#28): scoring by rounds, teams, tie-breakers, points lists and choices are
   not in 1.2.0 (kept in the format). A version 2 reader without score sheets skips the
   `score_sheet` records and the sessions' `sheet` key of an archive.
@@ -162,13 +250,15 @@ Skipping versions: 1.1.0 and 1.1.1 upgrade to 1.2.0 in one step.
   listed as skipped): import a 1.2.0 export into 1.2.0 or newer. Version 1 files import into
   1.2.0 as before.
 * Not in the archive yet: the game group of a play, where a copied session came from, People
-  avatars, settings; a removed People entry comes back as an active one when it is created on
-  import. Sessions of a row matched by hand after the import are not brought in.
+  avatars, settings, own "also known as" titles; a removed People entry comes back as an
+  active one when it is created on import. Sessions of a row matched by hand after the import
+  are not brought in.
+* A session still cannot be deleted (no page, no REST route); the delete the 1.1.0 notes
+  planned for 1.2.0 is not in this release.
 * TheTVDB shows have no season names in 1.2.0 (titles in other languages and aliases they
   have); season names come from TMDB.
 * Pages and minutes per language are not in Stats yet ("By language" counts episode views and
   finishes); History has no filter by language yet.
-* Own "also known as" titles are not in the library export yet.
 * A movie's date is its first release anywhere (TMDB): "released" can come before the film
   is out in your country; no country setting yet.
 * A list made from a film series does not follow the series: new films are added by hand.
@@ -182,18 +272,21 @@ Skipping versions: 1.1.0 and 1.1.1 upgrade to 1.2.0 in one step.
 * The calendar feed's rate limit counts per server process.
 * Copies of an episode or a page made with "Copy to my log" by 1.0 get their origin from the
   backfill but no step: 1.0 logged no view of them for the copier.
-* Podcast sync: AntennaPod's exact calls were written from the gpodder.net API documentation
-  and have not yet been checked against a real AntennaPod; subscriptions are one list per
-  person for all their devices; a second listen of an episode is not counted by itself; the
-  instance must be reachable without a path; AntennaPod's Nextcloud provider is not
-  supported; the rate limit counts per server process.
+* The server panic in the translations seen once in 1.1.0 (#49) was not reproduced; its
+  message now names the line that read the translations.
 
 == Rollback
 
 Back to 1.1.1: the database dump taken in the first upgrade step and
 xref:operations.adoc#_going_back[Going back]. Everything entered after that dump is lost
-(languages of views, own titles, numbered lists and optional marks, saved copies, imported
-lists, suggestions, "Not interested", calendar feed addresses, device passwords and what the
-podcast sync brought in; a calendar app then gets
-404 until a new address is made). After going back run `dc exec app cli reindex --clear --now`
-once, so the search documents lose the fields 1.1.1 does not know.
+(connected servers and what they recorded, languages of views, own titles, numbered lists
+and optional marks, saved copies, imported lists, suggestions, "Not interested", calendar
+feed addresses, device passwords and what the podcast sync brought in, task runs, access
+tokens, score sheets, campaigns and plays scored with them; a calendar app then gets 404 until
+a new address is made, and scripts with an access token get 401). The migrations 0005 to 0011
+are additive, but 1.1.1 does not know them and refuses to start on a database 1.2.0 has
+migrated, so going back means restoring that dump; starting the older image on the migrated
+database is not a way back. After going back run `dc exec app cli reindex --clear --now`
+once, so the search documents lose the fields 1.1.1 does not know. Without a dump, the rows
+of the migration table above say what each migration added; removing it by hand is not
+tested.

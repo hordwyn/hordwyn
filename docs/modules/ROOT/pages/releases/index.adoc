@@ -9,6 +9,15 @@ lists the changes of every version in one file
 |===
 |Version |Date |Notes
 
+|1.2.0
+|2027-01-01
+|xref:releases/v1.2.0.adoc[Release notes 1.2.0]: connected Audiobookshelf and Jellyfin
+servers, a TV Time import, podcast sync for AntennaPod, titles in each person's language and
+search by other titles, lists with an order, Coming up and a calendar feed, admin tasks,
+access tokens, the complete personal archive, score sheets and campaigns, maintenance mode;
+seven additive migrations (0005 to 0011). `cli reindex --clear --now` after the upgrade; the
+reverse proxy must pass `/api/2/`.
+
 |1.1.1
 |2026-12-26
 |xref:releases/v1.1.1.adoc[Release notes 1.1.1]: newer database and search images (security).

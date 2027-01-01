@@ -10,7 +10,19 @@ Every change that is merged after v1 adds its line under "Unreleased" in the sam
 
 ## [Unreleased]
 
-### Added (1.2.0)
+## [1.2.0] - 2027-01-01
+
+A minor release (GitLab milestone 1.2.0): connected Audiobookshelf and Jellyfin servers and
+a TV Time import (#25, #36, #41, #42), podcast sync for AntennaPod (#37), titles in each
+person's language, finding a show by another title and the language of each view (#12, #17,
+#22), lists with an order, Coming up, a calendar feed and suggestions (#29, #30, #39), tasks
+in the admin panel and the backfill of older sessions (#34, #43), personal access tokens
+(#38), the complete personal archive in the export (#40), score sheets and campaigns for
+board games (#28), maintenance mode (#23) and background jobs that are safe to run twice
+(#32). Seven database migrations, 0005 to 0011, all additive; the search index is rebuilt
+once after the upgrade.
+
+### Added
 
 - Connected servers in Settings > Integrations (#36, #42, DEC-940): each person connects
   their own Audiobookshelf or Jellyfin server with its address and an API key. The key is
@@ -174,18 +186,6 @@ Every change that is merged after v1 adds its line under "Unreleased" in the sam
   unlocked modules; the campaign page shows the ladder, the track, the checklist and the
   plays. REST: `GET /items/{id}/campaigns`, `POST /campaigns`, `GET`/`PATCH`/`DELETE
   /campaigns/{id}`.
-
-### Maintenance (1.2.0)
-
-- CI: the test databases log lock waits, the browser-test job also slow statements,
-  checkpoints and I/O pressure; the two big build jobs (`leptos-build`, `docker-image`) no
-  longer run at the same time on the shared runner (#33, DEC-927).
-- Background jobs are safe to run twice (a job runs again when its worker is slow or
-  crashed): the daily usage summary is logged once per day and catches up on days the worker
-  was down; the nightly re-encryption writes its audit row only when it moved a value; two
-  runs of one import no longer both work through the file (the second waits and finishes
-  what is left); a refresh run twice no longer pins a cover for ever. Migration 0005 (#32,
-  DEC-928).
 - Maintenance mode before an upgrade or a backup (#23, DEC-929): `cli maintenance on
   [--note <text>] [--wait] | off | status` or the switch in Admin > Instance (fresh proof,
   audited). While it is on, no background job starts, every change is refused with `503`
@@ -195,24 +195,39 @@ Every change that is merged after v1 adds its line under "Unreleased" in the sam
   restart, so a new version starts in it. Operations > Upgrade switches it on before the
   dump and off after the check. REST: `GET` and `PUT /admin/maintenance`; the admin overview
   carries `maintenance`. Migration 0005.
-- Episode names: a show whose source cannot answer (switched off, without its key, or the
-  show is gone there) is asked about after 6 hours, then 12, up to once a month, instead of
-  every hour at the head of the sweep, so it no longer keeps other shows from getting their
-  names (code review round 3, R3-02 part 2, DEC-930, migration 0005).
-- Time zones come from the tz database built into the release (jiff) instead of chrono-tz,
-  so local days, statistics buckets, goals, quiet hours and digest times no longer depend
-  on the container image; tests pin the rules across clock changes, and timestamps on the
-  REST API keep their spelling (#31 part 1, DEC-931). The chrono-tz advisory exception is
-  gone; chrono's stays while sign-in through an identity provider needs it.
 - CI: a scheduled job scans the pinned database, search and storage images and the
   application image for known vulnerabilities (Trivy) and fails on a critical one with a fix;
   it runs only from a pipeline schedule with `SCAN_IMAGES=1`, never on a push or merge
   request, and never blocks; a scheduled pipeline runs no other job (DEC-934 follow-up,
   DEC-974). Operations > Image scan says how to set up the schedule and what to do with a
   finding.
+
+### Changed
+
+- CI: the test databases log lock waits, the browser-test job also slow statements,
+  checkpoints and I/O pressure; the two big build jobs (`leptos-build`, `docker-image`) no
+  longer run at the same time on the shared runner (#33, DEC-927).
+- Time zones come from the tz database built into the release (jiff) instead of chrono-tz,
+  so local days, statistics buckets, goals, quiet hours and digest times no longer depend
+  on the container image; tests pin the rules across clock changes, and timestamps on the
+  REST API keep their spelling (#31 part 1, DEC-931). The chrono-tz advisory exception is
+  gone; chrono's stays while sign-in through an identity provider needs it.
 - The messages of a page read outside their provider now name the line that read them in
   the panic (the one server panic of #49 named only the reader); a test renders every page
   while browsers leave mid-stream. The cause of #49 was not found (DEC-975).
+
+### Fixed
+
+- Background jobs are safe to run twice (a job runs again when its worker is slow or
+  crashed): the daily usage summary is logged once per day and catches up on days the worker
+  was down; the nightly re-encryption writes its audit row only when it moved a value; two
+  runs of one import no longer both work through the file (the second waits and finishes
+  what is left); a refresh run twice no longer pins a cover for ever. Migration 0005 (#32,
+  DEC-928).
+- Episode names: a show whose source cannot answer (switched off, without its key, or the
+  show is gone there) is asked about after 6 hours, then 12, up to once a month, instead of
+  every hour at the head of the sweep, so it no longer keeps other shows from getting their
+  names (code review round 3, R3-02 part 2, DEC-930, migration 0005).
 
 ## [1.1.1] - 2026-12-26
 
