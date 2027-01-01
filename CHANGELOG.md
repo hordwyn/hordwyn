@@ -215,6 +215,8 @@ once after the upgrade.
 - The messages of a page read outside their provider now name the line that read them in
   the panic (the one server panic of #49 named only the reader); a test renders every page
   while browsers leave mid-stream. The cause of #49 was not found (DEC-975).
+- CI and `cargo xtask` refuse a `Cargo.lock` that needs an update (`--locked`), so the
+  tagged tree is the one that was built (DEC-987).
 
 ### Fixed
 

@@ -127,6 +127,7 @@ clippy:
   stage: lint
   rules: !reference [.code-rules, rules]
   script:
+    - cargo metadata --locked --format-version 1 > /dev/null
     - rustup target add wasm32-unknown-unknown
     - cargo clippy --workspace --all-targets --features "$NATIVE_FEATURES" -- -D warnings -W clippy::pedantic
     - cargo clippy -p web -p ui --all-targets --target wasm32-unknown-unknown --features "$WASM_FEATURES" -- -D warnings -W clippy::pedantic

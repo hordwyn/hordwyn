@@ -829,7 +829,7 @@ dependencies = [
  "async-trait",
  "auth",
  "chrono",
- "config 1.1.1",
+ "config 1.2.0",
  "domain",
  "jobs",
  "search",
@@ -5379,7 +5379,7 @@ dependencies = [
  "brand",
  "catalog-core",
  "chrono",
- "config 1.1.1",
+ "config 1.2.0",
  "connectors",
  "contracts",
  "domain",
@@ -6033,7 +6033,7 @@ dependencies = [
 name = "telemetry"
 version = "1.2.0"
 dependencies = [
- "config 1.1.1",
+ "config 1.2.0",
  "tracing",
  "tracing-subscriber",
 ]

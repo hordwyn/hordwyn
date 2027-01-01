@@ -1,5 +1,5 @@
 [alias]
-xtask = "run --quiet --package xtask --"
+xtask = "run --locked --quiet --package xtask --"
 
 [target.wasm32-unknown-unknown]
 runner = "wasm-bindgen-test-runner"
